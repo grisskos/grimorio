@@ -1,0 +1,4 @@
+* text=auto
+
+# O teste de build compara os bundles byte a byte.
+public/owlbear/*.local.js text eol=lf

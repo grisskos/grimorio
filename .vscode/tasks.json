@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Grimório: Iniciar servidor local",
+      "type": "shell",
+      "command": "npx.cmd",
+      "args": ["wrangler", "dev", "--local", "--show-interactive-dev-session=false"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Grimório: Publicar na Cloudflare",
+      "type": "shell",
+      "command": "npx.cmd",
+      "args": ["wrangler", "deploy"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Grimório: Validar publicação",
+      "type": "shell",
+      "command": "npx.cmd",
+      "args": ["wrangler", "deploy", "--dry-run"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

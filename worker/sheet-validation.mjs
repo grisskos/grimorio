@@ -1,0 +1,189 @@
+const idPattern = /^[a-z0-9-]{1,64}$/i;
+const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isPortrait = value => typeof value === 'string' && portraitPattern.test(value);
+export const isThumbnail = value => isPortrait(value) && value.length <= 30000;
+export const isKokusenCue = value => isRecord(value) && typeof value.id === 'string' &&
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.id) && Number.isSafeInteger(value.at) && value.at > 0;
+const string = value => typeof value === 'string';
+const textUpTo = limit => value => string(value) && value.length <= limit;
+const number = value => Number.isFinite(value) || (string(value) && numeric.test(value.trim()) && Number.isFinite(Number(value)));
+const strings = value => Array.isArray(value) && value.every(string);
+const mapping = check => value => isRecord(value) && Object.values(value).every(check);
+const list = check => value => Array.isArray(value) && value.every(check);
+const fields = spec => value => isRecord(value) &&
+  Object.entries(spec).every(([key, check]) => value[key] == null || check(value[key]));
+
+const roll = fields({name:string, expr:string, total:number, face:number, sides:number, critFrom:number,
+  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value)});
+const entry = {id:string, name:string, description:string};
+const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
+const attack = fields({attr:string, damageAttr:string, hit:string, damage:string, effect:string, effectDice:string, reroll:number,
+  baseDice:string, damageMods:string, extraDice:string, manual:value=>typeof value==='boolean', manualHit:string, manualCrit:string, peCost:rollCost});
+const spellData = fields({...entry, level:number, attack});
+const validSpellLevel=value=>number(value)&&Number.isInteger(Number(value))&&Number(value)>=0&&Number(value)<=5;
+const activeSpell = value => spellData(value)&&value.kind!=='passive'&&value.variants==null;
+const spell = value => spellData(value)&&
+  (value.kind!=='passive'||(value.attack==null&&value.variants==null&&validSpellLevel(value.level)))&&
+  (value.variants==null||list(variant=>activeSpell(variant)&&string(variant.id)&&idPattern.test(variant.id)&&
+    validSpellLevel(variant.level)&&Number(variant.level)>(validSpellLevel(value.level)?Number(value.level):1))(value.variants));
+const domainEffect=fields({name:string,description:string});
+const domain=fields({...entry, guaranteed:domainEffect,
+  effects:value=>Array.isArray(value)&&value.length<=4&&value.every(domainEffect)});
+const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack});
+const martialStyle = fields({...entry, basics:string, techniques:list(martialTechnique)});
+const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
+const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,
+  target:textUpTo(120),reach:textUpTo(60),area:textUpTo(60),duration:textUpTo(60),damageType:textUpTo(60),
+  healing:value=>['','temp','recover'].includes(value)});
+const summon = fields({...entry,grade:number,attrs:mapping(number),skills:strings,items:list(summonItem),
+  medium:textUpTo(100),presence:value=>['reserve','field','dismissed','down','lost'].includes(value),
+  depleted:value=>typeof value==='boolean',calledRound:encounterRound,paidRound:encounterRound});
+const deathReason=value=>value==='damage'||value==='failures';
+const deathCount=value=>Number.isInteger(value)&&value>=0&&value<=3;
+const deathSaves=value=>fields({lastTurn:encounterRound,dead:deathReason})(value)&&
+  deathCount(value.successes)&&deathCount(value.failures)&&((value.failures===3)===(value.dead==='failures'));
+const effect = fields({t:string, k:string, v:value => string(value) || number(value)});
+const roundCount=value=>Number.isInteger(value)&&value>=1&&value<=99;
+const buffDefinition=fields({...entry, source:string, note:string, itemId:value=>string(value)&&idPattern.test(value), effects:list(effect),
+  rounds:roundCount,roundsLeft:roundCount});
+const recoveryFormula=value=>string(value)&&value.length>0&&value.length<=80&&/^[\d\sd+\-]+$/i.test(value);
+const consumable=fields({recovery:fields({pv:recoveryFormula,pe:recoveryFormula,stamina:recoveryFormula}),
+  duration:value=>string(value)&&value.length<=160,rounds:roundCount,effects:value=>Array.isArray(value)&&value.length<=16&&value.every(effect)});
+function validAbilityUses(value){
+  return Array.isArray(value)&&value.length<=100&&new Set(value.map(entry=>entry?.key)).size===value.length&&value.every(entry=>
+    isRecord(entry)&&textUpTo(160)(entry.key)&&entry.key.trim()&&roundCount(entry.max)&&Number.isInteger(entry.spent)&&
+    entry.spent>=0&&entry.spent<=entry.max&&['short','long','manual'].includes(entry.rest)&&
+    (entry.shortGain==null||entry.rest==='short'&&roundCount(entry.shortGain)&&entry.shortGain<=entry.max));
+}
+const journalTypes=['pv','pe','stamina','soul'];
+const journalNumber=n=>Number.isFinite(n)&&n>=0;
+const journalState=(value,type)=>isRecord(value)&&journalNumber(value.max)&&journalNumber(value.temp)&&
+  Number.isFinite(value.current)&&(type==='pv'||value.current>=0)&&value.current<=value.max;
+const fixedArray=(value,length,check)=>Array.isArray(value)&&value.length===length&&value.every(v=>v===null||check(v));
+function validResourceJournal(value){
+  return Array.isArray(value)&&value.length<=24&&value.every(entry=>isRecord(entry)&&string(entry.id)&&idPattern.test(entry.id)&&
+    Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<=8640000000000000&&textUpTo(120)(entry.label)&&
+    Array.isArray(entry.changes)&&entry.changes.length>=1&&entry.changes.length<=4&&entry.changes.every(change=>
+      isRecord(change)&&journalTypes.includes(change.type)&&['PV','PE','Estamina','Alma'].includes(change.unit)&&
+      journalState(change.before,change.type)&&journalState(change.after,change.type))&&
+    (entry.undo==null||isRecord(entry.undo)&&fixedArray(entry.undo.before,8,Number.isFinite)&&
+      fixedArray(entry.undo.after,8,Number.isFinite)&&fixedArray(entry.undo.limits,4,journalNumber)&&
+      (entry.undo.death==null||fields({before:deathSaves,after:deathSaves})(entry.undo.death))));
+}
+const pointState = new Set(['neutral', 'positive', 'negative']);
+const relationSessionPattern = /^[a-z0-9-]{1,64}:[a-z0-9-]{1,64}$/i;
+const validRelationships = value => {
+  if (!Array.isArray(value)) return false;
+  const ids = new Set(), targets = new Set();
+  for (const relation of value) {
+    if (!isRecord(relation) || !string(relation.id) || !idPattern.test(relation.id) || ids.has(relation.id) ||
+        !string(relation.name) || !relation.name.trim() || relation.name.length > 72 ||
+        (relation.title != null && (!string(relation.title) || relation.title.length > 60)) ||
+        (relation.nickname != null && (!string(relation.nickname) || relation.nickname.length > 40)) ||
+        (relation.note != null && (!string(relation.note) || relation.note.length > 240))) return false;
+    if (relation.bank != null) {
+      if (relation.kind !== 'npc' || !Number.isInteger(relation.bank) || relation.bank < 0 || relation.bank > 3) return false;
+    } else if (relation.points == null) {
+      if (!['positive', 'negative'].includes(relation.attitude) ||
+          !Number.isInteger(relation.level) || relation.level < 1 || relation.level > 3) return false;
+    } else if (!Array.isArray(relation.points) || relation.points.length !== 3 ||
+               !relation.points.every(point => pointState.has(point))) return false;
+    ids.add(relation.id);
+    if (relation.kind === 'player') {
+      if (!string(relation.target) || !/^[a-f0-9]{64}$/.test(relation.target) ||
+          (relation.hidden != null && typeof relation.hidden !== 'boolean') ||
+          relation.personal != null || relation.thumb != null || relation.rank != null || relation.spentSession != null) return false;
+    } else if (relation.kind !== 'npc' ||
+               (relation.target != null && (!string(relation.target) || !idPattern.test(relation.target))) ||
+               (relation.personal != null && (relation.personal !== true || relation.target != null)) ||
+               (relation.thumb != null && !isThumbnail(relation.thumb)) || relation.hidden != null ||
+               (relation.rank != null && (!Number.isInteger(relation.rank) || Math.abs(relation.rank) > 3)) ||
+               (relation.spentSession != null && (!string(relation.spentSession) || !relationSessionPattern.test(relation.spentSession)))) return false;
+    if (relation.target != null) {
+      const target = relation.kind + '/' + relation.target;
+      if (targets.has(target)) return false;
+      targets.add(target);
+    }
+  }
+  return true;
+};
+const sheetFields = fields({
+  level:number, kind:string, origin:string, className:string, notes:string, clan:string, technique:string,
+  registry:fields({age:textUpTo(64),scars:textUpTo(2000),fears:textUpTo(2000),personality:textUpTo(2000),story:textUpTo(12000)}),
+  sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
+    value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
+  npcRelationSession:value=>string(value)&&idPattern.test(value),
+  history:list(roll), abilities:strings, custom:list(fields({...entry, level:number, category:string})),
+  abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,
+  attrs:mapping(number), aptitudes:mapping(number), trained:mapping(number), saves:mapping(number),
+  skillAdjust:mapping(number), saveAdjust:mapping(number), oficios:strings, originSkills:strings,
+  damage:number, spent:number, soulDamage:number, soulWound:number, tempPV:number, tempPE:number,
+  staminaSpent:value=>Number.isSafeInteger(value)&&value>=0,
+  tempStamina:value=>Number.isSafeInteger(value)&&value>=0,
+  restDiceUsed:value=>isRecord(value)&&Object.entries(value).every(([sides,count])=>
+    ['8','10','12'].includes(sides)&&Number.isInteger(count)&&count>=0&&count<=30),
+  soulMaxLoss:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
+  pvAdjust:number, peAdjust:number, defenseAdjust:number, soulAdjust:number,
+  multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
+  gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable})(value)&&
+    (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable)))),
+  spells:list(spell), techniques:list(fields({...entry, basics:string, attr:string, spells:list(spell), maximumSpell:activeSpell})),
+  domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost})),
+  buffs:list(value=>buffDefinition(value)&&(value.roundsLeft==null||value.active===true&&roundCount(value.rounds)&&value.roundsLeft<=value.rounds)),
+  summons:list(summon),
+  martial:martialStyle, martialStyles:list(martialStyle),
+  statePortraits:fields({machucado:isPortrait,almaCritica:isPortrait}), coreName:string,
+  house:isRecord, ext:isRecord, picks:isRecord, choices:isRecord
+});
+
+const coreIds=new Set(['primary','second','third']);
+function validCores(sheet){
+  const active=sheet.coreId??'primary',bank=sheet.cores??{};
+  if(!coreIds.has(active)||!isRecord(bank)||(active!=='primary'&&!bank.primary))return false;
+  const classes=new Set([sheet.className]);
+  for(const [id,core] of Object.entries(bank)){
+    if(id===active||!coreIds.has(id)||!sheetFields(core)||!string(core.className)||
+       !isRecord(core.attrs)||!strings(core.abilities)||!Array.isArray(core.custom))return false;
+    if(sheet.origin==='Corpo Amaldiçoado Mutante'&&classes.has(core.className))return false;
+    classes.add(core.className);
+  }
+  return true;
+}
+
+function safeKeys(value) {
+  const pending = [[value, 0]];
+  while (pending.length) {
+    const [item, depth] = pending.pop();
+    if (!item || typeof item !== 'object') continue;
+    if (depth > 40) return false;
+    for (const key of Object.keys(item)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') return false;
+      const child = item[key];
+      if (child && typeof child === 'object') pending.push([child, depth + 1]);
+    }
+  }
+  return true;
+}
+
+export function validSheet(data) {
+  if (!isRecord(data) || !safeKeys(data)) return false;
+  const {sheet, portrait, summary, revision} = data;
+  if (!isRecord(sheet) || !string(sheet.id) || !idPattern.test(sheet.id) ||
+      !string(sheet.name) || !sheet.name.trim() || !isRecord(sheet.attrs) ||
+      !Array.isArray(sheet.history) || !Array.isArray(sheet.abilities) || !Array.isArray(sheet.custom)) return false;
+  if (!sheetFields(sheet) || !validCores(sheet) || (portrait != null && !isPortrait(portrait)) ||
+      (sheet.relationships != null && !validRelationships(sheet.relationships)) ||
+      (revision !== null && (!string(revision) || !revision.length || revision.length > 256))) return false;
+  return isRecord(summary) && summary.id === sheet.id &&
+    fields({
+      name:string, kind:string, cls:string, energyLabel:string, level:number, ca:number,death:deathReason,
+      pv:fields({value:number, max:number, temp:number}),
+      pe:fields({value:number, max:number, temp:number}),
+      soul:fields({value:number, max:number, temp:number}),
+      stamina:fields({value:number, max:number, temp:number}),
+      history:list(roll), thumb:isPortrait
+    })(summary);
+}

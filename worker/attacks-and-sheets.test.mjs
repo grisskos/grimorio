@@ -1,0 +1,1665 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import {validSheet} from './sheet-validation.mjs';
+
+const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+
+function app(records=[]){
+  const nodes=new Map(),listeners=new Map(),elementEvents=new Map(),requests=[];
+  const node=id=>{
+    if(!nodes.has(id)){
+      const attributes=new Map(),classes=new Set();
+      nodes.set(id,{
+        innerHTML:'',textContent:'',dataset:{},elements:{attackAttr:{}},
+        addEventListener(event,fn){elementEvents.set(id+':'+event,fn)},
+        setAttribute(name,value){attributes.set(name,value)},removeAttribute(name){attributes.delete(name)},getAttribute:name=>attributes.get(name),
+        classList:{add(){},remove(){},toggle(name,force){if(force)classes.add(name);else classes.delete(name)},contains:name=>classes.has(name)},
+        showModal(){this.open=true},close(){this.open=false},
+        append(){},remove(){},closest:()=>null,replaceChildren(){},replaceWith(){},querySelector:selector=>node(id+' '+selector),getBoundingClientRect:()=>({left:10,right:80,top:10,bottom:80})
+      });
+    }
+    return nodes.get(id);
+  };
+  const context=vm.createContext({
+    document:{documentElement:node('html'),body:node('body'),querySelector:selector=>
+      selector==='#combat-initiative'&&!node('#main').innerHTML.includes('id="combat-initiative"')?null:node(selector),
+      querySelectorAll:()=>[],createElement:()=>({setAttribute(){}}),
+      addEventListener(event,fn){listeners.set(event,[...listeners.get(event)||[],fn])}},
+    localStorage:{getItem:()=>null,setItem(){},removeItem(){}},location:{hash:''},
+    crypto:globalThis.crypto,structuredClone,initAuth(){},addEventListener(){},
+    setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:true}),
+    FormData:class {constructor(form){const entries=Object.entries(form.data);entries.get=name=>form.data[name]??null;return entries}},
+    apiFetch:async (path,options)=>{
+      requests.push({path,options});
+      return {ok:true,json:async()=>path==='/api/session'?{gm:false,account:'teste'}:{account:'teste',records,cursor:null}};
+    }
+  });
+  context.window=context;
+  const run=source=>vm.runInContext(source,context);
+  for(const [,file] of read('index.html').matchAll(/<script defer src="([^"]+)"/g)){
+    if(!file.startsWith('https:')&&file!=='auth.js')vm.runInContext(read(file),context,{filename:file});
+  }
+  return {run,node,requests,
+    elementEvent(id,event,props={}){elementEvents.get(id+':'+event)({target:node(id),...props})},
+    click(act,v='',data={}){
+      const target={closest:selector=>selector==='[data-act]'?{dataset:{act,v,...data}}:null};
+      for(const listener of listeners.get('click'))listener({target});
+    },
+    change(form,name){for(const listener of listeners.get('change'))listener({target:{form,name,dataset:{}}})},
+    submit(form){for(const listener of listeners.get('submit'))listener({target:form,preventDefault(){}})}
+  };
+}
+
+test('relações mostram três pontos, escapam nomes e acompanham a troca de núcleo',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.origin=mutantOrigin;
+    actor.relationships=[{id:'guia',name:'<img src=x onerror=alert(1)>',title:'<b>Pacto</b>',nickname:'Apelido',note:'<b>Uma nota</b>',
+      kind:'npc',attitude:'negative',level:2}];
+    state={sheets:[actor],active:actor.id};
+    tab='Relações';render();
+  `);
+  const html=a.node('#main').innerHTML;
+  assert.match(html,/data-v="Relações" class="selected"/);
+  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html,/<img src=x/);
+  assert.match(html,/&lt;b&gt;Uma nota&lt;\/b&gt;/);
+  assert.match(html,/class="relationship-title">&lt;b&gt;Pacto&lt;\/b&gt;</);
+  assert.doesNotMatch(html,/<b>Pacto<\/b>/);
+  assert.match(html,/>Apelido<\/button>/);
+  assert.equal(html.match(/class="relationship-point neutral filled"/g).length,2);
+  assert.equal(html.match(/class="relationship-point neutral"/g).length,1);
+  a.run('actor.relationships[0].rank=-1');
+  a.run("actor.relationships[0].spentSession='avulsa:inicial'");
+  assert.equal(a.run('relationshipGame(actor,actor.relationships[0]).locked'),true);
+  assert.equal(a.run('relationshipGame(actor,actor.relationships[0]).points'),2);
+  a.run("actor.npcRelationSession='sessao-seguinte'");
+  assert.equal(a.run('relationshipGame(actor,actor.relationships[0]).locked'),false);
+  a.run("relationshipView={a:actor,account,gmEdit,thumbs:new Map(),pending:new Set(),directory:{assigned:false,session:'avulsa:sessao-seguinte',npcPoints:{guia:{points:0,slots:[{color:'positive',approved:false},null,null]}}}};render()");
+  assert.match(a.node('#main').innerHTML,/Esperando aprovação do mestre/);
+  assert.match(a.node('#main').innerHTML,/guia\/cycle-point\/0\/positive/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/guia\/approve-point/);
+  assert.match(html,/data-act="relationshipadd" data-v="npc"/);
+  assert.match(html,/id="relationship-heading-player">Jogadores/);
+  assert.match(html,/id="relationship-heading-npc">NPCs/);
+  a.run(`
+    activateCore(actor,'second',{...fresh(),className:Rules.classes.find(cls=>cls!==actor.className)});
+    permitted=true;render();
+  `);
+  assert.ok(a.run("actor.relationships.length===1 && actor.cores.primary.relationships===undefined"));
+  assert.match(a.node('#main').innerHTML,/data-act="relationshipadd" data-v="npc"/);
+  assert.match(a.node('#main').innerHTML,/guia\/approve-point\/0\/positive/);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  assert.equal(validSheet(a.run("({sheet:{...actor,relationships:[{...actor.relationships[0],title:'a'.repeat(61)}]},summary:summary(actor),revision:null})")),false);
+  a.run("actor.relationships[0].kind='player';actor.relationships[0].target='a'.repeat(64);actor.relationships.push({...actor.relationships[0],id:'duplicado'})");
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),false);
+});
+
+test('Registro reutiliza nome, retrato e classificação da ficha e mantém os dados entre núcleos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),camp={id:'mesa',name:'Campanha <A>',registrySigner:'<b>Assinatura da mesa</b>'};
+    actor.name='Nome original';actor.origin=mutantOrigin;actor.className='Especialista em Combate';
+    portraitCache.set(actor.id,'data:image/png;base64,YWJj');
+    actor.statePortraits={machucado:'data:image/png;base64,ZWZn'};
+    state={sheets:[actor],active:actor.id};characterCampaigns.set(actor.id,camp);render();
+  `);
+  assert.match(a.node('#main').innerHTML,/href="#registro\/[a-f0-9-]+">Registro/);
+  a.run("location.hash='#registro/'+actor.id;render()");
+  let html=a.node('#main').innerHTML;
+  assert.match(html,/id="registry-title">Registro/);
+  assert.match(html,/data:image\/png;base64,YWJj/);
+  assert.doesNotMatch(html,/data:image\/png;base64,ZWZn/);
+  assert.match(html,/Corpo Amaldiçoado Mutante/);
+  assert.match(html,/Especialista em Combate/);
+  assert.match(html,/&lt;b&gt;Assinatura da mesa&lt;\/b&gt;/);
+  a.click('registryedit');
+  assert.match(a.node('#dialogbody').innerHTML,/name="name" value="Nome original"/);
+  assert.doesNotMatch(a.node('#dialogbody').innerHTML,/name="signer"/);
+  a.submit({id:'registryform',dataset:{sheet:a.run('actor.id')},data:{name:'Outro nome',age:'19 anos',scars:'Corte no braço',
+    fears:'Escuro',personality:'Atenta',story:'Primeiro parágrafo\n\n<script>texto</script>',registrySigner:'Forjado'}});
+  html=a.node('#main').innerHTML;
+  assert.match(html,/Outro nome/);
+  assert.match(html,/19 anos/);
+  assert.match(html,/Primeiro parágrafo\n\n&lt;script&gt;texto&lt;\/script&gt;/);
+  assert.doesNotMatch(html,/<script>|Forjado/);
+  assert.equal(a.run("activateCore(actor,'second',{...fresh(),className:'Suporte'});actor.registry.age"),'19 anos');
+  assert.equal(a.run('actor.cores.primary.registry'),undefined);
+  const payload=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(payload),true);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,registry:{story:'x'.repeat(12001)}}}),false);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,registry:{fears:{text:'x'}}}}),false);
+  a.run("characterCampaigns.delete(actor.id);render()");
+  assert.match(a.node('#main').innerHTML,/Sem assinatura/);
+});
+
+test('busca da ficha usa acentos, descrições e tipos para localizar entradas existentes',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=8;actor.attacks=[{id:'golpe',name:'Círculo de Ferro',attack:{baseDice:'2d6'}}];
+    actor.heals=[{id:'cura',name:'Cura do ferreiro',formula:'2d6'}];
+    actor.abilities=['geada'];actor.custom=[{id:'geada',name:'Círculo de Geada',category:'Personalizada',description:'Bloqueia rotas de fuga.'}];
+    actor.techniques=[{id:'tecnica',name:'Dobras',spells:[{id:'garoa',name:'Garoa',level:1,kind:'passive'}],
+      maximumSpell:{id:'maxima',name:'Catedral',level:5}}];
+    actor.gear=[{id:'pocao',name:'Poção de ferro',type:'consumivel',qty:1,consumable:{recovery:{pv:'3'}}}];
+    actor.buffs=[{id:'b',name:'Proteção',note:'Escudo improvisado.'}];
+    state={sheets:[actor],active:actor.id};render();
+    const index=sheetEntryIndex(actor);
+  `);
+  assert.match(a.node('#main').innerHTML,/aria-label="Buscar na ficha"/);
+  assert.deepEqual(Array.from(a.run("searchSheetEntries(index,'circulo').map(x=>x.key)")),['attack:golpe','ability:geada']);
+  assert.equal(a.run("searchSheetEntries(index,'fuga','ability')[0].key"),'ability:geada');
+  assert.equal(a.run("searchSheetEntries(index,'ferro','gear')[0].key"),'gear:pocao');
+  assert.equal(a.run("searchSheetEntries(index,'escudo','buff')[0].key"),'buff:b');
+  assert.equal(a.run("searchSheetEntries(index,'medicina')[0].key"),'skill:Medicina');
+  assert.equal(a.run("index.get('skill:Medicina').roll"),null);
+  assert.equal(a.run("index.get('spell:garoa').roll"),null);
+  assert.equal(a.run("index.has('spell:maxima')"),false);
+});
+
+test('atalhos salvam referências por núcleo, mostram o custo e usam a mesma rolagem da ficha',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.origin=mutantOrigin;
+    actor.attacks=[{id:'golpe',name:'Golpe <b>rápido</b>',attack:{attr:'FOR',baseDice:'1d6',peCost:2}}];
+    state={sheets:[actor],active:actor.id};render();
+  `);
+  assert.doesNotMatch(a.node('#main').innerHTML,/class="sheet-shortcuts"/);
+  a.click('sheetfind');
+  assert.match(a.node('#dialogbody').innerHTML,/id="sheetfinder-query"/);
+  a.click('sheetpin','attack:golpe');
+  assert.deepEqual(Array.from(a.run('actor.sheetPins')),['attack:golpe']);
+  const dock=a.node('#sheet-shortcuts').innerHTML;
+  assert.match(dock,/Golpe &lt;b&gt;rápido&lt;\/b&gt;/);
+  assert.match(dock,/<small>2 PE<\/small>/);
+  assert.match(dock,/data-act="strike" data-v="a:golpe"/);
+  assert.doesNotMatch(dock,/<b>rápido<\/b>/);
+  const saved=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(saved),true);
+  for(const sheetPins of [['attack:golpe','attack:golpe'],['other:golpe'],Array.from({length:9},(_,i)=>'attack:a'+i)]){
+    assert.equal(validSheet({...saved,sheet:{...saved.sheet,sheetPins}}),false);
+  }
+  a.click('close');
+  a.click('strike','a:golpe');
+  assert.equal(a.run('actor.spent'),2);
+  assert.match(a.run('lastRoll.expr'),/Gasto de 2 PE/);
+  a.run("activateCore(actor,'second',{...fresh(),className:'Suporte'});render()");
+  assert.doesNotMatch(a.node('#main').innerHTML,/class="sheet-shortcuts"/);
+  a.run("activateCore(actor,'primary');render()");
+  assert.match(a.node('#main').innerHTML,/class="sheet-shortcuts"/);
+  a.click('sheetfind','pins');
+  a.click('sheetpin','attack:golpe');
+  assert.equal(a.run('actor.sheetPins.length'),0);
+  assert.equal(a.node('#sheet-shortcuts').innerHTML,'');
+});
+
+test('resultado de feitiço abre a aba da técnica correta com sua ficha de detalhes disponível',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=8;
+    actor.techniques=[{id:'a',name:'Primeira',spells:[]},{id:'b',name:'Segunda',spells:[{id:'selo',name:'Selo',level:2}]}];
+    state={sheets:[actor],active:actor.id};render();
+  `);
+  a.click('sheetopen','spell:selo');
+  assert.match(a.run('location.hash'),/^#tecnica\//);
+  a.run('const landing=takeSheetDestination(location.hash);prepareSheetDestination(landing);render()');
+  assert.equal(a.run('landing.key'),'spell:selo');
+  assert.equal(a.run('techTab'),'b');
+  assert.match(a.node('#main').innerHTML,/data-sheet-entry="spell:selo"/);
+});
+
+test('buffs temporizados expiram no avanço da rodada e consumíveis renovam a duração configurada',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),buff={id:'barreira',name:'Barreira curta',effects:[{t:'pemax',v:3}],rounds:2};
+    actor.buffs=[buff,{id:'manual',name:'Manual',active:true,effects:[{t:'defense',v:1}]}];
+    state={sheets:[actor],active:actor.id};setBuff(actor,buff,true);tab='Buffs';render();
+  `);
+  assert.equal(a.run('buff.roundsLeft'),2);
+  assert.match(a.node('#main').innerHTML,/2 rodadas restantes/);
+  a.click('buffround');
+  assert.match(a.node('#main').innerHTML,/1 rodada restante/);
+  assert.equal(a.run('liveResources(actor).pe'),7);
+  a.click('buffround');
+  assert.equal(a.run('liveResources(actor).pe'),4);
+  assert.equal(a.run('actor.buffs[1].active'),true);
+  assert.equal(a.run('actor.resourceJournal[0].label'),'Avanço de rodada');
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="buffround"/);
+  a.run(`
+    const item={id:'pocao',name:'Poção',qty:2,type:'consumivel',consumable:{rounds:3,effects:[{t:'defense',v:2}]}};
+    actor.gear=[item];useConsumable(actor,item);advanceBuffRound(actor);useConsumable(actor,item);
+  `);
+  assert.equal(a.run("actor.buffs.find(b=>b.itemId==='pocao').roundsLeft"),3);
+  const payload=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(payload),true);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,buffs:[{rounds:2,roundsLeft:3,active:true}]}}),false);
+});
+
+test('contadores gastam e devolvem usos e respeitam a recarga parcial e os núcleos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.origin=mutantOrigin;actor.abilities=['guarda'];
+    actor.custom=[{id:'guarda',name:'Guarda com usos',category:'Personalizada'}];
+    state={sheets:[actor],active:actor.id};render();
+  `);
+  a.click('abilityuseconfig','guarda');
+  assert.match(a.node('#dialogbody').innerHTML,/Usos recuperados no curto/);
+  a.submit({id:'abilityuseform',data:{},dataset:{sheet:a.run('actor.id'),core:'primary',key:'guarda'},
+    elements:{max:{value:'3'},rest:{value:'short'},shortGain:{value:'1'}}});
+  a.click('abilityuse','guarda');a.click('abilityuse','guarda');a.click('abilityuse','guarda');a.click('abilityuse','guarda');
+  assert.equal(a.run('actor.abilityUses[0].spent'),3);
+  assert.match(a.node('#main').innerHTML,/0\/3 usos/);
+  a.click('abilityreturn','guarda');
+  assert.equal(a.run('actor.abilityUses[0].spent'),2);
+  a.run(`
+    const other={...fresh(),className:'Suporte',abilityUses:[{key:'mitigar',max:2,spent:2,rest:'long'},
+      {key:'manual',max:2,spent:1,rest:'manual'}]};
+    activateCore(actor,'second',other);shortRest(actor,{});
+  `);
+  assert.equal(a.run('actor.cores.primary.abilityUses[0].spent'),1);
+  assert.equal(a.run('actor.abilityUses[0].spent'),2);
+  a.run('longRest(actor)');
+  assert.equal(a.run('actor.cores.primary.abilityUses[0].spent'),0);
+  assert.equal(a.run('actor.abilityUses[0].spent'),0);
+  assert.equal(a.run('actor.abilityUses[1].spent'),1);
+  const payload=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(payload),true);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,abilityUses:[{key:'x',max:2,spent:3,rest:'short'}]}}),false);
+});
+
+test('histórico permite devolver PV e temporários do ajuste manual mais recente com proteção contra estado antigo',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.tempPV=3;
+    state={sheets:[actor],active:actor.id};render();
+    const preview=resPreview(actor,'pv','sub','5',false);
+  `);
+  assert.equal(a.run('actor.resourceJournal'),undefined);
+  a.run("adjustResource(actor,'pv','sub',5)");
+  assert.equal(a.run('actor.damage'),2);
+  assert.equal(a.run('actor.tempPV'),0);
+  a.click('resourcejournal');
+  assert.match(a.node('#dialogbody').innerHTML,/temporários 3 → 0/);
+  assert.match(a.node('#dialogbody').innerHTML,/Desfazer último ajuste/);
+  a.click('resourceundo',a.run('actor.resourceJournal[0].id'));
+  assert.equal(a.run('actor.damage'),0);
+  assert.equal(a.run('actor.tempPV'),3);
+  assert.match(a.node('#dialogbody').innerHTML,/Desfeito · Ajuste de PV/);
+  a.run("adjustResource(actor,'pe','sub',1);actor.peAdjust=3");
+  assert.equal(a.run('undoResource(actor,actor.resourceJournal[0].id)'),false);
+  a.run(`
+    adjustResource(actor,'soul','sub',3);
+    trackResources(actor,'Cura da cena',()=>applyRes(actor,'pv','set',0));
+  `);
+  assert.equal(a.run('actor.resourceJournal[0].label'),'Cura da cena');
+  assert.equal(a.run('undoResource(actor,actor.resourceJournal[0].id)'),false);
+  const payload=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(payload),true);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,resourceJournal:[{...payload.sheet.resourceJournal[0],at:Infinity}]}}),false);
+});
+
+test('Escudo agrupa ações secundárias, mantém os recursos e escapa nomes no card e no combate',()=>{
+  const a=app();
+  const html=a.run(`
+    gmData.mesas={tables:[{id:'mesa',name:'Mesa antiga',house:{lockedSoul:true,stamina:true,relationships:true}}],
+      assign:{'escudo/jogador/ficha':'mesa'}};
+    const box={value:35,max:60,temp:3};
+    gmCard({key:'escudo/jogador/ficha',name:'<b>Adrian</b>',account:'jogador',level:20,ca:36,
+      pv:box,pe:box,stamina:box,soul:box,soulDamage:20,soulMaxLoss:10,history:[{name:'Ataque',expr:'1d20',total:10}]});
+  `);
+  assert.match(html,/class="gm-card-toolbar".*data-gmmesa=.*data-act="gmopen"/);
+  assert.match(html,/&lt;b&gt;Adrian&lt;\/b&gt;/);
+  assert.match(html,/class="resource stamina"/);
+  assert.match(html,/70 <small>\/ 90/);
+  assert.match(html,/data-disclosure="options"><summary>Opções<\/summary>.*data-act="gmrelations".*data-act="gmsoulloss".*data-act="gmdelete"/);
+  assert.match(html,/data-disclosure="rolls"><summary>Últimas rolagens <small>1<\/small>/);
+  const combat=a.run(`gmCombatPanel({loaded:true,combat:{phase:'initiative',ready:1,total:1,
+    entries:[{id:'p',name:'<img src=x>',roll:{total:18,dex:2}}]}})`);
+  assert.match(combat,/&lt;img src=x&gt;/);
+  assert.match(combat,/1\/1 iniciativas registradas/);
+  assert.match(combat,/Começar rodada 1/);
+});
+
+test('iniciativa muda em linha no card, restaura o modificador e mantém o turno no Combate',()=>{
+  const a=app();
+  const row=a.node('#combat-initiative'),notice=row.querySelector('.initiative-label'),roll=row.querySelector('button');
+  const modifier=roll.querySelector('.initiative-modifier'),action=roll.querySelector('.initiative-action');
+  roll.querySelector('.initiative-value').textContent='+5';
+  a.run(`
+    const actor=fresh();actor.attrs.DES=20;
+    state={sheets:[actor],active:actor.id};
+    authenticated=true;account='teste';characterCampaigns.set(actor.id,{id:'mesa',house:{}});
+    playerEncounter={sheet:actor.id,owner:account,table:'mesa',combat:null,loading:true};render();
+  `);
+  assert.match(a.node('#main').innerHTML,/id="combat-initiative".*>\+5<.*class="initiative-action" hidden/);
+  assert.equal(notice.textContent,'Iniciativa');
+  a.run("playerEncounter.combat={phase:'initiative',mine:{id:'me'}};paintPlayerEncounter()");
+  assert.equal(notice.textContent,'O mestre pediu sua iniciativa.');
+  assert.equal(row.classList.contains('is-requested'),true);
+  assert.equal(a.node('#playercombat').hidden,true);
+  assert.equal(modifier.hidden,true);
+  assert.equal(action.hidden,false);
+  assert.equal(roll.getAttribute('aria-label'),'Rolar iniciativa');
+  a.run('playerEncounter.sending=true;paintPlayerEncounter()');
+  assert.equal(roll.getAttribute('aria-disabled'),'true');
+  a.run("playerEncounter.sending=false;playerEncounter.combat.mine.roll={total:11};paintPlayerEncounter()");
+  assert.equal(notice.textContent,'Iniciativa registrada · 11');
+  assert.equal(roll.getAttribute('aria-label'),'Rolar iniciativa +5');
+  assert.equal(roll.getAttribute('aria-disabled'),undefined);
+  assert.equal(modifier.hidden,false);
+  assert.equal(action.hidden,true);
+  for(const page of ['equipamentos','tecnica','registro','marcial']){
+    a.run(`location.hash='#${page}/'+actor.id;render()`);
+    assert.equal(a.node('#playercombat').hidden,true,page);
+  }
+  a.run("playerEncounter.combat.mine.roll=null;paintPlayerEncounter()");
+  assert.equal(a.node('#playercombat').hidden,false);
+  assert.match(a.node('#playercombat').innerHTML,/O mestre pediu sua iniciativa\./);
+  a.run("location.hash='#ficha';playerEncounter.combat.mine.roll={total:11};render()");
+  a.run("Object.assign(playerEncounter.combat,{phase:'active',round:1,current:{id:'me'}});paintPlayerEncounter()");
+  assert.equal(a.node('#combat-turn').textContent,'Rodada 1 · Sua vez');
+  assert.equal(a.node('#playercombat').hidden,true);
+  a.run('playerEncounter.combat=null;paintPlayerEncounter()');
+  assert.equal(notice.textContent,'Iniciativa');
+  assert.equal(a.node('#combat-turn').hidden,true);
+});
+
+test('Relações fica disponível somente nas campanhas que habilitam a regra e os dados guardados reaparecem',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),camp={id:'mesa',house:{}};
+    actor.relationships=[{id:'aliado',name:'Aliado salvo',kind:'npc',personal:true}];
+    state={sheets:[actor],active:actor.id};characterCampaigns.set(actor.id,camp);
+    tab='Relações';render();
+  `);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-v="Relações"|Aliado salvo/);
+  assert.equal(a.run('tab'),'Habilidades');
+  assert.equal(a.run('actor.relationships.length'),1);
+  a.run("camp.house={relationships:true};tab='Relações';render()");
+  assert.match(a.node('#main').innerHTML,/Aliado salvo/);
+});
+
+test('PV negativos aparecem com DT de Medicina, salvam no histórico e voltam a 1 com cura suficiente',()=>{
+  const a=app();
+  a.run(`const actor=fresh();actor.pvAdjust=28;actor.tempPV=3;
+    state={sheets:[actor],active:actor.id};adjustResource(actor,'pv','sub',60);render();`);
+  assert.equal(a.run("resCurrent(actor,'pv')"),-17);
+  const html=a.node('#main').innerHTML;
+  assert.match(html,/class="number">-17<\/span>/);
+  assert.match(html,/class="death-combat".*DT 18.*data-act="deathroll"/);
+  assert.equal(html.match(/class="death-dot"/g).length,3);
+  assert.deepEqual([0,-1,-4,-5,-9,-10].map(value=>a.run(`deathDC(${value})`)),[15,15,15,16,16,17]);
+  assert.equal(a.run('actor.resourceJournal[0].changes[0].after.current'),-17);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  a.run(`adjustResource(actor,'pv','sub',4)`);
+  assert.equal(a.run('deathProgress(actor).failures'),1);
+  assert.equal(a.run('undoResource(actor,actor.resourceJournal[0].id)'),true);
+  assert.equal(a.run('deathProgress(actor).failures'),0);
+  assert.equal(a.run("resCurrent(actor,'pv')"),-17);
+  a.run(`applyRes(actor,'pv','add',16)`);
+  assert.equal(a.run("resCurrent(actor,'pv')"),-1);
+  a.run(`applyRes(actor,'pv','add',1);render()`);
+  assert.equal(a.run("resCurrent(actor,'pv')"),1);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="deathroll"/);
+  assert.match(a.run(`resPreview(actor,'pv','set','-10')`),/→ -10 \/ 40.*DT 17/);
+});
+
+test('testes de morte contam naturais, guardam falhas e bloqueiam novo teste após morrer',()=>{
+  const a=app();
+  a.run(`const actor=fresh();actor.pvAdjust=28;state={sheets:[actor],active:actor.id};
+    applyRes(actor,'pv','sub',48);
+    advMode='vantagem';
+    const faces=[1,20,10,9];rnd=sides=>{if(sides!==20)throw Error();return faces.shift()};
+  `);
+  a.click('deathroll');
+  assert.equal(a.run('actor.deathSaves.failures'),2);
+  assert.equal(a.run('lastRoll.total'),1);
+  a.click('deathroll');
+  assert.equal(a.run('actor.deathSaves.successes'),2);
+  assert.equal(a.node('#main').innerHTML.match(/class="death-dot success failure"/g).length,2);
+  a.click('deathroll');
+  assert.equal(a.run("resCurrent(actor,'pv')"),1);
+  assert.equal(a.run('actor.deathSaves.failures'),2);
+  assert.match(a.run('lastRoll.expr'),/próxima rodada/);
+  a.run(`applyRes(actor,'pv','sub',1)`);
+  a.click('deathroll');
+  assert.equal(a.run('actor.deathSaves.dead'),'failures');
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="deathroll"/);
+  a.run(`applyRes(actor,'pv','add',40);longRest(actor);`);
+  assert.equal(a.run('lifeState(actor).key'),'morto');
+  a.run(`applyRes(actor,'pv','set',40);applyRes(actor,'pv','sub',81)`);
+  assert.equal(a.run('actor.deathSaves.dead'),'damage');
+});
+
+test('Medicina usa a DT atual e o Escudo limita o teste a uma vez por rodada sincronizada',()=>{
+  const a=app();
+  a.run(`const actor=fresh();actor.pvAdjust=28;state={sheets:[actor],active:actor.id};applyRes(actor,'pv','set',-15);
+    account='teste';authenticated=true;characterCampaigns.set(actor.id,{id:'mesa',house:{}});
+    playerEncounter={sheet:actor.id,owner:account,table:'mesa',loading:true,combat:{id:'combate',phase:'active',round:1,mine:{id:'me'}}};
+    makeDeathSave(actor,()=>9);
+  `);
+  assert.throws(()=>a.run('makeDeathSave(actor,()=>20)'),/desta rodada já foi registrado/);
+  a.run('playerEncounter.combat.round++;makeDeathSave(actor,()=>10)');
+  a.click('deathmedicine');
+  assert.match(a.node('#dialogbody').innerHTML,/DT <b>18<\/b>/);
+  const id=a.run('actor.id'),alert={};
+  const form={id:'deathmedicine',dataset:{sheet:id},data:{total:17},elements:{total:{value:'17'}},querySelector:()=>alert};
+  a.submit(form);
+  assert.match(alert.textContent,/DT 18/);
+  assert.equal(a.run("resCurrent(actor,'pv')"),-15);
+  form.elements.total.value='18';a.submit(form);
+  assert.equal(a.run("resCurrent(actor,'pv')"),1);
+  assert.equal(a.run('deathProgress(actor).failures'),1);
+  a.run('longRest(actor)');
+  assert.equal(a.run('deathProgress(actor).failures'),0);
+});
+
+test('invocações acompanham o nível e a promoção atualiza modelos sem sobrescrever campos personalizados',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.className='Controlador';actor.level=1;
+    state={sheets:[actor],active:actor.id};
+    const wolf={...summonDraftFrom(actor),id:'lobo',name:'<Lobo>'};
+    wolf.items[0].name='Golpe personalizado';
+    wolf.items.push({id:'custom',type:'caract',name:'Casco',roll:'rd',damageType:'Impacto',value:4},
+      {id:'old',type:'caract',name:'Carapaça antiga',roll:'rd',value:2});
+    const old=summonStats(actor,wolf);
+    actor.level=5;
+    const atFive=summonStats(actor,wolf),next=evolveSummon(wolf,1),promoted=summonStats(actor,next);
+    const html=summonCard(actor,wolf);
+  `);
+  assert.equal(a.run('atFive.pv-old.pv'),4);
+  assert.equal(a.run('atFive.def-old.def'),1);
+  assert.equal(a.run('summonMaxGrade(actor)'),1);
+  assert.equal(a.run('next.items[0].name'),'Golpe personalizado');
+  assert.notEqual(a.run('next.items[0].expr'),a.run('wolf.items[0].expr'));
+  assert.equal(a.run('next.items.find(i=>i.id===\'old\').value'),2);
+  assert.ok(a.run('promoted.pv>atFive.pv'));
+  assert.match(a.run('html'),/&lt;Lobo&gt;.*Invocar.*Ações complexas.*Características.*Atributos e testes/);
+  assert.match(a.run('html'),/Impacto.*tipo a definir/);
+  assert.equal(validSheet(a.run('({sheet:{...actor,summons:[next]},summary:summary(actor),revision:null})')),true);
+  assert.equal(validSheet(a.run(`({sheet:{...actor,summons:[{...next,presence:'invalida'}]},summary:summary(actor),revision:null})`)),false);
+});
+
+test('invocar desconta PE temporários primeiro, reativação repete o custo só depois da queda e descanso recupera a invocação',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=8;actor.className='Controlador';actor.tempPE=1;
+    state={sheets:[actor],active:actor.id};
+    const summon={id:'lobo',name:'Lobo',grade:0,attrs:{CON:10},items:[]};
+    actor.summons=[summon];
+    const initial=resCurrent(actor,'pe'),full=summonStats(actor,summon).pv;
+    deploySummon(actor,summon);
+  `);
+  assert.equal(a.run('summon.presence'),'field');
+  assert.equal(a.run('tempOf(actor,\'pe\')'),0);
+  assert.equal(a.run('resCurrent(actor,\'pe\')'),a.run('initial-1'));
+  assert.equal(a.run('actor.resourceJournal[0].label'),'Invocar · Lobo');
+  assert.equal(a.run('deploySummon(actor,summon)'),false);
+  a.run(`summonLife(actor,summon,{op:'sub',amount:5});dismissSummon(summon);deploySummon(actor,summon)`);
+  assert.equal(a.run('summon.damage'),5);
+  assert.equal(a.run('actor.resourceJournal.length'),1);
+  a.run(`summonLife(actor,summon,{op:'sub',amount:full-5});deploySummon(actor,summon)`);
+  assert.equal(a.run('summon.damage'),a.run('Math.ceil(full/2)'));
+  assert.equal(a.run('actor.resourceJournal.length'),2);
+  a.run('longRest(actor)');
+  assert.equal(a.run('summon.damage'),0);
+  a.run("applyRes(actor,'pe','set',0);summonLife(actor,summon,{op:'sub',amount:full});");
+  assert.throws(()=>a.run('deploySummon(actor,summon)'),/Saldo disponível: 0 PE/);
+  assert.equal(a.run('summon.presence'),'down');
+  a.run('restSummons(actor);summonLife(actor,summon,{op:\'sub\',amount:2*full+1})');
+  assert.equal(a.run('summon.presence'),'lost');
+  assert.equal(a.run('actor.summons.length'),1);
+  assert.throws(()=>a.run('deploySummon(actor,summon)'),/foi perdida/);
+});
+
+test('uma ação com custo por rodada, dano de ataque separado e características aplicadas sem acúmulo',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=6;actor.className='Controlador';
+    const summon={id:'lobo',name:'Lobo',grade:0,attrs:{FOR:12,SAB:12},skills:['Percepção'],attackType:'cac',items:[
+      {type:'caract',roll:'teste',target:'Percepção',value:2},{type:'caract',roll:'teste',target:'Percepção',value:4},
+      {type:'caract',roll:'def',value:2},{type:'caract',roll:'def',value:5}]};
+    state={sheets:[actor],active:actor.id};actor.summons=[summon];account='teste';authenticated=true;
+    characterCampaigns.set(actor.id,{id:'mesa',house:{}});
+    playerEncounter={sheet:actor.id,owner:account,table:'mesa',loading:true,combat:{id:'combate',phase:'active',round:1,mine:{id:'me'}}};
+    const it={type:'complexa',id:'golpe',name:'Golpe',roll:'ataque',attr:'FOR',range:'cac',expr:'1d6',peCost:2};
+    const heal={type:'complexa',name:'Cura reversa',roll:'cura',healing:'recover',expr:'1d4'};
+    const initial=resCurrent(actor,'pe'),callCost=summonStats(actor,summon).cost;deploySummon(actor,summon);
+    executeSummonRoll(actor,summon,it,'atk');executeSummonRoll(actor,summon,it,'dmg');
+  `);
+  assert.equal(a.run('resCurrent(actor,\'pe\')'),a.run('initial-callCost-2'));
+  assert.equal(a.run("summonBonus(actor,summon,'SAB',true,'Percepção')-summonBonus(actor,summon,'SAB',true)"),4);
+  assert.equal(a.run('summonStats(actor,summon).def-summonStats(actor,{...summon,items:[]}).def'),5);
+  assert.throws(()=>a.run('executeSummonRoll(actor,summon,it,\'atk\')'),/já usou uma ação/);
+  assert.throws(()=>a.run('dismissSummon(summon)'),/próxima rodada/);
+  a.run('playerEncounter.combat.round++;executeSummonRoll(actor,summon,heal,\'cura\')');
+  assert.equal(a.run('resCurrent(actor,\'pe\')'),a.run('initial-callCost-4'));
+  assert.match(a.run('actor.history[0].expr'),/Gasto de 2 PE/);
+});
+
+test('descansos usam dados por classe, gastam cada dado uma vez e respeitam o dano à alma',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=5;actor.multi=[{cls:'Suporte',level:2}];actor.attrs.CON=14;
+    actor.damage=24;actor.spent=17;actor.staminaSpent=10;actor.soulDamage=7;actor.soulWound=5;actor.soulMaxLoss=1;
+    state={sheets:[actor],active:actor.id};characterCampaigns.set(actor.id,{id:'mesa',house:{stamina:true}});
+    const before=liveResources(actor);render();
+  `);
+  assert.match(a.node('#main').innerHTML,/data-act="rest" data-v="short"/);
+  a.click('rest','short');
+  assert.match(a.node('#dialogbody').innerHTML,/d8 · 2\/2 disponíveis/);
+  assert.match(a.node('#dialogbody').innerHTML,/d10 · 3\/3 disponíveis/);
+  assert.throws(()=>a.run('shortRest(actor,{8:3},()=>4)'),/até 2 dados/);
+  assert.equal(a.run('actor.damage'),24);
+  a.run('const result=shortRest(actor,{8:2,10:1},sides=>sides/2)');
+  assert.equal(a.run('result.roll.total'),19);
+  assert.equal(a.run('actor.damage'),5);
+  assert.equal(a.run('actor.spent'),6);
+  assert.equal(a.run('actor.staminaSpent'),0);
+  assert.equal(a.run('restDice(actor).find(d=>d.sides===8).available'),0);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  a.click('rest','long');
+  assert.match(a.node('#dialogbody').innerHTML,/Confirmar descanso longo/);
+  assert.equal(a.run('actor.damage'),5);
+  a.submit({id:'restform',data:{},dataset:{sheet:a.run('actor.id'),kind:'long'}});
+  assert.equal(a.run('actor.damage'),0);
+  assert.equal(a.run('actor.spent'),0);
+  assert.equal(a.run('actor.soulWound'),3);
+  assert.equal(a.run('actor.soulDamage'),7);
+  assert.equal(a.run('actor.soulMaxLoss'),1);
+  assert.equal(a.run('restDice(actor).find(d=>d.sides===8).available'),2);
+  a.run("actor.origin='Restringido';actor.className='Restringido';actor.level=1;actor.damage=5");
+  assert.equal(a.run('shortRest(actor,{12:1},()=>2).roll.total'),5);
+});
+
+test('consumíveis curam, recuperam energia, aplicam bônus sem duplicar e permanecem no inventário vazios',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),item={id:'pocao',type:'consumivel',name:'<b>Poção</b>',qty:2,slots:0.5,carried:true,
+      consumable:{recovery:{pv:'1d6 + 2',pe:'2'},effects:[{t:'defense',v:2},{t:'rd',v:1}],duration:'Fim da cena'}};
+    actor.gear=[item];actor.damage=10;actor.spent=4;
+    state={sheets:[actor],active:actor.id};const before=liveResources(actor);
+  `);
+  assert.match(a.run('gearRow(actor,item)'),/Recupera <b>1d6 \+ 2 PV/);
+  assert.match(a.run('gearRow(actor,item)'),/&lt;b&gt;Poção&lt;\/b&gt;/);
+  assert.match(a.run('gearRow(actor,item)'),/data-act="consumeitem" data-v="pocao"/);
+  const saved=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(saved),true);
+  assert.equal(validSheet({...saved,sheet:{...saved.sheet,gear:[{...saved.sheet.gear[0],qty:-1}]}}),false);
+  a.click('consumeitem','pocao');
+  assert.match(a.node('#dialogbody').innerHTML,/Usar 1 unidade/);
+  assert.equal(a.run('item.qty'),2);
+  a.run('const first=useConsumable(actor,item,()=>4)');
+  assert.equal(a.run('first.roll.total'),8);
+  assert.equal(a.run('actor.damage'),4);
+  assert.equal(a.run('actor.spent'),2);
+  assert.equal(a.run('liveResources(actor).defense-before.defense'),2);
+  assert.equal(a.run('liveResources(actor).rd'),1);
+  a.run('useConsumable(actor,item,()=>4)');
+  assert.equal(a.run('actor.buffs.length'),1);
+  assert.equal(a.run('actor.damage'),0);
+  assert.equal(a.run('actor.spent'),0);
+  assert.equal(a.run('item.qty'),0);
+  assert.equal(a.run('inventory(actor).used'),0);
+  assert.doesNotMatch(a.run('gearRow(actor,item)'),/data-act="consumeitem"/);
+  assert.throws(()=>a.run('useConsumable(actor,item)'),/não está disponível/);
+});
+
+test('lista automática apresenta jogadores neutros, respeita vínculos editados e não reaplica os removidos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),first='a'.repeat(64),second='b'.repeat(64),third='c'.repeat(64);
+    state={sheets:[actor],active:actor.id};tab='Relações';
+    actor.relationships=[
+      {id:'editado',kind:'player',target:second,name:'Yumi',nickname:'Aliada',points:['positive','neutral','neutral']},
+      {id:'oculto',kind:'player',target:third,name:'Sirius',hidden:true,points:['neutral','neutral','neutral']}
+    ];
+    const peers=[{target:first,name:'Maki'},{target:second,name:'Yumi',bond:{level:2,points:2,proposal:{incoming:true,level:3}}},
+      {target:third,name:'Sirius'}];
+    relationshipView={a:actor,account,gmEdit,thumbs:new Map(),pending:new Set(),
+      players:new Map(peers.map(peer=>[peer.target,peer])),directory:{assigned:true,players:peers}};
+    render();
+  `);
+  const html=a.node('#main').innerHTML;
+  assert.equal((html.match(/class="relationship-entry"/g)||[]).length,2);
+  assert.match(html,/>Maki<\/button>/);
+  assert.match(html,/>Aliada<\/button>/);
+  assert.doesNotMatch(html,/>Sirius<\/button>/);
+  assert.equal(a.run('actor.relationships.length'),2);
+  assert.match(html,/Nível 2 positivo/);
+  assert.doesNotMatch(html,/\b(Colega|Amigo|Irmão|Estranho|Rival|Inimigo)\b/);
+  assert.match(html,/Proposta recebida/);
+  assert.equal(a.run("relationshipGame(actor,visibleRelationships(actor).find(entry=>entry.target===first)).points"),0);
+  assert.equal(a.run("relationshipGame(actor,visibleRelationships(actor).find(entry=>entry.target===second)).points"),2);
+  const options=a.run("peers[0].bond={level:0,points:3};relationshipActions(actor,visibleRelationships(actor).find(entry=>entry.target===first),'1')");
+  assert.match(options,/<select name="playerRank">/);
+  assert.match(options,/<option value="1" selected>Nível 1 positivo/);
+  assert.match(options,/<option value="-1">Nível 1 negativo/);
+  assert.match(options,/data-act="relationshiplevel" data-v="[a-f0-9]{64}">Propor nível/);
+  const locked=a.run("peers[0].bond.points=2;relationshipActions(actor,visibleRelationships(actor).find(entry=>entry.target===first),'1')");
+  assert.match(locked,/data-act="relationshiplevel" data-v="[a-f0-9]{64}" disabled>Propor nível/);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+});
+
+test('editar feitiço sem ataque mantém ID, alcance e técnica de origem',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();
+    actor.techniques=[
+      {id:'primeira', name:'Primeira', spells:[]},
+      {id:'segunda', name:'Segunda', spells:[{id:'feitiço',name:'Original',level:1,range:'Toque',attack:null}]}
+    ];
+    state={sheets:[actor],active:actor.id};techTab='primeira';
+  `);
+  a.click('spelledit','feitiço');
+  assert.match(a.node('#dialogbody').innerHTML,/data-technique="segunda"/);
+  assert.match(a.node('#dialogbody').innerHTML,/value="Original"/);
+  assert.match(a.node('#dialogbody').innerHTML,/value="Toque"/);
+  a.submit({id:'spellform',dataset:{id:'feitiço',technique:'segunda'},
+    elements:{enableAttack:{checked:false}},data:{name:'Editado',level:'2',range:'9 m',action:'Comum',description:'Texto'}});
+  assert.equal(a.run('actor.techniques[0].spells.length'),0);
+  assert.equal(a.run('actor.techniques[1].spells.length'),1);
+  assert.equal(a.run("findSpell(actor,'feitiço').name"),'Editado');
+  assert.equal(a.run("findSpell(actor,'feitiço').range"),'9 m');
+  assert.equal(a.run("findSpell(actor,'feitiço').attack"),null);
+});
+
+test('editor de feitiços usa o custo da tabela ao abrir, trocar de nível e salvar',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=17;
+    actor.techniques=[{id:'t',name:'Técnica',spells:[{id:'legado',name:'Feitiço antigo',cost:0}]}];
+    state={sheets:[actor],active:actor.id};
+  `);
+  a.click('spelledit','legado');
+  assert.match(a.node('#dialogbody').innerHTML,/value="1" selected>Nível 1/);
+  assert.match(a.node('#dialogbody').innerHTML,/name="cost" value="2"/);
+  assert.match(a.run("spellRow(actor,findSpell(actor,'legado'),{cost:0})"),/Custo <b>2 PE/);
+  const hint={};
+  const form={id:'spellform',dataset:{id:'legado',technique:'t'},querySelector:()=>hint,
+    elements:{level:{value:'0'},cost:{},signature:{checked:false},enableAttack:{checked:false}}};
+  for(const [level,cost] of [0,2,5,8,12,20].entries()){
+    form.elements.level.value=String(level);
+    a.change(form,'level');
+    assert.equal(form.elements.cost.value,cost);
+  }
+  form.elements.signature.checked=true;
+  a.change(form,'signature');
+  assert.equal(form.elements.cost.value,19);
+  assert.match(hint.textContent,/20 PE.*Marca Registrada/);
+  form.data={name:'Feitiço antigo',level:'5',cost:'999'};
+  a.submit(form);
+  assert.equal(a.run("findSpell(actor,'legado').cost"),19);
+  assert.match(a.run("spellRow(actor,findSpell(actor,'legado'),{cost:0})"),/Custo <b>19 PE/);
+});
+
+test('variante herda a técnica e a Marca Registrada, exige nível maior e não gasta espaço',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=13;
+    const base={id:'original',name:'Corte',level:1,signature:true};
+    actor.techniques=[{id:'t',name:'Vento',spells:[base,{id:'final',name:'Final',level:5}]}];
+    state={sheets:[actor],active:actor.id};location.hash='#tecnica';
+    render();
+  `);
+  assert.match(a.node('#main').innerHTML,/data-act="spellvariant" data-v="original"/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="spellvariant" data-v="final"/);
+  a.click('spellvariant','original');
+  const html=a.node('#dialogbody').innerHTML;
+  assert.match(html,/data-kind="variant" data-base="original"/);
+  assert.match(html,/value="2" selected>Nível 2/);
+  assert.doesNotMatch(html.match(/name="level">([\s\S]*?)<\/select>/)[1],/option value="1"/);
+  assert.doesNotMatch(html,/name="signature"/);
+  const error={};
+  const form={id:'spellform',dataset:{technique:'t',kind:'variant',base:'original'},
+    elements:{},querySelector:()=>error,data:{name:'Corte em área',level:'1'}};
+  a.submit(form);
+  assert.match(error.textContent,/nível superior/);
+  form.data.level='2';
+  a.submit(form);
+  assert.equal(a.run('base.variants[0].cost'),4);
+  assert.equal(a.run('actor.techniques[0].spells.length'),2);
+  assert.equal(a.run('allSpells(actor).length'),3);
+  assert.match(a.node('#main').innerHTML,/Feitiços variantes[\s\S]*Variante de Corte/);
+  assert.match(a.node('#main').innerHTML,/<b>2<\/b>\/\d+<\/span>/);
+  a.submit({...form,dataset:{technique:'t',id:'original'},data:{name:'Corte',level:'2'}});
+  assert.match(error.textContent,/Ajuste as variantes/);
+  a.click('spellremove','original');
+  assert.match(a.node('#dialogbody').innerHTML,/variantes vinculadas/);
+  const id=a.run('base.variants[0].id');
+  a.click('spelledit',id);
+  assert.match(a.node('#dialogbody').innerHTML,/value="Corte em área"/);
+  a.click('spellconfirm',id);
+  assert.equal(a.run('base.variants.length'),0);
+});
+
+test('feitiços passivos reduzem o PE máximo pela tabela e retornam ao remover',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=14;
+    actor.techniques=[{id:'t',name:'Rocha',spells:[]}];
+    state={sheets:[actor],active:actor.id};location.hash='#tecnica';
+    const maximum=liveResources(actor).pe;
+  `);
+  assert.equal(a.run("spellLevels.map(passiveSpellCost).join(',')"),'0,2,4,6,8,10');
+  a.click('spellpassive');
+  assert.match(a.node('#dialogbody').innerHTML,/Redução de PE máximo/);
+  assert.doesNotMatch(a.node('#dialogbody').innerHTML,/Configurar acerto e dano/);
+  a.submit({id:'spellform',dataset:{technique:'t',kind:'passive'},elements:{},data:{name:'Pele de Rocha',level:'4'}});
+  assert.equal(a.run('liveResources(actor).pe'),a.run('maximum-8'));
+  assert.equal(a.run('actor.techniques[0].spells[0].kind'),'passive');
+  assert.match(a.node('#main').innerHTML,/PE máximo <b>−8 PE/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="spellvariant"/);
+  const id=a.run('actor.techniques[0].spells[0].id');
+  a.click('spellconfirm',id);
+  assert.equal(a.run('liveResources(actor).pe'),a.run('maximum'));
+});
+
+test('Técnica Máxima exige nível 18 no cadastro e na rolagem e preserva o registro quando perde acesso',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=17;actor.trained['Feitiçaria']=2;
+    actor.techniques=[{id:'t',name:'Vento',spells:[]}];
+    state={sheets:[actor],active:actor.id};location.hash='#tecnica';
+    render();
+  `);
+  assert.match(a.node('#main').innerHTML,/a partir do nível 18/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="spellmaximum"/);
+  const error={};
+  const form={id:'spellform',dataset:{technique:'t',kind:'maximum'},elements:{},querySelector:()=>error,
+    data:{name:'Vendaval',description:'Vento de leste.'}};
+  a.submit(form);
+  assert.match(error.textContent,/nível 18/);
+  assert.equal(a.run('actor.techniques[0].maximumSpell'),undefined);
+  a.run("actor.level='18';actor.trained['Feitiçaria']=1;render()");
+  assert.match(a.node('#main').innerHTML,/maestria em Feitiçaria/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="spellmaximum"/);
+  a.run("actor.trained['Feitiçaria']=2;render()");
+  a.click('spellmaximum');
+  assert.match(a.node('#dialogbody').innerHTML,/name="cost" value="25"/);
+  assert.match(a.node('#dialogbody').innerHTML,/Recarga de 3 rodadas/);
+  a.submit(form);
+  assert.equal(a.run('actor.techniques[0].maximumSpell.cost'),25);
+  assert.equal(a.run('actor.techniques[0].spells.length'),0);
+  assert.match(a.node('#main').innerHTML,/maximum-card entryrow[\s\S]*Vendaval/);
+  a.run("const spell=actor.techniques[0].maximumSpell;spell.attack={damage:'1d6'};actor.level=17;render()");
+  const id=a.run('spell.id');
+  assert.doesNotMatch(a.node('#main').innerHTML,/Vendaval/);
+  assert.doesNotMatch(a.run('attacksBody(actor)'),/Vendaval/);
+  a.click('damage','s:'+id);
+  assert.equal(a.run('actor.history.length'),0);
+  a.submit({...form,dataset:{technique:'t',id},data:{name:'Outro nome'}});
+  assert.match(error.textContent,/nível 18/);
+  assert.equal(a.run('spell.name'),'Vendaval');
+  a.run('actor.level=18;rnd=()=>2;render()');
+  assert.match(a.run('attacksBody(actor)'),/Vendaval/);
+  a.click('damage','s:'+id);
+  assert.equal(a.run('actor.history[0].total'),2);
+  a.click('spelledit',id);
+  assert.match(a.node('#dialogbody').innerHTML,/value="Vendaval"/);
+});
+
+test('o Worker aceita variantes, passivos e Técnica Máxima com a estrutura de cada tipo',()=>{
+  const sheet={id:'nova-ficha',name:'Ficha',attrs:{},history:[],abilities:[],custom:[],techniques:[{id:'tec',spells:[
+    {id:'ativo',level:'1',variants:[{id:'var',level:2}]},
+    {id:'passivo',level:0,kind:'passive'}
+  ],maximumSpell:{id:'max',cost:25}}]};
+  const packet={sheet,summary:{id:sheet.id},revision:null};
+  assert.equal(validSheet(packet),true);
+  sheet.techniques[0].spells[0].variants[0].level=1;
+  assert.equal(validSheet(packet),false);
+  sheet.techniques[0].spells[0].variants[0].level=2;
+  sheet.techniques[0].spells[1].attack={damage:'1d6'};
+  assert.equal(validSheet(packet),false);
+});
+
+test('multiclasse só libera o TR mestre da especialização inicial no nível 9 dela',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=18;actor.multi=[{cls:'Especialista em Técnica',level:10}];
+    state={sheets:[actor],active:actor.id};
+    actor.saves={'Astúcia':2,'Reflexos':2,'Fortitude':2};
+  `);
+  assert.equal(a.run('saveProgress(actor).masterNeed'),0);
+  assert.equal(a.run("saveRank(actor,'Reflexos')"),1);
+  assert.equal(a.run('known(actor).filter(x=>x.primaryOnly).length'),0);
+  a.run('actor.level=20');
+  assert.equal(a.run('saveProgress(actor).masterNeed'),1);
+  assert.equal(a.run('saveProgress(actor).master'),1);
+  assert.equal(a.run("known(actor).filter(x=>x.primaryOnly).map(x=>x.className).join(',')"),'Lutador');
+  assert.doesNotMatch(a.run("levelGrants(actor,19).join(' ')"),/Teste de Resistência Mestre/);
+  assert.equal(a.run("saveRank(actor,'Reflexos')"),2);
+  assert.equal(a.run("saveRank(actor,'Fortitude')"),1);
+  assert.equal(a.run("saveRank(actor,'Astúcia')"),1);
+  assert.equal(a.run("saveParts(actor,'Astúcia').some(([,label])=>label==='maestria')"),false);
+  assert.equal(a.run("actor.saves['Astúcia']"),2);
+
+  a.run('actor.saves={Fortitude:1,Reflexos:1}');
+  a.click('saverank','Fortitude',{rank:'2'});
+  a.click('saverank','Reflexos',{rank:'2'});
+  a.click('saverank','Astúcia',{rank:'2'});
+  assert.equal(a.run("saveRank(actor,'Fortitude')"),2);
+  assert.equal(a.run("saveRank(actor,'Reflexos')"),1);
+  assert.equal(a.run("saveRank(actor,'Astúcia')"),0);
+  a.click('saverank','Fortitude',{rank:'2'});
+  a.click('saverank','Reflexos',{rank:'2'});
+  assert.equal(a.run("saveRank(actor,'Reflexos')"),2);
+});
+
+test('maestrias de talentos e do Restringido continuam independentes do limite da multiclasse',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.level=20;actor.multi=[{cls:'Especialista em Técnica',level:10}];
+    actor.saves={Fortitude:2,'Vontade':1};
+    actor.abilities=['resiliencia-melhorada'];
+    actor.choices={'resiliencia-melhorada':['Vontade']};
+  `);
+  assert.equal(run("saveRank(actor,'Fortitude')"),2);
+  assert.equal(run("saveRank(actor,'Vontade')"),2);
+  assert.equal(run('saveProgress(actor).master'),1);
+  run("actor.className='Restringido';actor.saves={Fortitude:2,Reflexos:2}");
+  assert.equal(run("saveRank(actor,'Reflexos')"),2);
+  assert.equal(run('saveProgress(actor).masterNeed'),2);
+});
+
+test('crítico duplica somente dados-base no ataque novo e preserva fórmulas legadas',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.attrs.FOR=16;
+    actor.buffs=[{active:true,name:'Bônus',effects:[{t:'damage',v:'1d4 + 2'}]}];
+    const attack={name:'Golpe',attack:{baseDice:'2d6 + 1d8',damageMods:'3 - 1',extraDice:'1d10',damageAttr:'FOR',effectDice:'1d4 + 1'}};
+    const normal=attackRoll(actor,attack,false,true,()=>2);
+    const critical=attackRoll(actor,attack,false,true,()=>2,true);
+    const old=attackRoll(actor,{name:'Legado',attack:{damage:'2d6 + 3 - 1d4'}},false,true,()=>2,true);
+  `);
+  assert.equal(run('critical.total-normal.total'),6);
+  assert.match(run('critical.expr'),/4d6 .*\+ 2d8 .*\+ 3 − 1 \+ 1d10/);
+  assert.match(run('critical.expr'),/Habilidade.*1d4/);
+  assert.match(run('critical.expr'),/Bônus.*1d4/);
+  assert.match(run('old.expr'),/4d6 .*\+ 3 − 1d4/);
+});
+
+test('modo manual usa as fórmulas fornecidas sem atributos, treinamento, alma ou buffs',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.level=15;actor.attrs.FOR=18;actor.soulDamage=liveResources(actor).soul-1;
+    actor.buffs=[{active:true,name:'Bônus',effects:[{t:'damage',v:4},{t:'hit',v:5}]}];advMode='vantagem';
+    const attack={name:'Manual',attack:{manual:true,manualHit:'1d20 + 3',baseDice:'1d6',damageMods:'2',extraDice:'1d4',
+      manualCrit:'3d12 + 5',attr:'FOR',damageAttr:'FOR',trained:true,hit:'7',effectDice:'1d4'}};
+  `);
+  assert.equal(run('attackRoll(actor,attack,false,false,()=>20).total'),23);
+  assert.equal(run('attackRoll(actor,attack,false,false,()=>20).face'),20);
+  assert.equal(run('attackRoll(actor,attack,false,true,()=>2).total'),8);
+  assert.equal(run('attackRoll(actor,attack,false,true,()=>2,true).total'),11);
+});
+
+test('Kokusen exige 20 natural e confirmação menor que treinamento, com d12 no nível 15 e d10 no 16',()=>{
+  const {run}=app();
+  run("const actor=fresh();actor.level=15;actor.house={kokusen:true};const training=Rules.training(15);");
+  assert.equal(run('kokusenCheck(actor,19,6,()=>1)'),null);
+  assert.equal(run('kokusenCheck(actor,20,6,()=>training).success'),false);
+  assert.equal(run('kokusenCheck(actor,20,6,n=>n).checkDie'),12);
+  run('actor.level=16;');
+  assert.equal(run('kokusenCheck(actor,20,6,n=>n).checkDie'),10);
+  run('actor.house.kokusen=false;');
+  assert.equal(run('kokusenCheck(actor,20,6,()=>1)'),null);
+});
+
+test('Kokusen afeta uma vez o dano do mesmo ataque e usa o primeiro tamanho original',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.house={kokusen:true};
+    const attack={name:'Misto',attack:{baseDice:'1d6 + 1d8',damageMods:'5',extraDice:'1d12'}};
+    const hit=combatHit(actor,'a:misto',{face:20,total:24,expr:'1d20 [20]'},attackPools(attack.attack).base[0].sides,()=>1);
+    const damage=ref=>combatDamage(actor,ref,false,(crit,kokusen)=>attackRoll(actor,attack,false,true,()=>2,crit,kokusen));
+  `);
+  assert.equal(run('hit.kokusen'),true);
+  assert.match(run('hit.kokusenCue.id'),/^[a-f0-9-]{36}$/);
+  assert.ok(Number.isSafeInteger(run('hit.kokusenCue.at')));
+  assert.equal(run('rollTone(hit)'),'kokusen');
+  assert.equal(run("damage('a:outro').kokusen"),undefined);
+  run("const result=damage('a:misto');");
+  assert.match(run('result.expr'),/Kokusen: 2d6/);
+  assert.equal(run('result.kokusenCue'),undefined);
+  assert.equal(run('result.total'),19);
+  assert.equal(run("damage('a:misto').kokusen"),undefined);
+});
+
+test('criticar arma mantém o dado adicional de Potente sem duplicar e feitiços não ganham botão de crítico',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();state={sheets:[actor],active:actor.id};
+    const weapon={name:'Arma',damage:'1d8 + 3',enchant:['Potente']};
+    const critical=weaponDamage(actor,weapon,true,()=>2);
+  `);
+  assert.match(run('critical.expr'),/3d8 .*\+ 3/);
+  assert.equal(run('critical.total'),9);
+  assert.doesNotMatch(run("rollControls({id:'x'},true)"),/attackcrit/);
+  assert.match(run("rollControls({id:'x'},false)"),/Dano crítico/);
+});
+
+test('primeiro login e remoção da última ficha deixam a conta vazia, com criação e dados livres',async()=>{
+  const a=app();
+  await a.run('startAccount()');
+  assert.equal(a.run('state.sheets.length'),0);
+  assert.equal(a.run('state.active'),null);
+  assert.equal(a.run('drafts.size'),0);
+  assert.match(a.node('#main').innerHTML,/Nova ficha/);
+  assert.match(a.node('#main').innerHTML,/Rolador de dados/);
+  a.click('roll');
+  assert.equal(a.run('lastRoll.free'),true);
+  assert.equal(a.run('state.sheets.length'),0);
+  a.click('new');
+  assert.match(a.node('#dialogbody').innerHTML,/name="name" value="Novo personagem"/);
+  a.run("const saved=fresh();install(saved,null);state.active=saved.id;dropSheet(saved.id);");
+  assert.equal(a.run('state.sheets.length'),0);
+  assert.equal(a.run('state.active'),null);
+  assert.ok(a.requests.every(r=>r.options.method===undefined));
+});
+
+test('criação oferece os três métodos e preserva o formulário contra clique fora e Esc',()=>{
+  const a=app(),dialog=a.node('#modal');
+  a.click('new');
+  const html=a.node('#dialogbody').innerHTML;
+  assert.match(html,/value="fixed" checked/);
+  assert.match(html,/Point buy/);
+  assert.match(html,/Rolar 7 × 5d6kh3/);
+  assert.match(html,/creation-rolls[^>]+hidden/);
+  a.elementEvent('#modal','click',{clientX:0,clientY:0});
+  assert.equal(dialog.open,true);
+  let prevented=false;
+  a.elementEvent('#modal','cancel',{preventDefault(){prevented=true}});
+  assert.equal(prevented,true);
+  assert.equal(a.node('#dialogbody').innerHTML,html);
+  a.click('close');
+  assert.equal(dialog.open,false);
+  a.click('sheets');
+  a.elementEvent('#modal','click',{clientX:0,clientY:0});
+  assert.equal(dialog.open,false);
+});
+
+test('point buy aplica custos do livro, aceita pontos sobrando e bloqueia valores inválidos',()=>{
+  const {run}=app();
+  run(`
+    const form={dataset:{new:'true'}}, keys=Object.keys(Rules.attrs);
+    const values=(method,values)=>({attributeMethod:method,...Object.fromEntries(keys.map((key,i)=>[key,values[i]]))});
+  `);
+  assert.equal(run("Object.values(editorAttributes(form,values('fixed',[18,17,16,15,14,13])).attrs).join(',')"),'10,10,10,10,10,10');
+  assert.equal(run("Object.values(editorAttributes(form,values('buy',[15,15,14,8,10,10])).attrs).join(',')"),'15,15,14,8,10,10');
+  assert.equal(run("editorAttributes(form,values('buy',[11,10,10,10,10,10])).attrs.FOR"),11);
+  assert.match(run("editorAttributes(form,values('buy',[15,15,14,9,10,10])).error"),/orçamento/);
+  assert.match(run("editorAttributes(form,values('buy',[10.5,10,10,10,10,10])).error"),/8 a 15/);
+  assert.match(run("editorAttributes(form,values('buy',[16,10,10,10,10,10])).error"),/8 a 15/);
+  assert.equal(run("editorAttributes({dataset:{new:'false'}},values('buy',[22,18,20,19,10,10])).attrs.FOR"),22);
+});
+
+test('5d6kh3 usa 35 dados, conserva os três maiores e permite distribuir os seis melhores resultados',()=>{
+  const {run}=app();
+  run(`
+    const faces=[1,6,2,6,6, 1,1,1,1,1, 1,5,2,5,6, 1,5,2,5,6, 1,2,5,4,3, 1,2,3,4,4, 1,2,2,2,3];
+    let index=0;
+    const rolls=rollCreationAttributes(sides=>{if(sides!==6)throw new Error('Dado incorreto');return faces[index++]});
+    const form={dataset:{new:'true'}}, keys=Object.keys(Rules.attrs);
+    const assignment=ids=>({attributeMethod:'rolled',...Object.fromEntries(keys.map((k,i)=>[k,ids[i]]))});
+  `);
+  assert.equal(run('index'),35);
+  assert.equal(run("rolls.map(x=>x.value).join(',')"),'18,16,16,12,11,7,3');
+  assert.equal(run("rolls[0].dice.join(',')"),'6,6,6,2,1');
+  assert.match(run('editorAttributes(form,assignment([])).error'),/Role os dados/);
+  run('creationRolls.set(form,rolls)');
+  assert.equal(run("Object.values(editorAttributes(form,assignment(['4','1','3','7','6','5'])).attrs).join(',')"),'16,18,16,7,11,12');
+  assert.match(run("editorAttributes(form,assignment(['4','1','3','7','6','2'])).error"),/cada um uma vez/);
+  assert.match(run("editorAttributes(form,assignment(['4','1','4','7','6','5'])).error"),/cada um uma vez/);
+});
+
+test('o Worker aceita o ataque estruturado e os dados antigos continuam válidos',()=>{
+  const sheet={id:'ficha',name:'Ficha',attrs:{},history:[],abilities:[],custom:[],
+    attacks:[{id:'a',name:'Antigo',attack:{damage:'1d6 + 2'}},
+      {id:'b',name:'Manual',attack:{baseDice:'2d6',damageMods:'1',extraDice:'1d8',manual:true,manualHit:'1d20',manualCrit:''}}]};
+  assert.equal(validSheet({sheet,summary:{id:sheet.id},revision:null}),true);
+});
+
+test('a animação do Kokusen ocorre após o resultado e respeita movimento reduzido',()=>{
+  const a=app();
+  a.run(`
+    const hit={name:'Golpe',face:20,sides:20,total:23,expr:'Kokusen',kokusen:true};
+    let ticks,animations=0;
+    setInterval=fn=>{ticks=fn;return 1};
+    matchMedia=()=>({matches:false});
+    $('#rollcard').animate=()=>{animations++;return {cancel(){}}};
+    $('.die-art .dieshape').animate=()=>{};
+    showRoll(null,hit);
+    for(let i=0;i<12;i++)ticks();
+  `);
+  assert.equal(a.run('animations'),1);
+  assert.match(a.node('#rollcard').innerHTML,/<div class="rolltag">Kokusen<\/div>/);
+  a.run('matchMedia=()=>({matches:true});showRoll(null,hit);');
+  assert.equal(a.run('animations'),1);
+});
+
+test('resumo do ataque separa positivos e negativos sem repetir sinais',()=>{
+  const {run}=app();
+  assert.equal(run("damagePreview({baseDice:'3d12',damageMods:' +40',extraDice:'-1d8',effectDice:'+ 1d4',damageAttr:'DES'})"),
+    '3d12 + 40 − 1d8 + DES + 1d4');
+  assert.equal(run("damagePreview({damage:'-2',effectDice:'+3',manual:true,damageAttr:'FOR'})"),'−2 + 3');
+});
+
+test('regra sem níveis remove pendências exclusivas de aptidão, mantendo escolhas de outras categorias',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();
+    actor.level=22;actor.legendary=true;actor.origin='Derivado';
+    actor.custom=[{id:'aptidao-da-mesa',name:'Aptidão da mesa',category:'Aptidão'}];
+    actor.abilities=['favorecido-pela-energia','canalizar-em-golpe','aptidao-da-mesa'];
+    const normal=abilityProgress(actor);
+    actor.house={noAptLevels:true};
+    const homebrew=abilityProgress(actor);
+  `);
+  assert.ok(run("normal.rows.some(row=>row.kind==='Aptidão') && normal.aptLevels && normal.pending>homebrew.pending"));
+  assert.ok(run("homebrew.rows.every(row=>row.kind!=='Aptidão') && homebrew.aptLevels===null"));
+  assert.ok(run("homebrew.rows.some(row=>row.kind==='Especialização' && row.need>0)"));
+  assert.ok(run("![1,2,22].flatMap(l=>levelGrants(actor,l)).some(text=>/aptidão/i.test(text))"));
+  assert.equal(run('homebrew.over'),0);
+  assert.ok(run("actor.abilities.includes('aptidao-da-mesa')"));
+});
+
+test('painel de escolhas some ao concluir todas as pendências e mantém o histórico de níveis',()=>{
+  const {run,node}=app();
+  run(`
+    const actor=fresh();
+    state={sheets:[actor],active:actor.id};
+    const talent=Rules.abilities.find(x=>x.category==='Talento'&&!ChoiceRules[x.id]&&Rules.eligible(actor,x));
+    actor.abilities=[talent.id];
+    actor.choices={'lutador-empolgacao':['Ajuste']};
+    render();
+  `);
+  assert.equal(run('pendingChoices(actor)'),1);
+  assert.match(node('#main').innerHTML,/aria-label="Escolhas por nível"/);
+  run("actor.choices['lutador-empolgacao'].push('Comando');render()");
+  assert.equal(run('pendingChoices(actor)'),0);
+  assert.doesNotMatch(node('#main').innerHTML,/aria-label="Escolhas por nível"|Tudo escolhido|tabbadge pending-choices/);
+  assert.match(node('#main').innerHTML,/O que cada nível concedeu/);
+  assert.match(node('#main').innerHTML,/<details class="levels">[\s\S]*Habilidade base da especialização/);
+  run("actor.choices['lutador-empolgacao'].pop();render()");
+  assert.match(node('#main').innerHTML,/aria-label="Escolhas por nível"/);
+});
+
+test('retratos de estado são opcionais e voltam ao retrato original ao recuperar vida e alma',async()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();state={sheets:[actor],active:actor.id};
+    portraitCache.set(actor.id,'data:image/webp;base64,QQ==');
+    shrinkPortrait=async file=>file;
+  `);
+  assert.match(a.run('profile(actor)'),/base64,QQ==/);
+  a.click('portraitsettings');
+  const settings=a.node('#dialogbody').innerHTML;
+  assert.equal((settings.match(/class="portrait-change"/g)||[]).length,3);
+  for(const slot of ['normal','machucado','almaCritica'])assert.match(settings,new RegExp('data-portrait-slot="'+slot+'"'));
+  await a.run("setPortraitSlot(actor,'machucado','data:image/webp;base64,Qg==')");
+  await a.run("setPortraitSlot(actor,'almaCritica','data:image/webp;base64,Qw==')");
+  a.run('actor.damage=Math.ceil(liveResources(actor).pv/2);');
+  assert.match(a.run('profile(actor)'),/base64,Qg==/);
+  assert.match(a.run('profile(actor)'),/data-condition="hurt"/);
+  a.run('actor.soulDamage=liveResources(actor).soul-1;');
+  assert.match(a.run('profile(actor)'),/base64,Qw==/);
+  assert.match(a.run('profile(actor)'),/data-condition="soul-critica"/);
+  assert.match(a.run('portraitArt(actor,true)'),/base64,QQ==/);
+  a.run("writePortraitVariant(actor,'almaCritica',null)");
+  assert.match(a.run('profile(actor)'),/base64,Qg==/);
+  a.run('actor.damage=0;actor.soulDamage=0;');
+  assert.match(a.run('profile(actor)'),/base64,QQ==/);
+  assert.match(a.run('profile(actor)'),/data-condition="stable"/);
+  const data=JSON.parse(a.run('payload(actor)'));
+  assert.equal(data.sheet.statePortraits.machucado,'data:image/webp;base64,Qg==');
+  assert.equal(data.portrait,'data:image/webp;base64,QQ==');
+  assert.equal(validSheet({...data,summary:{id:data.sheet.id},revision:null}),true);
+  data.sheet.statePortraits.almaCritica='https://invalid.test/portrait.webp';
+  assert.equal(validSheet({...data,summary:{id:data.sheet.id},revision:null}),false);
+});
+
+test('indicador exibe lado a lado os estados físicos e da alma quando coexistem',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();state={sheets:[actor],active:actor.id};
+    const physical=(cur,max=100)=>({cur,max,key:lifeKey(cur,max)});
+    const bar=(pv,alma=100)=>profileCondition(physical(pv),soulStatus(alma,100));
+  `);
+  assert.match(run('bar(51)'),/data-condition="stable"[\s\S]*Estável/);
+  assert.match(run('bar(50)'),/data-condition="hurt"[\s\S]*Machucado/);
+  assert.match(run('bar(11)'),/data-condition="hurt"/);
+  assert.match(run('bar(10)'),/data-condition="danger"[\s\S]*Perigo/);
+  assert.ok(run("bar(11).includes(icon('skull'))"));
+  assert.ok(run("bar(10).includes(icon('skull-cracked'))"));
+  assert.match(run('bar(0)'),/data-condition="danger"/);
+  assert.ok(run("bar(10,75).includes(icon('heart-fissure'))"));
+  assert.match(run('bar(0,40)'),/data-condition="soul-instavel"/);
+  assert.ok(run("bar(0,40).includes(icon('heartcrack'))"));
+  assert.match(run('bar(5,24)'),/data-condition="soul-critica"[\s\S]*Alma crítica/);
+  assert.ok(run("bar(5,24).includes(icon('heart-split'))"));
+  assert.match(run('bar(5,24)'),/class="profile-conditions dual"[\s\S]*data-condition="soul-critica"[\s\S]*data-condition="danger"/);
+  assert.match(run('bar(50,75)'),/data-condition="soul-danificada"[\s\S]*data-condition="hurt"/);
+  assert.match(run('bar(90,0)'),/data-condition="soul-destruida"/);
+  assert.doesNotMatch(run('bar(90,0)'),/data-condition="stable"/);
+  assert.ok(run("bar(90,0).includes(icon('heart-shattered'))"));
+  assert.equal(run("new Set(Object.values(conditionIcons).map(icon)).size"),7);
+  assert.doesNotMatch(run('bar(5,24)'),/<progress/);
+  run('actor.damage=liveResources(actor).pv;actor.tempPV=1000;actor.soulDamage=liveResources(actor).soul-1');
+  assert.match(run('profile(actor)'),/<h1 id="character-name"><button[^>]+data-v="name"/);
+  assert.match(run('profile(actor)'),/data-condition="soul-critica"/);
+  run('actor.soulDamage=0');
+  assert.match(run('profile(actor)'),/data-condition="danger"/);
+});
+
+test('estilo legado continua disponível e um novo estilo recebe técnicas no seu próprio repertório',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=8;actor.className='Restringido';
+    actor.martial={name:'Estilo antigo',basics:'Fundamento antigo',techniques:[{id:'antiga',name:'Passiva antiga',kind:'passiva',level:1}]};
+    state={sheets:[actor],active:actor.id};location.hash='#marcial';render();
+    const before=liveResources(actor).pe;
+  `);
+  assert.match(a.node('#main').innerHTML,/Estilo antigo/);
+  assert.equal(a.run('actor.martialStyles'),undefined);
+  a.click('mstylenew');
+  const second=a.run('martialActive(actor).id');
+  a.click('mstyletab','estilo-legado');
+  a.submit({
+    id:'martialform',dataset:{id:'',style:second},elements:{enableAttack:{checked:false}},
+    data:{name:'Passiva nova',kind:'passiva',level:'2'},querySelectorAll:()=>[]
+  });
+  assert.equal(a.run('actor.martialStyles.length'),2);
+  assert.equal(a.run('actor.martialStyles[0].techniques[0].id'),'antiga');
+  assert.equal(a.run('actor.martialStyles[1].techniques[0].name'),'Passiva nova');
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  assert.equal(a.run('liveResources(actor).pe'),a.run('before-4'));
+  assert.doesNotMatch(a.node('#main').innerHTML,/Passiva nova/);
+  a.click('mstyletab',second);
+  assert.match(a.node('#main').innerHTML,/Passiva nova/);
+  a.click('mstyleconfirm',second);
+  assert.equal(a.run('liveResources(actor).pe'),a.run('before'));
+  assert.equal(a.run('actor.martialStyles[0].name'),'Estilo antigo');
+});
+
+test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento e encantamentos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();
+    const uniform={id:'uniforme',name:'Uniforme',type:'armadura',mod:'medio',equipped:true,enchant:['Blindado'],carried:true};
+    const armor={...uniform,id:'armadura',name:'Armadura',protection:'rd',equipped:false};
+    actor.gear=[uniform,armor];state={sheets:[actor],active:actor.id};
+    const base=Rules.resources(actor).defense;
+  `);
+  assert.equal(a.run('liveResources(actor).defense'),a.run('base+6'));
+  assert.equal(a.run('liveResources(actor).rd'),0);
+  assert.match(a.run("gearFields(actor,'armadura',armor)"),/Armadura \(RD\)/);
+  a.click('gearequip','armadura');
+  assert.equal(a.run('uniform.equipped'),false);
+  assert.equal(a.run('liveResources(actor).defense'),a.run('base'));
+  assert.equal(a.run('liveResources(actor).rd'),6);
+  assert.match(a.run('gearDetail(actor,armor)'),/\+2 na RD da armadura/);
+  a.run("actor.soulDamage=liveResources(actor).soul-1");
+  assert.equal(a.run('liveResources(actor).armorRd'),0);
+});
+
+test('expansão exige técnica e nível 8, aceita efeitos opcionais e conserva registros anteriores',()=>{
+  const a=app();
+  a.run("const actor=fresh();actor.level=7;state={sheets:[actor],active:actor.id};location.hash='#tecnica';render()");
+  assert.doesNotMatch(a.node('#main').innerHTML,/Adicionar expansão/);
+  const form={id:'domainform',data:{name:'Expansão inicial',cost:'15',area:'9 m'}};
+  a.submit(form);
+  assert.equal(a.run('actor.domains'),undefined);
+  a.run('actor.level=8;render()');
+  assert.doesNotMatch(a.node('#main').innerHTML,/Adicionar expansão/);
+  a.submit(form);
+  assert.equal(a.run('actor.domains'),undefined);
+  a.run("actor.techniques=[{id:'tec',name:'Técnica',spells:[]}];render()");
+  assert.match(a.node('#main').innerHTML,/Adicionar expansão/);
+  assert.match(a.node('#main').innerHTML,/Nova técnica[\s\S]*class="add domain-add"[^>]*data-act="domainedit"/);
+  a.click('domainedit');
+  assert.match(a.node('#dialogbody').innerHTML,/id="domainform"/);
+  a.submit(form);
+  assert.match(a.node('#main').innerHTML,/Expansão inicial/);
+  assert.match(a.node('#main').innerHTML,/id="tech-domain-tab"[^>]*aria-selected="true"/);
+  assert.match(a.node('#main').innerHTML,/class="col domain-numbers"[\s\S]*Números da técnica/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/Funcionamento básico|id="techbasics"/);
+  a.click('techtab','tec');
+  assert.match(a.node('#main').innerHTML,/Funcionamento básico/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/class="panel domain-card"/);
+  a.click('techdomain');
+  assert.match(a.node('#main').innerHTML,/class="panel domain-card"/);
+  a.run("const domainId=actor.domains[0].id;actor.domains.push({id:'arquivada',name:'Registro anterior'});actor.level=7;render()");
+  assert.doesNotMatch(a.node('#main').innerHTML,/Expansão inicial|Adicionar expansão/);
+  a.run('actor.level=8;render()');
+  a.submit({...form,data:{...form.data,name:'Nome editado',effect0Name:'Travessia',effect0Description:'Tubos de vento',
+    effect2Name:'Eco',effect2Description:'Segundo impacto',guaranteedName:'Lâminas',guaranteedDescription:'Chuva de lâminas'}});
+  assert.equal(a.run('actor.domains[0].id'),a.run('domainId'));
+  assert.equal(a.run('actor.domains[1].id'),'arquivada');
+  assert.match(a.node('#main').innerHTML,/Nome editado/);
+  assert.match(a.node('#main').innerHTML,/Travessia/);
+  assert.match(a.node('#main').innerHTML,/Lâminas/);
+  assert.equal(a.run('actor.domains[0].effects.filter(x=>x.name).length'),2);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  a.run("actor.domains[0]={id:'antiga',name:'Legada',effect:'Texto antigo do acerto',description:'Domínio antigo'};render()");
+  assert.match(a.node('#main').innerHTML,/Texto antigo do acerto/);
+  a.click('domainedit');
+  assert.match(a.node('#dialogbody').innerHTML,/name="guaranteedDescription"[^>]*>Texto antigo do acerto/);
+});
+
+test('aba da expansão fica depois das técnicas e mostra os números da técnica escolhida',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=10;
+    actor.techniques=[{id:'ar',name:'Ventos do Norte',spells:[]},{id:'terra',name:'Rocha Viva',spells:[]}];
+    actor.domains=[{name:'Catedral do Vendaval',cost:'25 PE'}];
+    state={sheets:[actor],active:actor.id};location.hash='#tecnica';render();
+  `);
+  const nav=a.node('#main').innerHTML;
+  assert.match(nav,/Ventos do Norte[\s\S]*Rocha Viva[\s\S]*id="tech-domain-tab"/);
+  assert.doesNotMatch(nav,/class="add domain-add"/);
+  a.click('techtab','terra');
+  a.click('techdomain');
+  assert.match(a.node('#main').innerHTML,/class="tech-reference"[\s\S]*?Rocha Viva/);
+  assert.match(a.node('#main').innerHTML,/class="domain-metrics"[\s\S]*25 PE/);
+  a.run("actor.techniques.push({id:'mar',name:'Maré',spells:[]});render()");
+  assert.match(a.node('#main').innerHTML,/Maré[\s\S]*id="tech-domain-tab"[^>]*aria-selected="true"/);
+});
+
+test('aba Ataques permite cadastrar, rolar, editar e remover uma cura',()=>{
+  const a=app();
+  a.run("const actor=fresh();actor.attrs.SAB=16;actor.damage=6;actor.tempPV=4;actor.peAdjust=10;actor.tempPE=1;state={sheets:[actor],active:actor.id};tab='Ataques';render()");
+  assert.match(a.node('#main').innerHTML,/Adicionar cura/);
+  a.click('healingnew');
+  assert.match(a.node('#dialogbody').innerHTML,/Fórmula de cura/);
+  const form={id:'healingform',dataset:{id:''},data:{name:'Toque curativo',healingPool:'2d6 + 1',attr:'SAB',description:'Toque',peCost:'3'}};
+  a.submit(form);
+  assert.match(a.node('#main').innerHTML,/Rolar cura · 3 PE/);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  const id=a.run('actor.heals[0].id');
+  assert.equal(a.run('healingRoll(actor,actor.heals[0],()=>2).total'),8);
+  a.click('healingroll',id);
+  assert.match(a.run('actor.history[0].name'),/^Cura · Toque curativo/);
+  assert.equal(a.run('actor.damage'),0);
+  assert.equal(a.run('actor.tempPV'),4);
+  assert.equal(a.run('actor.tempPE'),0);
+  assert.equal(a.run('actor.spent'),2);
+  assert.match(a.run('actor.history[0].expr'),/Gasto de 3 PE · 6 PV recuperados/);
+  a.run('actor.spent=liveResources(actor).pe;actor.damage=6');
+  a.click('healingroll',id);
+  assert.equal(a.run('actor.damage'),6);
+  assert.equal(a.run('actor.history.length'),1);
+  assert.match(a.node('#toast').textContent,/Saldo insuficiente/);
+  a.click('healingedit',id);
+  assert.match(a.node('#dialogbody').innerHTML,/value="2d6 \+ 1"/);
+  assert.match(a.node('#dialogbody').innerHTML,/name="peCost" value="3"/);
+  a.submit({...form,dataset:{id},data:{...form.data,name:'Cura editada'}});
+  assert.equal(a.run('actor.heals.length'),1);
+  assert.equal(a.run('actor.heals[0].name'),'Cura editada');
+  a.submit({...form,dataset:{id},data:{...form.data,name:'Cura editada',healingPool:'-20',peCost:'0'}});
+  a.click('healingroll',id);
+  assert.equal(a.run('actor.damage'),6);
+  assert.match(a.run('actor.history[0].expr'),/0 PV recuperados/);
+  a.click('healingconfirm',id);
+  assert.equal(a.run('actor.heals.length'),0);
+});
+
+test('regras por campanha prevalecem sobre preferências antigas e integram PE e alma',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),other=fresh();
+    actor.house={kokusen:true};actor.level=1;actor.peAdjust=3;actor.soulAdjust=12;
+    actor.soulDamage=20;actor.soulWound=4;
+    state={sheets:[actor,other],active:actor.id};
+    const before=liveResources(actor);
+    characterCampaigns.set(actor.id,{id:'mesa',name:'Campanha',house:{
+      doublePE:true,lockedSoul:true,noAptLevels:true,martialAll:true,legendary:true
+    }});
+  `);
+  assert.equal(a.run('before.pe'),7);
+  assert.equal(a.run('liveResources(actor).pe'),11);
+  assert.equal(a.run('liveResources(other).pe'),4);
+  assert.equal(a.run('maxLevel(actor)'),30);
+  assert.equal(a.run("house(actor,'kokusen')"),false);
+  assert.equal(a.run('martialAllowed(actor)'),true);
+  assert.equal(a.run("Rules.requirements(actor,{aptReq:{CL:3}}).length"),0);
+  assert.equal(a.run('soulState(actor).max'),100);
+  assert.equal(a.run('soulState(actor).cur'),80);
+  assert.equal(a.run('liveResources(actor).pv'),a.run('before.pv'));
+  a.run("applyRes(actor,'soul','sub',15)");
+  assert.equal(a.run('actor.soulDamage'),35);
+  assert.equal(a.run('soulState(actor).cur'),65);
+  assert.equal(a.run('soulState(actor).key'),'danificada');
+  a.run("applyRes(actor,'soul','add',15)");
+  assert.equal(a.run('soulState(actor).cur'),80);
+  a.run('actor.soulMaxLoss=10');
+  assert.equal(a.run('soulState(actor).max'),90);
+  assert.equal(a.run('soulState(actor).cur'),70);
+  a.run("resEditing='soul';tab='Buffs';render()");
+  assert.match(a.node('#main').innerHTML,/data-v="soul:-1"/);
+  assert.match(a.node('#main').innerHTML,/id="resform" data-type="soul"/);
+  assert.match(a.node('#main').innerHTML,/data-pct="77\.78"/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-v="ext:soulmax"|data-act="gmsoulloss"/);
+  a.click('resource','soul:-1');
+  assert.equal(a.run('soulState(actor).cur'),69);
+  a.run("applyRes(actor,'soul','set',200)");
+  assert.equal(a.run('soulState(actor).cur'),90);
+  a.run("actor.soulDamage=120;actor.soulWound=5;applyRes(actor,'soul','add',1)");
+  assert.equal(a.run('soulState(actor).cur'),1);
+  assert.equal(a.run('actor.soulWound'),4);
+  a.run("actor.className='Restringido'");
+  assert.equal(a.run('liveResources(actor).pe'),15);
+  a.run("characterCampaigns.set(actor.id,{id:'mesa',house:{}});actor.level=25");
+  assert.equal(a.run('maxLevel(actor)'),25);
+  assert.ok(a.run('soulState(actor).cur < soulState(actor).max'));
+  assert.equal(a.run('actor.soulMaxLoss'),10);
+});
+
+test('Estamina segue a especialização de cada nível e os marcos de crescimento lendário',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();
+    const camp={id:'mesa',house:{stamina:true,legendary:true,doublePE:true}};
+    characterCampaigns.set(actor.id,camp);
+  `);
+  for(const [cls,stamina] of Object.entries({Lutador:5,'Especialista em Combate':5,'Especialista em Técnica':3,Controlador:4,Suporte:3})){
+    a.run('actor.className='+JSON.stringify(cls));
+    assert.equal(a.run('liveResources(actor).stamina'),stamina,cls);
+    assert.ok(a.run('liveResources(actor).pe')>0,cls);
+  }
+  a.run("actor.className='Especialista em Combate';actor.multi=[{cls:'Suporte',level:5}]");
+  for(const [level,max] of [[20,90],[21,90],[22,95],[23,95],[30,115]]){
+    a.run('actor.level='+level);
+    assert.equal(a.run('liveResources(actor).stamina'),max);
+  }
+  a.run("actor.className='Restringido';actor.origin='Restringido'");
+  assert.equal(a.run('liveResources(actor).stamina'),null);
+  assert.equal(a.run('liveResources(actor).pe'),25*12);
+  a.run('characterCampaigns.delete(actor.id)');
+  assert.equal(a.run('liveResources(actor).pe'),25*12);
+  a.run('camp.house={stamina:false};characterCampaigns.set(actor.id,camp)');
+  assert.equal(a.run('liveResources(actor).pe'),25*12);
+  assert.equal(a.run("house(actor,'stamina')"),true);
+});
+
+test('barra verde de Estamina salva seu próprio saldo e sobrevive ao desligamento da regra e à troca de núcleo',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.origin=mutantOrigin;actor.className='Controlador';actor.level=5;actor.spent=1;
+    const camp={id:'mesa',house:{stamina:true}};
+    characterCampaigns.set(actor.id,camp);state={sheets:[actor],active:actor.id};render();
+  `);
+  assert.match(a.node('#main').innerHTML,/class="resource stamina" data-res="stamina"/);
+  assert.match(a.node('#main').innerHTML,/class="resource energy" data-res="pe"/);
+  a.click('resource','stamina:-1');
+  a.run("applyRes(actor,'stamina','temp',3);applyRes(actor,'stamina','sub',1)");
+  assert.equal(a.run('actor.spent'),1);
+  assert.equal(a.run('actor.staminaSpent'),1);
+  assert.equal(a.run('actor.tempStamina'),2);
+  a.run("activateCore(actor,'second',{...fresh(),className:'Suporte'})");
+  assert.equal(a.run("resCurrent(actor,'stamina')"),19);
+  assert.equal(a.run("tempOf(actor,'stamina')"),2);
+  assert.equal(a.run('actor.cores.primary.staminaSpent'),undefined);
+  const payload=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet(payload),true);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,staminaSpent:-1}}),false);
+  assert.equal(validSheet({...payload,sheet:{...payload.sheet,tempStamina:'2'}}),false);
+  assert.equal(payload.summary.stamina.value,19);
+  assert.equal(payload.summary.stamina.max,20);
+  assert.equal(payload.summary.stamina.temp,2);
+  a.run("camp.house={};reconcile(actor);render()");
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-res="stamina"/);
+  assert.equal(a.run('summary(actor).stamina'),undefined);
+  a.run("camp.house={stamina:true};render()");
+  assert.equal(a.run("resCurrent(actor,'stamina')"),19);
+  assert.equal(a.run("tempOf(actor,'stamina')"),2);
+});
+
+test('Restringido mantém um único saldo de Estamina e usa a barra verde para gastos automáticos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.origin='Restringido';actor.className='Restringido';actor.spent=1;actor.tempPE=1;
+    actor.attacks=[{id:'golpe',name:'Golpe',attack:{attr:'FOR',baseDice:'1d6',peCost:2}}];
+    characterCampaigns.set(actor.id,{id:'mesa',house:{stamina:false,doublePE:true}});
+    state={sheets:[actor],active:actor.id};tab='Ataques';render();
+  `);
+  assert.match(a.node('#main').innerHTML,/class="resource stamina" data-res="pe"/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/Energia amaldiçoada|data-res="stamina"/);
+  a.click('strike','a:golpe');
+  assert.equal(a.run('actor.spent'),2);
+  assert.equal(a.run('actor.tempPE'),0);
+  assert.match(a.run('lastRoll.expr'),/Gasto de 2 de estamina/);
+  const gm=a.run(`gmCard({key:'escudo/jogador/ficha',name:'Lutadora',cls:'Restringido',level:1,pe:{value:10,max:12}})`);
+  assert.match(gm,/class="resource stamina".*>Estamina<.*10 <small>\/ 12/);
+});
+
+test('ataques normais, armas e técnicas marciais gastam o custo configurado somente no acerto',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.peAdjust=20;actor.tempPE=2;actor.house={martialAll:true};
+    const attack={attr:'FOR',baseDice:'1d6',peCost:3};
+    actor.attacks=[{id:'golpe',name:'Golpe',attack},{id:'antigo',name:'Legado',attack:{attr:'FOR',damage:'1d6'}}];
+    actor.gear=[{id:'arma',type:'arma',name:'Arma',damage:'1d8',peCost:4,slots:1,qty:1}];
+    actor.martialStyles=[{id:'estilo',name:'Estilo',techniques:[{id:'marcial',name:'Técnica',kind:'ataque',level:1,attack:{...attack,peCost:5}}]}];
+    state={sheets:[actor],active:actor.id};tab='Ataques';render();
+  `);
+  assert.match(a.node('#main').innerHTML,/Rolar acerto · 3 PE/);
+  a.click('attackedit','golpe');
+  assert.match(a.node('#dialogbody').innerHTML,/name="peCost" value="3"/);
+  a.click('close');
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  const validCost=a.run('({sheet:actor,summary:summary(actor),revision:null})');
+  assert.equal(validSheet({...validCost,sheet:{...validCost.sheet,heals:[{name:'Cura',formula:'1d6',peCost:1.5}]}}),false);
+
+  a.click('damage','a:golpe');
+  a.click('attackcrit','a:golpe');
+  assert.equal(a.run('actor.spent'),0);
+  assert.equal(a.run('actor.tempPE'),2);
+  a.click('strike','a:golpe');
+  assert.equal(a.run('actor.spent'),1);
+  assert.equal(a.run('actor.tempPE'),0);
+  assert.match(a.run('lastRoll.expr'),/Gasto de 3 PE/);
+  a.click('strike','a:antigo');
+  assert.equal(a.run('actor.spent'),1);
+
+  a.click('wstrike','arma');
+  a.click('wdamage','arma');
+  a.click('wcrit','arma');
+  assert.equal(a.run('actor.spent'),5);
+  a.click('mstrike','marcial');
+  a.click('mdamage','marcial');
+  a.click('mcrit','marcial');
+  assert.equal(a.run('actor.spent'),10);
+
+  a.run('actor.spent=liveResources(actor).pe;const before=actor.history.length');
+  a.click('strike','a:golpe');
+  assert.equal(a.run('actor.history.length'),a.run('before'));
+  assert.match(a.node('#toast').textContent,/Saldo insuficiente/);
+});
+
+test('Combate exibe Atenção baseada em Percepção e o deslocamento com sobrecarga',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.attrs.SAB=16;actor.trained['Percepção']=1;
+    actor.gear=[{name:'Carga',slots:9,qty:1}];
+    actor.ext={attention:2};state={sheets:[actor],active:actor.id};render();
+  `);
+  assert.equal(a.run("liveResources(actor).attention"),a.run("10+skillTotal(actor,'Percepção')+2"));
+  assert.match(a.node('#main').innerHTML,new RegExp('Atenção</span><b>'+a.run('liveResources(actor).attention')+'</b>'));
+  assert.match(a.node('#main').innerHTML,/Deslocamento<\/span><b>4,5 m<\/b>/);
+});
+
+test('ficha de sessão mostra identidade e rolagens, com treinos e ajustes em seus modos de edição',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.name='Sirius';actor.level=30;actor.legendary=true;
+    actor.className='Especialista em Combate';actor.multi=[{cls:'Especialista em Técnica',level:10}];
+    actor.saves={Fortitude:2,Reflexos:1};actor.ext={initiative:2};
+    actor.tempPV=3;state={sheets:[actor],active:actor.id};tab='Perícias';render();
+  `);
+  const session=a.node('#main').innerHTML;
+  assert.equal((session.match(/class="name-value">Sirius</g)||[]).length,1);
+  assert.match(session,/Especialista em Combate <b>20/);
+  assert.match(session,/2\/2 treinados · 1\/1 maestria/);
+  assert.match(session,/3 temporários/);
+  assert.match(session,/data-act="initiative"/);
+  assert.match(session,/data-act="portraitsettings"/);
+  assert.match(session,/data-act="inline" data-v="name"/);
+  assert.doesNotMatch(session,/data-act="portrait"|data-act="legendary"|data-act="saverank"|\+0<\/button>/);
+  assert.doesNotMatch(session,/data-v="(?:skilladj|saveadj):/);
+  a.run("inlineKey='name';render()");
+  assert.match(a.node('#main').innerHTML,/data-inline="name"[^>]*value="Sirius"/);
+  a.run("commitInline({dataset:{inline:'name'},value:'Sirius do Norte'},false);render()");
+  assert.equal(a.run('actor.name'),'Sirius do Norte');
+  a.click('trainings');
+  assert.match(a.node('#main').innerHTML,/data-act="saverank"/);
+  assert.match(a.node('#main').innerHTML,/data-v="skilladj:Acrobacia"/);
+  assert.match(a.node('#main').innerHTML,/data-v="saveadj:Fortitude"/);
+  a.click('edit');
+  assert.doesNotMatch(a.node('#dialogbody').innerHTML,/name="legendary"|name="house:/);
+  assert.match(a.node('#dialogbody').innerHTML,/name="level" value="30" required min="1" max="30"/);
+  assert.doesNotMatch(a.node('#dialogbody').innerHTML,/name="ext:initiative"|name="saveAdjust:Fortitude"/);
+  assert.match(a.node('#dialogbody').innerHTML,/id="portraitfile"/);
+});
+
+test('cartão da ficha permite aumentar o nível e distribuir ou reunir os níveis da especialização',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.attrs.DES=16;
+    state={sheets:[actor],active:actor.id};render();
+  `);
+  assert.match(a.node('#main').innerHTML,/data-act="inline" data-v="level"[^>]*>Nível 1/);
+  assert.match(a.node('#main').innerHTML,/data-act="classedit" data-v="Lutador"/);
+  a.run("inlineKey='level';render()");
+  assert.match(a.node('#main').innerHTML,/data-inline="level" type="number"[^>]*max="20"/);
+  a.run("commitInline({dataset:{inline:'level'},value:'5'},false);render()");
+  assert.match(a.node('#main').innerHTML,/data-v="level"[^>]*>Nível 5/);
+
+  a.click('classedit','Lutador');
+  assert.equal(a.node('#dialogtitle').textContent,'Especializações');
+  const formFor=rows=>({
+    id:'classinline',data:{},elements:{className:{value:'Lutador'}},
+    querySelectorAll:()=>rows.map(([cls,level])=>({querySelector:selector=>({value:selector==='[name=mcls]'?cls:level})}))
+  });
+  a.submit(formFor([['Especialista em Combate',2]]));
+  assert.equal(a.run("Rules.classLevels(actor)['Lutador']"),3);
+  assert.equal(a.run("Rules.classLevels(actor)['Especialista em Combate']"),2);
+  assert.equal(a.node('#modal').open,false);
+  a.click('classedit','Especialista em Combate');
+  assert.match(a.node('#dialogbody').innerHTML,/Manter só a principal/);
+  a.submit(formFor([]));
+  assert.equal(a.run('actor.multi.length'),0);
+  assert.equal(a.run("Rules.classLevels(actor)['Lutador']"),5);
+});
+
+test('Buffs mostra os ajustes gerais após Criar buff e Deslocamento aceita valor decimal',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();
+    state={sheets:[actor],active:actor.id};
+    const base=liveResources(actor).movement;
+    tab='Buffs';render();
+  `);
+  const html=a.node('#main').innerHTML;
+  assert.match(html,/Criar buff[\s\S]*Bônus e ajustes/);
+  for(const key of ['defense','initiative','movement','attention','skills','saves'])
+    assert.match(html,new RegExp('data-v="ext:'+key+'"'));
+  assert.doesNotMatch(html,/data-v="(?:skilladj|saveadj):/);
+  a.run("inlineKey='ext:movement';render()");
+  assert.match(a.node('#main').innerHTML,/data-inline="ext:movement" type="text" inputmode="decimal"/);
+  a.run("commitInline({dataset:{inline:'ext:movement'},value:'+4,5'},false);render()");
+  assert.equal(a.run('actor.ext.movement'),4.5);
+  assert.equal(a.run('liveResources(actor).movement'),a.run('base+4.5'));
+  assert.match(a.node('#main').innerHTML,/Deslocamento<\/span><b>13,5 m<\/b>/);
+  a.run("commitInline({dataset:{inline:'ext:movement'},value:'0'},false)");
+  assert.equal(a.run('actor.ext.movement'),undefined);
+  assert.equal(a.run('liveResources(actor).movement'),a.run('base'));
+});
+
+test('origem Restringido força a especialização ao trocar origem e impede escolher outra',()=>{
+  const a=app();
+  a.run("const actor=fresh();actor.multi=[{cls:'Suporte',level:1}];state={sheets:[actor],active:actor.id};");
+  a.submit({id:'origininline',data:{origin:'Restringido'}});
+  assert.equal(a.run('actor.className'),'Restringido');
+  assert.equal(a.run('actor.multi.length'),0);
+  a.click('edit');
+  const fields=a.node('#dialogbody').innerHTML.match(/name="className">([\s\S]+?)<\/select>/)[1];
+  assert.match(fields,/value="Restringido"/);
+  assert.doesNotMatch(fields,/value="Lutador"/);
+  a.submit({id:'classinline',elements:{className:{value:'Lutador'}},data:{className:'Lutador'}});
+  assert.equal(a.run('actor.className'),'Restringido');
+});
+
+test('o Restringido registra o estilo marcial e oculta os feitiços guardados da ficha e da busca',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=8;
+    actor.techniques=[{id:'antiga',name:'Técnica guardada',spells:[{id:'mana',name:'Feitiço guardado',level:1}]}];
+    state={sheets:[actor],active:actor.id};
+    actor.origin='Restringido';actor.className='Restringido';
+    const form={id:'editor',dataset:{new:'false'}};
+    const data={...actor.attrs,name:actor.name,kind:actor.kind,origin:actor.origin,className:actor.className,level:'8',oficio0:'',oficio1:'',
+      technique:'Cópia indevida',martialName:'Estilo da Montanha'};
+  `);
+  a.click('edit');
+  const html=a.node('#dialogbody').innerHTML;
+  assert.match(html,/data-technique-for="martial"><label>Nome da técnica marcial/);
+  assert.match(html,/data-technique-for="cursed" hidden><label>Técnica principal/);
+  assert.match(a.run('pageLinks(actor)'),/href="#marcial\//);
+  assert.doesNotMatch(a.run('pageLinks(actor)'),/href="#tecnica\//);
+  assert.equal(a.run("sheetEntryIndex(actor).has('spell:mana')"),false);
+  assert.equal(a.run('domainAllowed(actor)'),false);
+  a.run(`form.querySelectorAll=()=>[];submitCharacterEditor(form,data);location.hash='#tecnica/'+actor.id;render()`);
+  assert.match(a.node('#main').innerHTML,/<h1>Técnica marcial<\/h1>.*Estilo da Montanha/);
+  assert.equal(a.run("actor.techniques[0].name"),'Técnica guardada');
+  a.run(`location.hash='#registro/'+actor.id;render()`);
+  assert.match(a.node('#main').innerHTML,/<dt>Técnica marcial<\/dt><dd>Estilo da Montanha<\/dd>/);
+  a.run(`actor.origin='Inato';actor.className='Lutador';location.hash='#tecnica/'+actor.id;render()`);
+  assert.equal(a.run("sheetEntryIndex(actor).has('spell:mana')"),true);
+  assert.match(a.node('#main').innerHTML,/<h1>Técnica<\/h1>.*Técnica guardada/);
+});
+
+test('núcleos alternam fichas distintas preservando identificação, inventário e recursos do núcleo primário',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.name='Mutante';actor.origin=mutantOrigin;actor.level=9;actor.attrs.CON=16;
+    actor.notes='Notas primárias';actor.damage=6;actor.spent=3;
+    actor.gear=[{id:'mochila',name:'Mochila',slots:2}];
+    actor.techniques=[{id:'original',name:'Técnica primária',spells:[]}];
+    state={sheets:[actor],active:actor.id};
+    const existingId=actor.id,original=summary(actor);render();
+  `);
+  assert.match(a.node('#main').innerHTML,/data-act="cores"/);
+  a.click('cores');
+  assert.match(a.node('#dialogbody').innerHTML,/Núcleo primário/);
+  a.click('corenew','second');
+  assert.match(a.node('#dialogbody').innerHTML,/Configurar|Nome do núcleo/);
+  a.submit({id:'coreform',dataset:{core:'second'},data:{coreName:'Guardião',className:'Suporte'}});
+  assert.equal(a.run('actor.className'),'Suporte');
+  assert.equal(a.run('actor.id===existingId && state.sheets.length===1'),true);
+  assert.equal(a.run('actor.gear[0].id'),'mochila');
+  assert.equal(a.run('actor.notes'),'');
+  assert.equal(a.run('techList(actor).length'),0);
+  a.run("actor.attrs.CON=8;actor.notes='Notas do Guardião';actor.damage+=2;actor.gear[0].slots+=1");
+  assert.equal(a.run('summary(actor).pv.max'),a.run('original.pv.max'));
+  assert.equal(a.run('summary(actor).pv.value'),a.run('original.pv.value-2'));
+  assert.equal(a.run('summary(actor).pe.max'),a.run('original.pe.max'));
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  a.click('coreswitch','primary');
+  assert.equal(a.run('actor.className'),'Lutador');
+  assert.equal(a.run('actor.notes'),'Notas primárias');
+  assert.equal(a.run('actor.damage'),8);
+  assert.equal(a.run('actor.gear[0].slots'),3);
+  assert.equal(a.run('actor.techniques[0].id'),'original');
+  a.click('coreswitch','second');
+  assert.equal(a.run('actor.notes'),'Notas do Guardião');
+  assert.equal(a.run("activateCore(actor,'third',{className:'Lutador'})"),false);
+  a.submit({id:'coreform',dataset:{core:'third'},data:{coreName:'Vigia',className:'Controlador'}});
+  assert.equal(a.run('actor.className'),'Controlador');
+  assert.equal(a.run('Object.keys(actor.cores).length'),2);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  a.run("actor.origin='Inato';render()");
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-act="cores"/);
+});

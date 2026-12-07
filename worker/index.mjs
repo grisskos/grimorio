@@ -1,0 +1,223 @@
+import {isThumbnail, validSheet} from './sheet-validation.mjs';
+import {assignmentsExist, campaignForKey, characterKey as KEY, cleanMesas, detachDeletedSheet, putMesas, readMesas} from './mesas.mjs';
+import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
+import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
+import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
+import {masterCombat,playerCombat} from './combat.mjs';
+
+const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+const text=(v,max)=>typeof v==='string'?v.slice(0,max):'';
+const n=(v,max,min=0)=>Number.isFinite(v)?Math.min(max,Math.max(min,Math.trunc(v))):0;
+const MAX_JSON_BYTES=4000000;
+function snapshot(s,owner){
+  const box={id:s.id,name:text(s.name,72),level:n(s.level,30),kind:text(s.kind,40),cls:text(s.cls,90),energyLabel:text(s.energyLabel,40),ca:n(s.ca,9999),updated:Date.now(),owner:text(owner,120)};
+  const resources=s.stamina?['pv','pe','soul','stamina']:['pv','pe','soul'];
+  for(const k of resources){const max=n(s[k]?.max,100000);box[k]={max,value:n(s[k]?.value,max,k==='pv'?-Number.MAX_SAFE_INTEGER:0)};const temp=n(s[k]?.temp,Number.MAX_SAFE_INTEGER);if(temp)box[k].temp=temp}
+  if(s.death)box.death=s.death;
+  box.history=(Array.isArray(s.history)?s.history:[]).slice(0,5).map(h=>({name:text(h?.name,120),expr:text(h?.expr,150),total:Number.isFinite(h?.total)?h.total:0}));
+  // Miniatura do retrato para o escudo do mestre (até ~30 KB).
+  if(isThumbnail(s.thumb))box.thumb=s.thumb;
+  return box;
+}
+function sheetMetadata(record){
+  const metadata=owlbearMetadata(record),loss=record.sheet?.soulMaxLoss;
+  if(loss)metadata.soulMaxLoss=String(loss);
+  return metadata;
+}
+async function readJson(request){
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return [null,reply({},415)];
+  if(Number(request.headers.get('content-length'))>MAX_JSON_BYTES)return [null,reply({},413)];
+  if(!request.body)return [null,reply({},400)];
+  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+  let bytes=0,raw='';
+  try{
+    while(true){
+      const {value,done}=await reader.read();if(done)break;
+      bytes+=value.byteLength;
+      if(bytes>MAX_JSON_BYTES){await reader.cancel().catch(()=>{});return [null,reply({},413)]}
+      raw+=decoder.decode(value,{stream:true});
+    }
+    return [JSON.parse(raw+decoder.decode()),null];
+  }catch{await reader.cancel().catch(()=>{});return [null,reply({},400)]}
+  finally{reader.releaseLock()}
+}
+const removed=obj=>obj?.customMetadata?.removed==='1';
+export default {async fetch(request,env,ctx){
+  const url=new URL(request.url),path=url.pathname;
+  if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
+  if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY});
+  const authorization=request.headers.get('Authorization');
+  if(!authorization?.startsWith('Bearer '))return reply({},401);
+  let identity;
+  try{
+    const result=await fetch(new URL('/auth/v1/user',env.SUPABASE_URL),{headers:{authorization,apikey:env.SUPABASE_PUBLISHABLE_KEY}});
+    if(!result.ok)return reply({},result.status===401||result.status===403?401:503);
+    identity=await result.json();
+  }catch{return reply({},503)}
+  const user=identity?.id;
+  if(typeof user!=='string'||!user)return reply({},401);
+  const gm=user===env.GM_USER_ID;
+  if(request.method==='GET'&&path==='/api/session')return reply({gm,account:user});
+  const prefix='escudo/'+encodeURIComponent(user)+'/';
+  const sameOrigin=()=>request.headers.get('origin')===url.origin&&request.headers.get('X-Grimorio-Account')===user;
+  if(path==='/api/combat'||path==='/api/master/combat'){
+    const master=path==='/api/master/combat';
+    if(master&&!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    const handle=data=>master?masterCombat(env.BUCKET,url.searchParams.get('table'),data):
+      playerCombat(env.BUCKET,prefix,request.method==='GET'?url.searchParams.get('id'):data?.id,data);
+    if(request.method==='GET')return reply(...await handle());
+    if(request.method!=='POST')return reply({},405);
+    if(!sameOrigin())return reply({},403);
+    const [data,fail]=await readJson(request);if(fail)return fail;
+    return reply(...await handle(data));
+  }
+  if(path==='/api/relationships'&&request.method==='GET'){
+    return reply(...await relationshipDirectory(env.BUCKET,url.searchParams,prefix,gm));
+  }
+  if(path==='/api/relationships'&&request.method==='POST'){
+    if(!sameOrigin())return reply({},403);
+    const [data,fail]=await readJson(request);if(fail)return fail;
+    return reply(...await mutateRelationshipBond(env.BUCKET,prefix,gm,data));
+  }
+  if(path==='/api/characters'&&request.method==='GET'){
+    // Índice leve (só id e revisão), para conferir mudanças feitas em outro aparelho ou pelo mestre.
+    if(url.searchParams.get('index')==='1'){
+      const page=await env.BUCKET.list({prefix,limit:1000,cursor:url.searchParams.get('cursor')||undefined,include:['customMetadata']});
+      const mesas=page.objects.length?await readMesas(env.BUCKET):null;
+      return reply({account:user,index:page.objects.map(o=>({id:o.key.slice(prefix.length),revision:o.etag,
+        ...(removed(o)?{removed:true}:{campaign:campaignForKey(mesas,o.key)})})),cursor:page.truncated?page.cursor:null});
+    }
+    const one=url.searchParams.get('id');
+    if(one){
+      if(!/^[a-z0-9-]{1,64}$/i.test(one))return reply({},400);
+      const row=await env.BUCKET.get(prefix+one);if(!row)return reply({},404);
+      const data=await row.json();
+      const campaign=data.removed?null:campaignForKey(await readMesas(env.BUCKET),prefix+one);
+      return reply({account:user,record:data.removed?{id:one,revision:row.etag,removed:true}:{id:data.id,revision:row.etag,sheet:data.sheet,portrait:data.portrait,thumb:!!data.thumb,campaign}});
+    }
+    const page=await env.BUCKET.list({prefix,limit:4,cursor:url.searchParams.get('cursor')||undefined});
+    const mesas=page.objects.length?await readMesas(env.BUCKET):null;
+    const records=[];
+    for(const item of page.objects){
+      const row=await env.BUCKET.get(item.key);
+      if(!row)continue;
+      const data=await row.json();
+      records.push(data.removed?{id:data.id,revision:row.etag,removed:true}:{id:data.id,revision:row.etag,sheet:data.sheet,portrait:data.portrait,thumb:!!data.thumb,campaign:campaignForKey(mesas,item.key)});
+    }
+    return reply({account:user,records,cursor:page.truncated?page.cursor:null});
+  }
+  if(path==='/api/characters'&&request.method==='PUT'){
+    if(!sameOrigin())return reply({},403);
+    const [data,fail]=await readJson(request);if(fail)return fail;
+    if(!validSheet(data))return reply({},400);
+    const {sheet,portrait,summary,revision}=data;
+    // Ficha apagada pelo mestre não volta, nem com uma revisão antiga.
+    const current=await env.BUCKET.head(prefix+sheet.id);
+    if(removed(current))return reply({error:'Ficha apagada pelo mestre.',removed:true},410);
+    if(!gm&&(sheet.soulMaxLoss||0)!==Number(current?.customMetadata?.soulMaxLoss||0)){
+      if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+      return reply({error:'O mestre aplica a perda de integridade máxima da alma.'},403);
+    }
+    const relationships=gm?[]:sheet.relationships||[];
+    const npcs=relationships.filter(relation=>relation.kind==='npc');
+    const legacy=relationships.filter(relation=>legacyPointCount(relation)>0);
+    if(npcs.length||legacy.length){
+      const linked=npcs.filter(relation=>!relation.personal);
+      if(!current&&linked.length)return reply({error:'Os NPCs precisam pertencer a uma ficha da mesa.'},403);
+      let previous=[];
+      if(current){
+        if(current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+        const saved=await env.BUCKET.get(prefix+sheet.id);
+        if(!saved||saved.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+        previous=(await saved.json()).sheet?.relationships||[];
+      }
+      const byLink=relation=>relation.kind==='npc'?'npc/'+relation.id:'player/'+relation.target;
+      const pointLimits=new Map(previous.map(relation=>[byLink(relation),legacyPointCount(relation)]));
+      if(legacy.some(relation=>legacyPointCount(relation)>(pointLimits.get(byLink(relation))||0)))
+        return reply({error:'Use as bolinhas de relação para solicitar pontos ao mestre.'},403);
+      const ranks=new Map(previous.filter(relation=>relation.kind==='npc').map(relation=>[relation.id,relation.rank||0]));
+      if(npcs.some(relation=>(relation.rank||0)!==(ranks.get(relation.id)||0)))return reply({error:'O mestre define o nível dos NPCs.'},403);
+      if(!await allowedNPCLinks(env.BUCKET,prefix+sheet.id,previous,linked))return reply({error:'Selecione um NPC cadastrado pelo mestre na sua mesa.'},403);
+    }
+    const record={...snapshot(summary,identity.email),sheet,portrait:portrait||null};
+    const result=await env.BUCKET.put(prefix+sheet.id,JSON.stringify(record),{onlyIf:revision?{etagMatches:revision}:{etagDoesNotMatch:'*'},customMetadata:sheetMetadata(record)});
+    return result?reply({revision:result.etag}):reply({error:'Ficha alterada em outro aparelho.'},409);
+  }
+  if(path==='/api/master'||path.startsWith('/api/master/')){
+    if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    if(path==='/api/master/owlbear'){
+      if(request.method==='GET')return reply(await owlbearDirectory(env.BUCKET,url.searchParams));
+      if(request.method==='POST'){
+        if(!sameOrigin())return reply({},403);
+        const [data,fail]=await readJson(request);if(fail)return fail;
+        const linked=await owlbearLinked(env.BUCKET,data?.keys,data?.effects===true);
+        return linked?reply(linked):reply({},400);
+      }
+    }
+    if(path==='/api/master'&&request.method==='GET'){
+      const page=await env.BUCKET.list({prefix:'escudo/',limit:16,cursor:url.searchParams.get('cursor')||undefined,include:['customMetadata']});
+      const sheets=[];
+      for(const item of page.objects){
+        if(removed(item))continue;
+        const row=await env.BUCKET.get(item.key);
+        if(!row)continue;
+        const {sheet,portrait,...summary}=await row.json();
+        if(summary.removed)continue;
+        // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
+        sheets.push({...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
+          key:item.key,account:decodeURIComponent(item.key.split('/')[1]||''),revision:row.etag});
+      }
+      return reply({sheets,cursor:page.truncated?page.cursor:null,...(url.searchParams.get('cursor')?{}:{mesas:await readMesas(env.BUCKET)})});
+    }
+    if(path==='/api/master/sheet'){
+      const key=request.method==='PUT'?null:url.searchParams.get('key');
+      if(request.method==='GET'){
+        if(!KEY.test(key||''))return reply({},400);
+        const row=await env.BUCKET.get(key);if(!row)return reply({},404);
+        const data=await row.json();if(data.removed)return reply({},410);
+        return reply({key,revision:row.etag,sheet:data.sheet,portrait:data.portrait||null,campaign:campaignForKey(await readMesas(env.BUCKET),key)});
+      }
+      if(!sameOrigin())return reply({},403);
+      if(request.method==='PUT'){
+        const [data,fail]=await readJson(request);if(fail)return fail;
+        if(!validSheet(data)||!KEY.test(data.key||'')||data.key.split('/')[2]!==data.sheet.id||typeof data.revision!=='string')return reply({},400);
+        const old=await env.BUCKET.get(data.key);if(!old)return reply({},404);
+        const prev=await old.json();if(prev.removed)return reply({},410);
+        if((data.sheet.soulMaxLoss||0)!==(prev.sheet?.soulMaxLoss||0)&&
+          !campaignForKey(await readMesas(env.BUCKET),data.key)?.house?.lockedSoul)
+          return reply({error:'A campanha precisa usar a alma com base fixa.'},409);
+        const record={...snapshot(data.summary,prev.owner),sheet:data.sheet,portrait:data.portrait||null};
+        const result=await env.BUCKET.put(data.key,JSON.stringify(record),{onlyIf:{etagMatches:data.revision},customMetadata:sheetMetadata(record)});
+        return result?reply({revision:result.etag}):reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
+      }
+      if(request.method==='DELETE'){
+        if(!KEY.test(key||''))return reply({},400);
+        const id=key.split('/')[2];
+        // Fica só um marcador pequeno: o retrato e a ficha saem do armazenamento.
+        await env.BUCKET.put(key,JSON.stringify({id,removed:true,at:Date.now()}),{customMetadata:{removed:'1'}});
+        let detached=false;
+        try{detached=await detachDeletedSheet(env.BUCKET,key)}catch{}
+        if(!detached&&ctx)ctx.waitUntil(detachDeletedSheet(env.BUCKET,key).catch(()=>false));
+        return reply({ok:true,...(!detached?{mesasPending:true}:{})});
+      }
+    }
+    if(path==='/api/master/mesas'){
+      if(request.method==='GET')return reply(await readMesas(env.BUCKET));
+      if(request.method==='PUT'){
+        if(!sameOrigin())return reply({},403);
+        const [data,fail]=await readJson(request);if(fail)return fail;
+        const next=cleanMesas(data,true),revision=data?.revision;
+        if(!next||(revision!==null&&(typeof revision!=='string'||!revision.length||revision.length>256)))return reply({},400);
+        const current=await readMesas(env.BUCKET);
+        const conflict=()=>reply({error:'As mesas mudaram. Atualize a lista antes de repetir a alteração.'},409);
+        if(revision!==current.revision)return conflict();
+        if(!await assignmentsExist(env.BUCKET,current.assign,next.assign))return reply({error:'Uma das fichas já não está disponível.'},409);
+        const saved=await putMesas(env.BUCKET,next,revision);
+        return saved?reply(saved):conflict();
+      }
+    }
+    return reply({},404);
+  }
+  if(path==='/api/sheet')return reply({error:'Atualize o Grimório para salvar na conta.'},410);
+  return reply({},404);
+}};

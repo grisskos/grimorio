@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "grimorio-dev",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [{"binding": "BUCKET", "bucket_name": "fichas-grimorio-local"}],
+  "vars": {
+    "SUPABASE_URL": "https://seu-projeto.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sua-chave-publicavel",
+    "GM_USER_ID": "uid-da-conta-do-mestre"
+  }
+}

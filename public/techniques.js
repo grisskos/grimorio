@@ -1,0 +1,326 @@
+/* Técnicas amaldiçoadas (Livro de Regras, p. 197–199): cada personagem pode ter até 4 técnicas, cada uma com o próprio
+   Funcionamento Básico (parte narrativa e parte mecânica), atributo e feitiços.
+   CD de técnica = 10 + metade do nível + modificador do atributo + treinamento (+ outros).
+   Feitiços: 2 na criação, mais um em cada nível par e um extra nos níveis 10 e 20 (o Especialista em Técnica ganha um por nível).
+   Acesso: níveis 0 e 1 até o 4º nível de personagem; um nível de feitiço a mais a cada aumento de treinamento. */
+const TECH_MAX=4,spellCosts=[0,2,5,8,12,20]; // Livro de Regras v2.5.2, p. 199.
+let techTab=null,domainTabFor=null;
+// Fichas antigas tinham uma técnica só (a.technique e a.spells): viram a primeira aba.
+function techList(a){
+  if(!Array.isArray(a.techniques)){
+    const old=Array.isArray(a.spells)?a.spells:[];
+    a.techniques=old.length||a.technique?[{id:'tecnica-1',name:a.technique||'Técnica',basics:'',attr:'',spells:old}]:[];
+    delete a.spells;
+  }
+  return a.techniques;
+}
+function techniqueSpells(t){
+  const entries=(t.spells||[]).flatMap(spell=>[{spell,kind:spell.kind==='passive'?'passive':'active'},
+    ...(Array.isArray(spell.variants)?spell.variants:[]).map(variant=>({spell:variant,kind:'variant',base:spell}))]);
+  if(t.maximumSpell)entries.push({spell:t.maximumSpell,kind:'maximum'});
+  return entries;
+}
+function allSpells(a){
+  if(Rules.isRestricted(a))return [];
+  return techList(a).flatMap(t=>techniqueSpells(t).map(({spell,kind,base})=>({...spell,kind,variantOf:base?.name,tech:t.name})));
+}
+function locateSpell(a,id){
+  if(Rules.isRestricted(a))return null;
+  for(const technique of techList(a)){
+    const entry=techniqueSpells(technique).find(({spell})=>spell.id===id);
+    if(entry)return {...entry,technique};
+  }
+  return null;
+}
+function findSpell(a,id){return locateSpell(a,id)?.spell||null}
+function techActive(a){if(Rules.isRestricted(a))return null;const list=techList(a);return list.find(t=>t.id===techTab)||list[0]||null}
+const classTechAttr={'Especialista em Técnica':'INT','Controlador':'SAB','Suporte':'SAB'};
+function techAttr(a,t){return t?.attr||a.techniqueAttr||firstClassAttr(a)||(Rules.mod(a.attrs?.INT)>=Rules.mod(a.attrs?.SAB)?'INT':'SAB')}
+// Adiantar a Evolução (Especialista em Técnica) adianta o acesso; na multiclasse vale o nível efetivo da especialização.
+function spellAccess(a){const L=Number(a.level)||1,base=L>=17?5:L>=13?4:L>=9?3:L>=5?2:1,et=Rules.classLevel(a,'Especialista em Técnica')>=4?Rules.effLevel(a,'Especialista em Técnica'):0;return et?Math.max(base,et>=15?5:et>=11?4:et>=7?3:2):base}
+function spellsExpected(a){
+  const L=Math.min(20,Number(a.level)||1),has=id=>(a.abilities||[]).includes(id),e=Math.min(20,Rules.classLevel(a,'Especialista em Técnica')),parts=['2 iniciais, 1 por nível par, +1 nos níveis 10 e 20'];
+  // Conjuração Aprimorada: o Especialista em Técnica ganha feitiço também nos níveis ímpares.
+  let n=2+Math.floor(L/2)+(L>=10?1:0)+(L>=20?1:0)+(e?Math.floor((e-1)/2):0);if(e>2)parts.push('Conjuração Aprimorada');
+  if(has('afinidade-com-tecnica')){n+=1+[5,10,15,20].filter(x=>L>=x).length;parts.push('Afinidade com Técnica')}
+  if(originClan(a)==='Gojo'){n+=1+[5,10,15,20].filter(x=>L>=x).length;parts.push('Potencial Lendário')}
+  if(a.origin==='Inato'){n+=1;parts.push('Marca Registrada')}
+  return {n,parts};
+}
+const chosenFocus=(a,name)=>choiceList(a,'especialista-em-tecnica-foco-amaldicoado')[0]===name&&Rules.classLevel(a,'Especialista em Técnica')>=10;
+// Bônus extras de CD e acerto de feitiços vindos de habilidades base.
+function spellExtras(a){
+  const L=Number(a.level)||1,bt=Rules.training(L),cd=[],hit=[];
+  const im=['Lutador','Especialista em Combate'].filter(k=>Rules.classLevel(a,k)>=4).map(k=>2+[8,16].filter(n=>Rules.effLevel(a,k)>=n).length);if(im.length)cd.push([Math.max(...im),'Implemento Marcial']);
+  if(chosenFocus(a,'Refino')){cd.push([Math.floor(bt/2),'Refino']);hit.push([Math.floor(bt/2),'Refino'])}
+  if(Rules.classLevel(a,'Especialista em Técnica')>=20){cd.push([5,'O Honrado']);hit.push([5,'O Honrado'])}
+  const bcd=buffSum(a,'cd');if(bcd)cd.push([bcd,'buffs e modificadores']);
+  return {cd,hit};
+}
+function techNumbers(a,t){
+  const e=eff(a),attr=techAttr(a,t),L=Number(a.level)||1,m=Rules.mod(e.attrs?.[attr]),bt=Rules.training(L),x=spellExtras(a);
+  const cd=10+Math.floor(L/2)+m+bt+x.cd.reduce((s,[v])=>s+v,0),hit=m+Math.floor(L/2)+bt+x.hit.reduce((s,[v])=>s+v,0);
+  return {attr,mod:m,cd,hit,extras:x};
+}
+function spellLevel(value){
+  // O editor já tratava um feitiço sem nível como nível 1. O custo usa o mesmo padrão.
+  const level=typeof value==='number'||(typeof value==='string'&&value.trim())?Number(value):NaN;
+  return Number.isInteger(level)&&level>=0&&level<spellCosts.length?level:1;
+}
+const spellLevels=[0,1,2,3,4,5];
+const passiveSpellCost=level=>2*spellLevel(level);
+function maximumAccessError(a){
+  if((Number(a.level)||0)<18)return 'A Técnica Máxima é liberada a partir do nível 18.';
+  if(skillRank(a,'Feitiçaria')<2)return 'A Técnica Máxima exige maestria em Feitiçaria.';
+  return '';
+}
+const maximumCooldown=a=>6-Math.floor(Rules.training(a.level)/2);
+function passiveSpellReduction(a){
+  const spells=Array.isArray(a.techniques)?a.techniques.flatMap(t=>t.spells||[]):Array.isArray(a.spells)?a.spells:[];
+  return spells.reduce((total,spell)=>total+(spell.kind==='passive'?passiveSpellCost(spell.level):0),0);
+}
+function spellPricing(a,level,mark,baseLevel=level){
+  level=spellLevel(level);
+  const base=spellCosts[level];
+  if(level===0)return {base,cost:base,discounts:[]};
+  const discounts=[];
+  const discountLevel=spellLevel(baseLevel);
+  if(discountLevel>=1&&discountLevel<=3&&Rules.classLevel(a,'Especialista em Técnica')>=20)
+    discounts.push({name:'O Honrado',amount:Math.floor(base/2),apply:value=>Math.ceil(value/2)});
+  if(chosenFocus(a,'Economia'))discounts.push({name:'Economia',amount:2,apply:value=>value-2});
+  if(a.origin==='Inato'&&mark)discounts.push({name:'Marca Registrada',amount:1,apply:value=>value-1});
+  // A ordem é medida sobre o custo-base. Em empate, O Honrado vem primeiro.
+  discounts.sort((a,b)=>b.amount-a.amount);
+  const reduced=discounts.reduce((value,discount)=>discount.apply(value),base);
+  return {base,cost:Math.max(1,reduced),discounts:discounts.map(d=>d.name)};
+}
+function spellCost(a,level,mark){return spellPricing(a,level,mark).cost}
+function spellEntryPricing(a,kind,level,mark,base){
+  if(kind==='maximum')return {base:25,cost:25,discounts:[]};
+  if(kind==='passive')return {base:passiveSpellCost(level),cost:passiveSpellCost(level),discounts:[]};
+  return spellPricing(a,level,base?base.signature:mark,base?spellLevel(base.level):level);
+}
+function spellPricingHint({base,discounts}){
+  return discounts.length?'Custo-base: '+base+' PE. Descontos: '+discounts.join(', ')+'.':'';
+}
+function spellActions(x,kind,allowVariant=false){
+  return (x.attack&&kind!=='passive'?rollControls(x,true):'')+
+    (allowVariant?button('spellvariant',icon('plus')+'Criar feitiço variante','btn variant-add',x.id):'')+
+    button('buffnew',icon('sparkles')+'Criar buff','btn','Técnica|'+x.name,'Criar um buff a partir de '+x.name)+
+    button('spelledit','Editar','',x.id)+button('spellremove','Remover','',x.id);
+}
+function spellRow(a,x,soul,kind='active',base=null){
+  const level=spellLevel(x.level),mark=kind!=='passive'&&a.origin==='Inato'&&(base?base.signature:x.signature);
+  const pricing=spellEntryPricing(a,kind,level,mark,base),{cost}=pricing;
+  const passive=kind==='passive',displayCost=passive?(cost?'−'+cost:'0')+' PE':cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
+  const meta=[[passive?'PE máximo': 'Custo',displayCost],['Alcance',x.range],['Ação',x.action]].filter(([,v])=>v);
+  const subtitle='Nível '+level+(base?' · Variante de '+base.name:'');
+  const hint=spellPricingHint(pricing);
+  return '<details class="ability entryrow '+(passive?'passive-spell':base?'variant-spell':'')+'"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+(base?' '+base.name:'')))+'"><summary><span class="iconbox">'+icon(passive?'layers':base?'sparkles':'bolt')+'</span><span class="spell-heading"><strong>'+esc(x.name)+'</strong><small>'+esc(subtitle)+'</small></span>'+(mark?'<small>Marca Registrada</small>':'')+(level>spellAccess(a)?'<span class="abpend">Acima do acesso</span>':'')+'</summary><div class="detail"><div class="entrymeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div>'+
+    (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
+    (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+'<div class="entryactions">'+spellActions(x,kind,kind==='active'&&level<5)+'</div></div></details>';
+}
+const domainTabKey=a=>a.id+'/'+(isMutant(a)?activeCoreId(a):'personagem');
+const hasDomainTab=a=>domainAllowed(a)&&Boolean(a.domains?.[0]);
+function selectDomainTab(a){domainTabFor=domainTabKey(a)}
+function focusSelectedTechTab(){$('#tech-tablist [aria-selected="true"]')?.focus?.()}
+
+function techTabs(a,showDomain){
+  const list=techList(a),cur=techActive(a);
+  const tabs=list.map(t=>{
+    const selected=!showDomain&&t===cur,id=esc(t.id);
+    return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'">'+icon('bolt')+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
+  }).join('');
+  const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'">'+icon('layers')+'<span>Expansão de domínio</span></button>':'';
+  const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
+  return '<div class="tech-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
+    '<div class="tech-nav-actions">'+
+    (list.length<TECH_MAX?button('technew',icon('plus')+'Nova técnica','techadd','','Adicionar técnica ('+list.length+' de '+TECH_MAX+')'):'<span class="techmax">Limite de '+TECH_MAX+' técnicas</span>')+addDomain+'</div></div>';
+}
+function techNumbersPanel(a,t,n,showDomain){
+  const exp=spellsExpected(a),total=techList(a).reduce((sum,t)=>sum+(t.spells?.length||0),0),acc=spellAccess(a);
+  return panel(title('target','Números da técnica')+
+    (showDomain?'<p class="tech-reference">'+icon('bolt')+esc(t.name||'Técnica sem nome')+'</p>':'')+
+    statExt('target','CD da técnica',String(n.cd),'cd')+stat('swords','Acerto de feitiço',sign(n.hit))+
+    '<p class="sectionhint">10 + metade do nível + '+esc(Rules.attrs[n.attr])+' '+sign(n.mod)+' + treinamento'+n.extras.cd.map(([v,l])=>' + '+l+' '+v).join('')+'.</p>'+
+    '<div class="progress compact">'+progRow('Feitiços na ficha',total,exp.n,'Somando todas as técnicas: '+exp.parts.join(', ')+'.')+'</div>'+
+    stat('layers','Feitiços liberados','níveis 0 a '+acc)+
+    (showDomain?'':button('techremove',icon('trash')+'Remover esta técnica','btn small quiet',t.id)),'technums');
+}
+function maximumSpellPanel(a,t,soul){
+  const x=t.maximumSpell,locked=maximumAccessError(a);
+  const heading='<div class="maximum-kicker">'+icon('orbit')+'<h3>Técnica Máxima</h3></div>';
+  if(locked||!x)return '<section class="maximum-card maximum-empty">'+heading+
+    (locked?'<p>'+esc(locked)+'</p>':button('spellmaximum',icon('plus')+'Adicionar técnica máxima','add'))+'</section>';
+  const cost=spellEntryPricing(a,'maximum').cost,displayCost=soul.cost?cost+' + '+soul.cost+' alma = '+(cost+soul.cost):String(cost);
+  const stats=[['Custo em PE',displayCost],['Recarga',maximumCooldown(a)+' rodadas'],
+    ['Alcance',x.range],['Ação',x.action]].filter(([,value])=>value);
+  return '<section class="maximum-card entryrow"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+' Técnica Máxima'))+'">'+heading+
+    '<h4>'+esc(x.name)+'</h4><dl>'+stats.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
+    (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+
+    '<div class="entryactions">'+spellActions(x,'maximum')+'</div></section>';
+}
+function spellsPanel(a,t,soul){
+  const entries=techniqueSpells(t).filter(x=>x.kind!=='maximum'||!maximumAccessError(a));
+  const rows=kind=>entries.filter(x=>x.kind===kind).map(({spell,base})=>spellRow(a,spell,soul,kind,base)).join('');
+  const groups=[
+    ['Ativos','active','Cadastre os feitiços que o personagem pode conjurar.'],
+    ['Feitiços variantes','variant','Abra um feitiço ativo abaixo do nível 5 para criar uma versão mais forte. Variantes não ocupam espaço.'],
+    ['Feitiços passivos','passive','Os passivos reduzem permanentemente o máximo de PE conforme seu nível.']
+  ];
+  return '<section class="panel pad technique-spells"><div class="skilltools"><h3>Feitiços de '+esc(t.name||'esta técnica')+'</h3>'+
+    '<div class="entryactions">'+button('spellnew',icon('plus')+'Adicionar feitiço','add')+
+    button('spellpassive',icon('plus')+'Adicionar passivo','btn')+'</div></div>'+
+    (soul.cost?'<p class="rstatus soul">'+esc(soul.label)+': cada conjuração custa +'+soul.cost+' '+costUnit(a)+'.</p>':'')+
+    (entries.length?'<div class="filters"><input id="entrysearch" aria-label="Buscar feitiço" placeholder="Buscar feitiço"></div><p id="nomatch" class="empty" hidden>Nenhum resultado encontrado.</p>':'')+
+    groups.map(([label,kind,empty])=>'<section class="spell-group"><h4>'+label+'</h4>'+(rows(kind)||'<p class="empty">'+empty+'</p>')+'</section>').join('')+
+    maximumSpellPanel(a,t,soul)+'</section>';
+}
+function renderTechniquePage(a){
+  const t=techActive(a);if(t)techTab=t.id;
+  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'tecnica')+'</div></div>';
+  if(!t){
+    const text=a.origin==='Sem Técnica'?'Sem Técnica: no 4º nível, o Novo Estilo da Sombra vale como técnica (p. 38). Se a sua mesa permitir, crie mesmo assim.':
+      'Crie a técnica do personagem: o Funcionamento Básico vem primeiro e define os feitiços (p. 197).';
+    $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('bolt')+'<p>'+text+' Cada personagem pode ter até '+TECH_MAX+' técnicas.</p>'+button('technew',icon('plus')+'Criar técnica','add')+'</section>';
+    return;
+  }
+  const showDomain=hasDomainTab(a)&&domainTabFor===domainTabKey(a);
+  const nav=intro+techTabs(a,showDomain),n=techNumbers(a,t),nums=techNumbersPanel(a,t,n,showDomain);
+  if(showDomain){
+    $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-domain-tab" class="booklayout domain-layout">'+
+      '<div class="col domain-main">'+domainPanel(a)+'</div><div class="col domain-numbers">'+nums+'</div></div>';
+    return;
+  }
+  const soul=soulState(a);
+  const basics=panel(title('scroll','Funcionamento básico')+
+    '<div class="fgrid techhead"><label>Nome da técnica<input id="techname" maxlength="80" value="'+esc(t.name)+'" placeholder="Ex.: Boneco de Palha"></label><label>Atributo da técnica<select id="techattr">'+Object.entries(Rules.attrs).map(([k,v])=>'<option value="'+k+'" '+(k===n.attr?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
+    '<label class="fieldlabel" for="techbasics">O que a técnica faz</label><textarea id="techbasics" rows="10" maxlength="8000" placeholder="Primeiro a parte narrativa: o conceito e a dinâmica da técnica. Depois, se precisar, a parte mecânica: itens que vêm com ela, benefícios simples e limitações.">'+esc(t.basics||'')+'</textarea>'+
+    '<p class="sectionhint">Os feitiços não podem fugir do que está aqui (p. 197). Benefícios do funcionamento básico devem ser simples e combinar com a técnica; limitações podem fortalecer os benefícios (p. 198).</p>'+
+    (t.basics?'':'<p class="techwarn">'+icon('alert')+'Preencha o funcionamento básico: ele é a base de todos os feitiços desta técnica.</p>'),'techbasics');
+  const spells=spellsPanel(a,t,soul);
+  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="booklayout"><div class="col">'+basics+nums+'</div><div class="col">'+spells+'</div></div>';
+}
+function spellForm(id,requestedKind='active'){
+  const a=c(),found=id?locateSpell(a,id):null;
+  const creatingVariant=requestedKind==='variant',t=found?.technique||techActive(a);
+  if(!t||(id&&!found))return;
+  if(creatingVariant&&(found?.kind!=='active'||spellLevel(found.spell.level)>=5))return;
+  if(requestedKind==='maximum'&&t.maximumSpell)return;
+  const base=creatingVariant?found.spell:found?.base;
+  const x=creatingVariant?{...base,id:'',name:base.name.slice(0,85)+' · Variante',level:spellLevel(base.level)+1}:found?.spell||{};
+  const kind=creatingVariant?'variant':found?.kind||requestedKind,passive=kind==='passive',maximum=kind==='maximum';
+  if(maximum){const error=maximumAccessError(a);if(error){notify(error);return}}
+  const acc=spellAccess(a),lv=spellLevel(x.level),choices=base?spellLevels.filter(n=>n>spellLevel(base.level)):spellLevels;
+  const pricing=spellEntryPricing(a,kind,lv,x.signature,base),hint=spellPricingHint(pricing);
+  const label={active:'feitiço',variant:'feitiço variante',passive:'feitiço passivo',maximum:'técnica máxima'}[kind];
+  const context=base?'<p class="sectionhint">Variante de <b>'+esc(base.name)+'</b> · nível '+spellLevel(base.level)+'. Revise os efeitos e os dados para o novo nível.</p>':
+    maximum?'<p class="sectionhint">Recarga de '+maximumCooldown(a)+' rodadas.</p>':'';
+  openModal((x.id?'Editar ':'Adicionar ')+label,'<form class="form" id="spellform" data-id="'+esc(x.id||'')+'" data-technique="'+esc(t.id)+'" data-kind="'+kind+'" data-base="'+esc(base?.id||'')+'">'+context+field('Nome','name',x.name||'','text','required maxlength="100"')+
+    '<div class="fgrid">'+(maximum?'':'<label>Nível do feitiço<select name="level">'+choices.map(n=>'<option value="'+n+'" '+(n===lv?'selected':'')+'>Nível '+n+(n>acc?' (acima do seu acesso)':'')+'</option>').join('')+'</select></label>')+
+    field(passive?'Redução de PE máximo':'Custo automático (PE)','cost',pricing.cost,'number','readonly aria-describedby="spell-pricing"')+
+    (passive?'':field('Alcance','range',x.range||'','text','maxlength="60"')+field('Ação','action',x.action||'','text','maxlength="60"'))+'</div>'+
+    (kind==='active'&&a.origin==='Inato'?'<label class="carrycheck"><input type="checkbox" name="signature" '+(x.signature?'checked':'')+'> Marca Registrada (−1 PE)</label>':'')+
+    '<p class="sectionhint" id="spell-pricing"'+(hint?'':' hidden')+'>'+esc(hint)+'</p>'+
+    '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(x.description||'')+'</textarea></label>'+
+    (passive?'':spellRollEditor(a,x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
+  const f=$('#spellform');if(!passive&&!x.attack)f.elements.attackAttr.value=techAttr(a,t);
+}
+function techSave(){reconcile(c());save()}
+document.addEventListener('change',e=>{
+  const f=e.target.form;
+  if(f?.id==='spellform'&&['level','signature'].includes(e.target.name)){
+    const a=c(),base=f.dataset.base?findSpell(a,f.dataset.base):null;
+    const pricing=spellEntryPricing(a,f.dataset.kind,f.elements.level.value,f.elements.signature?.checked,base);
+    const hint=f.querySelector('#spell-pricing');
+    f.elements.cost.value=pricing.cost;
+    hint.textContent=spellPricingHint(pricing);
+    hint.hidden=!hint.textContent;
+  }
+  if(e.target.id==='techattr'){const t=techActive(c());if(t){t.attr=e.target.value;techSave();render()}}
+});
+document.addEventListener('input',e=>{
+  const id=e.target.id;if(id!=='techbasics'&&id!=='techname')return;
+  const t=techActive(c());if(!t)return;
+  if(id==='techname'){t.name=e.target.value.slice(0,80);const tab=document.querySelector('.techtab[aria-selected=true] span');if(tab)tab.textContent=t.name||'Sem nome'}
+  else{t.basics=e.target.value.slice(0,8000);document.querySelector('.techwarn')?.remove()}
+  save();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
+  if(act==='techtab'){techTab=v;domainTabFor=null;render();focusSelectedTechTab()}
+  if(act==='techdomain'&&a&&hasDomainTab(a)){selectDomainTab(a);render();focusSelectedTechTab()}
+  if(act==='technew'&&a&&!Rules.isRestricted(a)){const list=techList(a);if(list.length>=TECH_MAX){notify('Cada personagem pode ter até '+TECH_MAX+' técnicas.');return}
+    const t={id:uid(),name:list.length?'Nova técnica':(a.technique||'Nova técnica'),basics:'',attr:'',spells:[]};list.push(t);techTab=t.id;domainTabFor=null;techSave();
+    if(characterPage()!=='Técnica'){location.hash='tecnica/'+encodeURIComponent(a.id);return}
+    render();$('#techname')?.select()}
+  if(act==='techremove'){const t=techList(a).find(x=>x.id===v);if(t)openModal('Remover técnica','<p>Remover '+esc(t.name||'esta técnica')+(t.spells?.length?' e os '+t.spells.length+' feitiços dela':'')+'? Isso não pode ser desfeito.</p><div class="entryactions">'+button('close','Voltar')+button('techconfirm','Remover técnica','add',t.id)+'</div>')}
+  if(act==='techconfirm'){a.techniques=techList(a).filter(x=>x.id!==v);techTab=null;domainTabFor=null;techSave();dialog.close();render();notify('Técnica removida')}
+  if(act==='spellnew'||act==='spelledit')spellForm(v);
+  if(act==='spellvariant')spellForm(v,'variant');
+  if(act==='spellpassive')spellForm('','passive');
+  if(act==='spellmaximum')spellForm('','maximum');
+  if(act==='spellremove'){
+    const x=findSpell(a,v);
+    if(x)openModal('Remover feitiço','<p>Retirar '+esc(x.name)+' desta técnica?'+(x.variants?.length?' As variantes vinculadas também serão removidas.':'')+'</p>'+
+      '<div class="entryactions">'+button('close','Voltar')+button('spellconfirm','Remover','add',x.id)+'</div>');
+  }
+  if(act==='spellconfirm'){
+    const found=locateSpell(a,v);if(!found)return;
+    const {technique,kind,base}=found;
+    if(kind==='maximum')delete technique.maximumSpell;
+    else if(base)base.variants=base.variants.filter(x=>x.id!==v);
+    else technique.spells=technique.spells.filter(x=>x.id!==v);
+    techSave();dialog.close();render();
+  }
+});
+document.addEventListener('keydown',e=>{
+  const tab=e.target.closest?.('#tech-tablist [role="tab"]');
+  if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const tabs=[...tab.parentElement.querySelectorAll('[role="tab"]')],index=tabs.indexOf(tab);
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+  e.preventDefault();tabs[next].click();
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;if(f.id!=='spellform')return;e.preventDefault();
+  const a=c();if(Rules.isRestricted(a))return;
+  const t=techList(a).find(item=>item.id===f.dataset.technique);if(!t)return;
+  const found=f.dataset.id?techniqueSpells(t).find(x=>x.spell.id===f.dataset.id):null;
+  if(f.dataset.id&&!found){notify('Este feitiço não está mais nesta técnica.');return}
+  const kind=found?.kind||f.dataset.kind||'active';
+  const old=found?.spell,base=found?.base||(kind==='variant'?t.spells?.find(x=>x.id===f.dataset.base&&x.kind!=='passive'):null);
+  const fail=message=>{f.querySelector('.spell-form-error').textContent=message};
+  const d=Object.fromEntries(new FormData(f)),level=spellLevel(d.level);
+  const entry={name:(d.name||'').trim(),range:(d.range||'').trim(),action:(d.action||'').trim(),description:(d.description||'').trim()};
+  if(!entry.name)return;
+  if(kind==='variant'&&(!base||!String(d.level??'').trim()||!spellLevels.includes(Number(d.level))||level<=spellLevel(base.level))){
+    fail('Escolha um nível superior ao do feitiço-base, até o nível 5.');return;
+  }
+  if(old?.variants?.some(variant=>spellLevel(variant.level)<=level)){
+    fail('Ajuste as variantes antes de elevar este feitiço ao mesmo nível ou acima delas.');return;
+  }
+  if(kind==='maximum'){
+    const error=maximumAccessError(a);
+    if(error){fail(error);return}
+    if(!old&&t.maximumSpell){fail('Esta técnica já tem uma Técnica Máxima.');return}
+  }
+  if(kind!=='maximum')entry.level=level;
+  if(kind==='passive')entry.kind='passive';
+  else{
+    try{entry.attack=f.elements.enableAttack?.checked?formAttack(f,true):null}catch(err){f.querySelector('.attackerror').textContent=err.message;return}
+    if(kind==='active')entry.signature=a.origin==='Inato'&&!!f.elements.signature?.checked;
+    entry.cost=spellEntryPricing(a,kind,level,entry.signature,base).cost;
+  }
+  if(entry.signature)for(const technique of techList(a))for(const spell of technique.spells||[]){
+    if(spell!==old&&spell.signature){spell.signature=false;spell.cost=spellCost(a,spell.level,false)}
+  }
+  const id=old?.id||uid();
+  if(old)Object.assign(old,entry);
+  else if(kind==='maximum')t.maximumSpell={...entry,id};
+  else if(base)(base.variants??=[]).push({...entry,id});
+  else (t.spells??=[]).push({...entry,id});
+  techSave();dialog.close();render();notify('Feitiço salvo');
+  const row=[...document.querySelectorAll('[data-spell-id]')].find(el=>el.dataset.spellId===id);
+  if(row?.matches('details'))row.open=true;
+  row?.scrollIntoView({block:'nearest'});
+});

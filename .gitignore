@@ -1,0 +1,26 @@
+# Dependências e estado local do Wrangler
+/node_modules/
+/.wrangler/
+/.mf/
+*.log
+
+# Configuração da conta e arquivos locais com credenciais
+/wrangler.jsonc
+.dev.vars*
+.env*
+.npmrc
+*.pem
+*.key
+
+# Backups, livros importados e exportações locais
+/backup-*/
+/exports/
+*.zip
+*.pdf
+*.sqlite*
+
+# Arquivos da máquina e do editor
+.DS_Store
+Thumbs.db
+/.vscode/*
+!/.vscode/tasks.json

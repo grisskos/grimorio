@@ -1,0 +1,340 @@
+/* Equipamentos por tipo: arma (tabela do livro), armadura (uniforme), escudo, acessório e outros itens. */
+const gearTypes=[['arma','Arma','Armas','target'],['armadura','Armadura','Armaduras','shield'],['escudo','Escudo','Escudos','shield'],['acessorio','Acessório','Acessórios','star'],['consumivel','Consumível','Consumíveis','heart'],['item','Outro item','Outros itens','folder']];
+const typeOf=x=>gearTypes.some(t=>t[0]===x?.type)?x.type:'item';
+const gearTypeInfo=t=>gearTypes.find(x=>x[0]===t)||gearTypes.at(-1);
+const findWeapon=name=>Equip.weapons.find(w=>w.name===name);
+const findAccessory=name=>Equip.accessories.find(w=>w.name===name);
+const damageTypeName=code=>({'Ct':'Cortante','Pf':'Perfurante','Im':'Impacto','Ct e Pf':'Cortante e Perfurante'}[code]||code||'');
+const catLabel={corpo:'corpo a corpo',distancia:'à distância',arremesso:'de arremesso'};
+let gearDraftType='arma';
+function weaponGrip(w,grip){const parts=String(w?.damage||'').split('/');return grip==='2'&&parts[1]?parts[1]:parts[0]}
+function weaponDefaultAttr(a,w){
+  if(!w)return 'FOR';if(w.cat==='distancia')return 'DES';
+  const finesse=w.cat==='arremesso'||w.props.includes('Fineza');
+  return finesse&&Rules.mod(a.attrs.DES)>Rules.mod(a.attrs.FOR)?'DES':'FOR';
+}
+function weaponOptions(current){
+  const groups=[['Simples','corpo'],['Simples','distancia'],['Simples','arremesso'],['Complexas','corpo'],['Complexas','distancia'],['Complexas','arremesso']];
+  return '<option value="">Arma personalizada (preencher à mão)</option>'+groups.map(([tier,cat])=>'<optgroup label="'+tier+' · '+catLabel[cat]+'">'+Equip.weapons.filter(w=>w.tier===tier&&w.cat===cat).map(w=>'<option value="'+esc(w.name)+'" '+(w.name===current?'selected':'')+'>'+esc(w.name)+(w.damage?' · '+esc(w.damage)+' '+esc(w.type):'')+'</option>').join('')+'</optgroup>').join('');
+}
+function optionList(values,current){return values.map(([v,l])=>'<option value="'+esc(v)+'" '+(String(v)===String(current)?'selected':'')+'>'+esc(l)+'</option>').join('')}
+function gradeField(x){return '<label>Grau da ferramenta<select name="grade">'+optionList(Equip.grades.map(g=>[g,g]),x.grade||'Sem grau')+'</select></label>'}
+const armorName=x=>x?.protection==='rd'?'Armadura':'Uniforme';
+const armorBonusLabel=x=>x?.protection==='rd'?'RD':'Defesa';
+function armorDefaultName(protection,mod){
+  const name=armorName({protection});
+  return mod&&mod!=='comum'?name+' ('+(Equip.uniforms[mod]||Equip.uniforms.comum).name+')':name;
+}
+function armorOptions(x){
+  return optionList(Object.entries(Equip.uniforms).map(([key,u])=>
+    [key,key==='comum'?armorName(x)+' comum':u.name+' · '+armorBonusLabel(x)+' +'+u.def]),x.mod||'comum');
+}
+const armorText=x=>x?.protection==='rd'&&(!x.mod||x.mod==='comum')?'Sem bônus de redução de dano.':
+  (Equip.uniforms[x?.mod]||Equip.uniforms.comum).text;
+const enchantText=(e,x)=>e.name==='Blindado'&&x.protection==='rd'?'+2 na RD da armadura.':e.text;
+function uniqueRow(u={}){return '<div class="uniquerow"><div class="uniquehead"><span class="micro">Encantamento único</span>'+button('gearuniqueremove','Remover','tinytext')+'</div><input name="uname" maxlength="80" placeholder="Nome (opcional)" value="'+esc(u.name||'')+'"><textarea name="utext" maxlength="2000" placeholder="Efeito do encantamento">'+esc(u.text||'')+'</textarea></div>'}
+function uniqueBox(x){return '<fieldset class="uniquebox"><legend>Encantamentos únicos (homebrew)</legend><div id="uniquelist">'+(x.unique||[]).map(uniqueRow).join('')+'</div>'+button('gearunique',icon('plus')+'Encantamento único','btn')+'</fieldset>'}
+function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required')+field('Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>Anotações<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label><p class="attackerror" id="gearerror" role="alert"></p><button class="add">Salvar</button>'}
+function gearFields(a,type,x){
+  if(type==='arma'){
+    const w=findWeapon(x.base);
+    return '<label>Arma do livro<select name="base">'+weaponOptions(x.base||'')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
+      field('Nome','name',x.name||'','text','required maxlength="100"')+
+      '<div class="fgrid"><label id="gripbox">Empunhadura<select name="grip">'+optionList([['1','Uma mão'],['2','Duas mãos']],x.grip||'1')+'</select></label>'+
+      field('Dano base','damage',x.damage??'','text','maxlength="40" placeholder="Ex.: 1d8 ou 1d12 + 1d4"')+
+      '<label>Tipo de dano<select name="dmgType">'+optionList([...new Set([damageTypeName(x.dmgType)||'Cortante','Cortante e Perfurante',...Equip.allDamageTypes])].map(t=>[t,t]),damageTypeName(x.dmgType)||'Cortante')+'</select></label>'+
+      field('Níveis de dano extras','levels',x.levels||0,'number','min="-6" max="12" step="1"')+
+      field('Crítico a partir de','crit',x.crit||w?.crit||20,'number','min="2" max="20" step="1"')+
+      '<label>Atributo<select name="attr">'+optionList([['FOR','Força'],['DES','Destreza']],x.attr||'FOR')+'</select></label></div>'+
+      '<div class="gearpreview" id="gearpreview" aria-live="polite"></div>'+
+      rollCostField(a,x.peCost,'ao rolar acerto')+
+      '<label class="carrycheck"><input type="checkbox" name="trained" '+(x.trained?'checked':'')+'> Treinado com esta arma</label>'+
+      '<label class="carrycheck"><input type="checkbox" name="showAttack" '+(x.showAttack!==false?'checked':'')+'> Mostrar na aba Ataques</label>'+
+      '<fieldset><legend>Propriedades extras</legend><div class="propchecks" id="propchecks"></div>'+field('Outras propriedades','extraText',x.extraText||'','text','maxlength="200" placeholder="Ex.: Mortal d8, Pesada [14], Modular Pf"')+'</fieldset>'+
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,w?.slots??1);
+  }
+  if(type==='armadura'){
+    return '<div class="fgrid"><label>Proteção<select name="protection">'+optionList([['ca','Uniforme (Defesa)'],['rd','Armadura (RD)']],x.protection||'ca')+'</select></label>'+
+      '<label>Revestimento<select name="mod">'+armorOptions(x)+'</select></label></div><div id="gearinfo" class="gearinfo"></div>'+
+      field('Nome','name',x.name||armorDefaultName(x.protection,x.mod),'text','required maxlength="100"')+
+      '<label class="carrycheck"><input type="checkbox" name="equipped" '+(x.equipped!==false?'checked':'')+'> Vestindo</label>'+
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,(Equip.uniforms[x.mod]||Equip.uniforms.comum).slots);
+  }
+  if(type==='escudo'){
+    return '<label>Escudo<select name="shield">'+optionList(Object.entries(Equip.shields).map(([k,s])=>[k,s.name+' · RD '+s.rd]),x.shield||'leve')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
+      field('Nome','name',x.name||'','text','required maxlength="100"')+
+      '<label class="carrycheck"><input type="checkbox" name="equipped" '+(x.equipped!==false?'checked':'')+'> Empunhando (conta RD e penalidade)</label>'+
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,2);
+  }
+  if(type==='acessorio'){
+    const costs=[1,2,3,4];
+    return '<label>Acessório do livro<select name="base"><option value="">Acessório personalizado</option>'+costs.map(n=>'<optgroup label="Custo '+n+'">'+Equip.accessories.filter(o=>o.cost===n).map(o=>'<option value="'+esc(o.name)+'" '+(o.name===x.base?'selected':'')+'>'+esc(o.name)+'</option>').join('')+'</optgroup>').join('')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
+      field('Nome','name',x.name||'','text','required maxlength="100"')+field('Efeito (para acessórios personalizados)','effect',x.effect||'','text','maxlength="200"')+commonBottom(x,1);
+  }
+  if(type==='consumivel')return consumableFields(a,x)+commonBottom(x,0.5,0);
+  return field('Nome','name',x.name||'','text','required maxlength="100"')+'<div class="fgrid">'+gradeField(x).replace('Grau da ferramenta','Grau')+field('Categoria','kind',x.kind||'','text','maxlength="160"')+field('Dano ou bônus','effect',x.effect||'','text','maxlength="160"')+'</div><p class="sectionhint">Padrão 1 espaço · consumível 0,5 · item pesado 2 · arma massiva 4.</p>'+commonBottom(x,1);
+}
+function gearForm(id){
+  const a=c(),x=(a.gear||[]).find(o=>o.id===id),type=x?typeOf(x):gearDraftType;
+  openModal(x?'Editar '+x.name:'Adicionar equipamento',(x?'':'<div class="cattabs geartabs" role="tablist" aria-label="Tipo de equipamento">'+gearTypes.map(([k,l])=>'<button type="button" role="tab" class="cattab" data-act="geartype" data-v="'+k+'" aria-selected="'+(k===type)+'">'+l+'</button>').join('')+'</div>')+'<form class="form" id="gearform" data-id="'+esc(x?.id||'')+'" data-type="'+type+'">'+gearFields(a,type,x||{})+'</form>');
+  const f=$('#gearform');f.dataset.base=x?.base||'';gearSync(f,'',x);
+}
+function gearDraft(f){
+  const fd=new FormData(f),d=Object.fromEntries(fd),el=f.elements;
+  d.enchant=fd.getAll('ench');d.xprop=fd.getAll('xprop');
+  d.unique=fd.getAll('utext').map((t,i)=>({name:(fd.getAll('uname')[i]||'').trim(),text:String(t).trim()})).filter(u=>u.text||u.name);
+  for(const k of ['trained','showAttack','equipped','carried'])d[k]=!!el[k]?.checked;
+  return d;
+}
+function draftToItem(d,type){
+  const item={type,name:String(d.name||'').trim(),qty:type==='consumivel'?Number(d.qty):Number(d.qty)||1,slots:Number(d.slots),carried:d.carried,description:String(d.description||'').trim()};
+  if(type==='arma'){const w=findWeapon(d.base);Object.assign(item,{base:w?w.name:'',grip:d.grip||'1',damage:String(d.damage||'').trim(),dmgType:d.dmgType,levels:clamp(Math.trunc(Number(d.levels)||0),-6,12),crit:clamp(Math.trunc(Number(d.crit)||20),2,20),attr:d.attr==='DES'?'DES':'FOR',trained:d.trained,showAttack:d.showAttack,extraProps:d.xprop,extraText:String(d.extraText||'').trim(),grade:d.grade,enchant:d.enchant,unique:d.unique})}
+  if(type==='armadura')Object.assign(item,{protection:d.protection==='rd'?'rd':'ca',mod:Equip.uniforms[d.mod]?d.mod:'comum',equipped:d.equipped,grade:d.grade,enchant:d.enchant,unique:d.unique});
+  if(type==='escudo')Object.assign(item,{shield:Equip.shields[d.shield]?d.shield:'leve',equipped:d.equipped,grade:d.grade,enchant:d.enchant,unique:d.unique});
+  if(type==='acessorio'){const o=findAccessory(d.base);Object.assign(item,{base:o?o.name:'',effect:String(d.effect||'').trim()})}
+  if(type==='item')Object.assign(item,{grade:d.grade,kind:String(d.kind||'').trim(),effect:String(d.effect||'').trim()});
+  return item;
+}
+// Propriedades efetivas da arma: as do livro, as extras marcadas e as de texto livre.
+function weaponProps(x){
+  const w=findWeapon(x.base),list=[...(w?.props||[]),...(x.extraProps||[]),...String(x.extraText||'').split(',').map(s=>s.trim()).filter(Boolean)];
+  if(hasEnc(x,'Defensora')&&!list.some(p=>Equip.propKey(p)==='Aparar'))list.push('Aparar');
+  return [...new Set(list)];
+}
+function weaponStats(a,x){
+  const w=findWeapon(x.base),props=weaponProps(x),gi=Equip.gradeIndex(x.grade);
+  const each=w?.name==='Chicote Espinhento';
+  let dice=x.damage||'';
+  if(Equip.parseDice(dice)){
+    if(each){const p=Equip.parseDice(dice);dice=p.dice.map(d=>Equip.shiftDamage('1d'+d,x.levels||0)).join(' + ')+(p.flat?' + '+p.flat:'')}
+    else dice=Equip.shiftDamage(dice,x.levels||0);
+  }
+  const baseDice=dice;
+  if(hasEnc(x,'Potente'))dice=Equip.addDie(baseDice);
+  const flat=[[Equip.weaponBonus[gi],'grau'],[hasEnc(x,'Cruel')?3:0,'Cruel'],[hasEnc(x,'Poderosa')?2:0,'Poderosa']].filter(([v])=>v);
+  let fatal=Number(Equip.propValue(props,'Fatal'))||0;
+  if(hasEnc(x,'Afiada'))fatal=fatal?({4:6,6:8,8:10,10:12}[fatal]||fatal):8;
+  return {w,props,dice,baseDice,flat,flatTotal:flat.reduce((s,[v])=>s+v,0),hit:hasEnc(x,'Precisa')?2:0,crit:clamp((Number(x.crit)||w?.crit||20)-(hasEnc(x,'Certeira')?1:0),2,20),
+    fatal,mortal:Number(Equip.propValue(props,'Mortal'))||0,destroy:hasEnc(x,'Destruidora'),attr:x.attr==='DES'?'DES':'FOR',type:x.dmgType||damageTypeName(w?.type)};
+}
+function damageLine(a,x,st=weaponStats(a,x)){
+  if(!Equip.parseDice(st.dice))return st.w&&!st.w.damage?(st.w.name==='Rede'?'Sem dano (enreda)':'Usa o seu dano desarmado'):'Dano não configurado';
+  return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(st.type?' · '+st.type:'');
+}
+function shownProps(x,st){const list=st.props.map(p=>Equip.propKey(p)==='Fatal'&&hasEnc(x,'Afiada')?'Fatal d'+st.fatal+' (Afiada)':p);if(hasEnc(x,'Afiada')&&!st.props.some(p=>Equip.propKey(p)==='Fatal'))list.push('Fatal d'+st.fatal+' (Afiada)');return list}
+function propList(props){
+  const seen=new Set();
+  return '<ul class="proplist">'+props.map(p=>{const k=Equip.propKey(p);const text=Equip.props[k]||'';const dup=seen.has(k);seen.add(k);return dup?'':'<li><b>'+esc(p)+'</b>'+(text?' — '+esc(text):'')+'</li>'}).join('')+'</ul>';
+}
+function weaponInfo(w){
+  if(!w)return '<p class="sectionhint">Escolha uma arma do livro para preencher dano, crítico, propriedades e espaços, ou preencha à mão.</p>';
+  return '<div class="infohead"><b>'+esc(w.name)+'</b><span>'+esc(w.tier)+' · '+catLabel[w.cat]+' · '+(w.group?'grupo '+esc(w.group):'sem grupo')+' · custo '+w.cost+' · p. '+w.page+'</span></div>'+
+    '<div class="infostats"><span>Dano <b>'+esc(w.damage||'—')+' '+esc(w.type)+'</b></span><span>Crítico <b>'+w.crit+'</b></span><span>Espaços <b>'+w.slots+'</b></span></div>'+
+    propList(w.props)+(Equip.special[w.name]?'<p class="special"><b>Especial:</b> '+esc(Equip.special[w.name])+'</p>':'');
+}
+function enchantState(type,x,name,req){
+  const gi=Equip.gradeIndex(x.grade),list=x.enchant||[],w=type==='arma'?findWeapon(x.base):null,dmg=String(x.dmgType||damageTypeName(w?.type)||'');
+  const ok={cortepf:()=>/Cortante|Perfurante/.test(dmg),distancia:()=>!w||w.cat==='distancia',corpo:()=>!w||w.cat==='corpo',arremesso:()=>!w||w.cat==='arremesso'||(w.props||[]).some(p=>Equip.propKey(p)==='Arremessável'),
+    grau2:()=>gi>=3,grau1:()=>gi>=4,cruel:()=>list.includes('Cruel'),outroEnc:()=>list.some(n=>n!==name),semDestruidora:()=>!list.includes('Destruidora'),semCerteira:()=>!list.includes('Certeira'),
+    destruidor:()=>list.includes('Destruidor'),espinhoso:()=>list.includes('Espinhoso'),escudoLeveMedio:()=>['leve','medio'].includes(x.shield),propulsor:()=>list.includes('Propulsor'),revestimentoPesado:()=>['medio','robusto'].includes(x.mod)};
+  return !req||!ok[req]||ok[req]();
+}
+function renderEnchants(f,type,x,original){
+  const box=$('#enchbox');if(!box)return;
+  if(original&&!box.dataset.ready)x={...x,enchant:original.enchant||[]};box.dataset.ready='1';
+  const max=Equip.enchantSlots[type][Equip.gradeIndex(x.grade)],list=Equip.enchantments[type];
+  // Remove marcações que deixaram de valer (grau menor, pré-requisito perdido).
+  let chosen=(x.enchant||[]).filter(n=>list.some(e=>e.name===n));
+  for(let changed=true;changed;){changed=false;for(const n of chosen){const e=list.find(o=>o.name===n);if(!enchantState(type,{...x,enchant:chosen},n,e.req)){chosen=chosen.filter(o=>o!==n);changed=true}}}
+  chosen=chosen.slice(0,max);x.enchant=chosen;
+  const special=Equip.gradeIndex(x.grade)===5?'<p class="sectionhint">Ferramentas de grau especial ganham uma habilidade única: registre-a como Encantamento único abaixo.</p>':'';
+  const charges=chosen.some(n=>list.find(e=>e.name===n)?.charges)?'<p class="sectionhint">Encantamentos com cargas dividem '+Rules.training(c().level)+' cargas por descanso longo (bônus de treinamento).</p>':'';
+  box.innerHTML='<legend>Encantamentos · '+chosen.length+' de '+max+'</legend>'+(max?'':'<p class="sectionhint">'+(x.grade&&x.grade!=='Sem grau'?'Este grau ainda não recebe encantamentos.':'Escolha o grau para liberar os encantamentos.')+'</p>')+
+    '<div class="enchlist">'+list.map(e=>{const on=chosen.includes(e.name),allowed=enchantState(type,{...x,enchant:chosen},e.name,e.req),full=!on&&chosen.length>=max,dis=!on&&(!allowed||full);
+      return '<label class="enchopt'+(dis?' off':'')+'"><input type="checkbox" name="ench" value="'+esc(e.name)+'" '+(on?'checked':'')+' '+(dis?'disabled':'')+'><span><b>'+esc(e.name)+'</b>'+(e.charges?' <small>cargas</small>':'')+'<small>'+esc(enchantText(e,x))+'</small>'+(e.req?'<small class="'+(allowed?'muted':'unmet')+'">'+esc(Equip.reqText[e.req])+'</small>':'')+'</span></label>'}).join('')+'</div>'+special+charges;
+}
+function gearSync(f,changed,original){
+  const a=c(),type=f.dataset.type,d=gearDraft(f),el=f.elements,baseChanged=['base','mod','shield'].includes(changed);
+  if(type==='arma'){
+    const w=findWeapon(d.base),prev=findWeapon(f.dataset.base);
+    if(baseChanged){
+      if(w){
+        if(!d.name.trim()||d.name===prev?.name)el.name.value=w.name;
+        el.grip.value=w.props.includes('Duas Mãos')?'2':'1';el.damage.value=weaponGrip(w,el.grip.value);
+        el.dmgType.value=damageTypeName(w.type)||'Cortante';el.crit.value=w.crit;el.slots.value=w.slots;el.attr.value=weaponDefaultAttr(a,w);
+      }
+      f.dataset.base=w?w.name:'';
+    }
+    if(changed==='grip'&&w)el.damage.value=weaponGrip(w,el.grip.value);
+    $('#gripbox').hidden=!(w&&w.props.includes('Versátil'));
+    $('#gearinfo').innerHTML=weaponInfo(w);
+    const box=$('#propchecks');
+    if(baseChanged||!box.dataset.ready){const have=new Set((w?.props||[]).map(Equip.propKey)),chosen=new Set(original?.extraProps||d.xprop);
+      box.innerHTML=Equip.extraProps.filter(p=>!have.has(p)).map(p=>'<label class="chip"><input type="checkbox" name="xprop" value="'+esc(p)+'" '+(chosen.has(p)?'checked':'')+'> '+esc(p)+'</label>').join('');box.dataset.ready='1'}
+    const item=draftToItem(gearDraft(f),type);renderEnchants(f,type,item,original);
+    const item2=draftToItem(gearDraft(f),type),st=weaponStats(a,item2);
+    $('#gearpreview').innerHTML='<b>Dano final:</b> '+esc(damageLine(a,item2,st))+' · <b>Crítico:</b> '+st.crit+(st.fatal?' (Fatal d'+st.fatal+')':'')+(st.mortal?' (Mortal d'+st.mortal+')':'')+(st.hit?' · <b>Acerto:</b> +'+st.hit:'');
+    return;
+  }
+  if(type==='armadura'){
+    const u=Equip.uniforms[d.mod]||Equip.uniforms.comum;
+    if(baseChanged)el.slots.value=u.slots;
+    if(changed==='protection')el.mod.innerHTML=armorOptions(d);
+    if(baseChanged||changed==='protection'){
+      const names=['ca','rd'].flatMap(kind=>Object.keys(Equip.uniforms).map(mod=>armorDefaultName(kind,mod)));
+      if(!d.name.trim()||names.includes(d.name))el.name.value=armorDefaultName(d.protection,d.mod);
+    }
+    $('#gearinfo').innerHTML='<div class="infostats"><span>'+armorBonusLabel(d)+' <b>+'+u.def+'</b></span><span>Penalidade <b>'+(u.pen?'−'+u.pen+' em Destreza':'nenhuma')+'</b></span><span>Espaços <b>'+u.slots+'</b></span><span>Custo <b>'+(u.cost||'—')+'</b></span></div><p class="sectionhint">'+esc(armorText(d))+' Livro, p. 140.</p>';
+  }
+  if(type==='escudo'){
+    const s=Equip.shields[d.shield]||Equip.shields.leve;
+    if(baseChanged||!d.name.trim()){const names=Object.values(Equip.shields).map(o=>o.name);if(!d.name.trim()||names.includes(d.name))el.name.value=s.name}
+    $('#gearinfo').innerHTML='<div class="infostats"><span>RD <b>'+s.rd+'</b></span><span>Penalidade <b>'+(s.pen?'−'+s.pen+' em Destreza':'nenhuma')+'</b></span><span>Dano <b>'+s.damage+' Im</b></span><span>Custo <b>'+s.cost+'</b></span></div><p class="sectionhint">'+esc(s.text)+' Atacando com o escudo, ele deixa de dar RD até o seu próximo turno. Livro, p. 141.</p>';
+  }
+  if(type==='acessorio'){
+    const o=findAccessory(d.base),prev=findAccessory(f.dataset.base);
+    if(baseChanged&&o&&(!d.name.trim()||d.name===prev?.name))el.name.value=o.name;
+    f.dataset.base=o?o.name:'';
+    $('#gearinfo').innerHTML=o?'<div class="infohead"><b>'+esc(o.name)+'</b><span>Custo '+o.cost+' · p. '+o.page+'</span></div><p>'+esc(o.text)+'</p>':'<p class="sectionhint">Escolha um acessório do livro ou descreva o efeito do seu.</p>';
+    el.effect.closest('label').hidden=!!o;
+  }
+  if(type==='armadura'||type==='escudo')renderEnchants(f,type,draftToItem(d,type),original);
+}
+document.addEventListener('change',e=>{const f=e.target.form;if(f?.id!=='gearform')return;gearSync(f,e.target.name)});
+document.addEventListener('input',e=>{const f=e.target.form;if(f?.id!=='gearform'||!['damage','levels','crit','extraText','name'].includes(e.target.name))return;
+  if(f.dataset.type==='arma'){const a=c(),item=draftToItem(gearDraft(f),'arma'),st=weaponStats(a,item);$('#gearpreview').innerHTML='<b>Dano final:</b> '+esc(damageLine(a,item,st))+' · <b>Crítico:</b> '+st.crit+(st.fatal?' (Fatal d'+st.fatal+')':'')+(st.mortal?' (Mortal d'+st.mortal+')':'')+(st.hit?' · <b>Acerto:</b> +'+st.hit:'')}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,a=c();
+  if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
+  if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
+  if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
+  if(act==='gearequip'){const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;x.equipped=!x.equipped;if(x.equipped)for(const o of a.gear)if(o!==x&&o.type===x.type)o.equipped=false;save();render();reopenGear(x.id);notify(x.equipped?(x.type==='armadura'?'Vestindo ':'Empunhando ')+x.name:x.name+(x.type==='armadura'?' tirado':' guardado'))}
+  if(act==='wstrike'||act==='wdamage'||act==='wcrit'){
+    const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;
+    const ref='w:'+x.id;
+    try{
+      const roll=act==='wstrike'?rollWithEnergy(a,x.peCost,()=>combatHit(a,ref,weaponHit(a,x),Number(String(x.damage||'').match(/d\s*(\d+)/i)?.[1]))):
+        combatDamage(a,ref,act==='wcrit',(crit,kokusen)=>weaponDamage(a,x,crit,rnd,kokusen));
+      recordRoll(roll);reopenGear(x.id);
+    }catch(err){notify(err.message)}
+  }
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;if(f.id!=='gearform')return;e.preventDefault();
+  const a=c(),type=f.dataset.type,draft=gearDraft(f),item=draftToItem(draft,type);
+  if(!item.name){$('#gearerror').textContent='Dê um nome ao item.';return}
+  if(type==='arma'&&item.damage&&!Equip.parseDice(item.damage)){$('#gearerror').textContent='Use um dano como 1d8, 2d6 ou 1d12 + 1d4.';return}
+  if(type==='arma'){
+    try{item.peCost=readRollCost(draft.peCost)}catch(err){$('#gearerror').textContent=err.message;return}
+  }
+  if(type==='consumivel'){
+    try{item.consumable=readConsumable(f,draft,item)}catch(err){$('#gearerror').textContent=err.message;return}
+  }
+  if(Equip.enchantSlots[type]){const max=Equip.enchantSlots[type][Equip.gradeIndex(item.grade)];item.enchant=(item.enchant||[]).slice(0,max)}
+  const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
+  const old=inventory(a),next=inventory({...a,gear:[...rows.filter(x=>x!==existing),item]});
+  if(next.used>next.max&&next.used>old.used){$('#gearerror').textContent='Carga de '+fmt(next.used)+' espaços acima do máximo de '+fmt(next.max)+'. Reduza a quantidade ou desmarque “Carregado pelo personagem”.';return}
+  if(item.equipped&&(type==='armadura'||type==='escudo'))for(const o of rows)if(o!==existing&&o.type===type)o.equipped=false;
+  if(existing)Object.assign(existing,item);else rows.push({...item,id:uid()});
+  a.gear=rows;save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
+});
+// Lista do inventário
+function reopenGear(id){[...document.querySelectorAll('.gearrow')].find(el=>el.dataset.id===id)?.setAttribute('open','')}
+function gearMeta(x){
+  const t=typeOf(x),g=x.grade&&x.grade!=='Sem grau'?' · '+x.grade:'';
+  if(t==='arma'){const w=findWeapon(x.base);return 'Arma'+(w?' · '+w.name+(w.group?' ('+w.group+')':''):'')+g}
+  if(t==='armadura')return armorName(x)+(x.mod&&x.mod!=='comum'?' · '+(Equip.uniforms[x.mod]||Equip.uniforms.comum).name:'')+g;
+  if(t==='escudo')return 'Escudo · '+(Equip.shields[x.shield]||Equip.shields.leve).name+g;
+  if(t==='acessorio'){const o=findAccessory(x.base);return 'Acessório'+(o?' · custo '+o.cost:'')}
+  if(t==='consumivel')return 'Consumível';
+  return 'Item'+(x.kind?' · '+x.kind:'')+g;
+}
+function gearSummary(a,x){
+  const t=typeOf(x),load=x.carried===false?'Guardado':fmt(Number(x.slots??1)*Number(x.qty??1))+' esp.';
+  if(t==='arma'){const st=weaponStats(a,x);return (Equip.parseDice(st.dice)?st.dice+(st.flatTotal?'+'+st.flatTotal:'')+' · ':'')+load}
+  if(t==='armadura'){const u=uniformStats(x);return armorBonusLabel(x)+' +'+(u.def+u.rd)+(x.equipped?' · vestindo':'')+' · '+load}
+  if(t==='escudo')return 'RD '+shieldStats(x).rd+(x.equipped?' · empunhando':'')+' · '+load;
+  if(t==='consumivel')return (x.qty??1)+' un. · '+load;
+  return (Number(x.qty)>1?x.qty+'× · ':'')+load;
+}
+function enchantList(type,x){
+  const list=Equip.enchantments[type]||[],rows=(x.enchant||[]).map(n=>list.find(e=>e.name===n)).filter(Boolean);
+  const uniq=(x.unique||[]);
+  if(!rows.length&&!uniq.length)return '';
+  return '<div class="enchview"><span class="micro">Encantamentos</span>'+rows.map(e=>'<p><b>'+esc(e.name)+'.</b> '+esc(enchantText(e,x))+'</p>').join('')+uniq.map(u=>'<p class="uniqueench"><b>'+esc(u.name||'Encantamento único')+'.</b> '+(u.name?'<small>Encantamento único</small> ':'')+esc(u.text)+'</p>').join('')+
+    (rows.some(e=>e.charges)?'<p class="muted">Cargas: '+Rules.training(c().level)+' por descanso longo, divididas entre os encantamentos com cargas.</p>':'')+'</div>';
+}
+function gearDetail(a,x){
+  const t=typeOf(x),meta=[],note=x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'';
+  if(t==='arma'){const st=weaponStats(a,x),w=st.w;
+    meta.push(['Dano',damageLine(a,x,st)+(st.flat.length?' ('+st.flat.map(([v,l])=>'+'+v+' '+l).join(', ')+')':'')],['Crítico',st.crit+(st.fatal?' · Fatal d'+st.fatal:'')+(st.mortal?' · Mortal d'+st.mortal:'')+(st.destroy?' · +1 dado (Destruidora)':'')],['Ataque',(st.attr==='DES'?'Destreza':'Força')+(x.trained?' · treinado':' · sem treinamento')+(st.hit?' · +'+st.hit+' Precisa':'')]);
+    if(w?.group)meta.push(['Grupo',w.group+(Equip.critEffects[w.group]?' — efeito crítico (se liberado): '+Equip.critEffects[w.group]:'')]);
+    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div>'+(st.props.length||st.fatal?propList(shownProps(x,st)):'')+(w&&Equip.special[w.name]?'<p class="special"><b>Especial:</b> '+esc(Equip.special[w.name])+'</p>':'')+enchantList('arma',x)+note;}
+  if(t==='armadura'){const u=uniformStats(x);
+    meta.push([armorBonusLabel(x),'+'+(u.def+u.rd)+(hasEnc(x,'Blindado')?' (+2 Blindado)':'')],['Penalidade',u.pen?'−'+u.pen+' em perícias de Destreza':'nenhuma'],['Situação',x.equipped?'vestindo':'não está vestindo']);
+    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div><p class="sectionhint">'+esc(armorText(x))+'</p>'+enchantList('armadura',x)+note;}
+  if(t==='escudo'){const s=shieldStats(x),lv=hasEnc(x,'Avassalador')?3:hasEnc(x,'Destruidor')?2:hasEnc(x,'Espinhoso')?1:0;
+    meta.push(['RD',s.rd+(s.gradeRd?' (+'+s.gradeRd+' grau)':'')+(hasEnc(x,'Reforçado')?' (+2 físico, Reforçado)':'')],['Penalidade',s.pen?'−'+s.pen+' em perícias de Destreza':'nenhuma'],['Dano ao atacar',Equip.shiftDamage(s.base.damage,lv)+' Im'],['Situação',x.equipped?'empunhando':'não está empunhando']);
+    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div><p class="sectionhint">'+esc(s.base.text)+'</p>'+enchantList('escudo',x)+note;}
+  if(t==='acessorio'){const o=findAccessory(x.base);return '<p>'+esc(o?o.text:x.effect||'Sem efeito descrito.')+(o?' <small class="muted">Custo '+o.cost+', p. '+o.page+'</small>':'')+'</p>'+note}
+  if(t==='consumivel')return consumableDetails(a,x)+note;
+  return '<div class="entrymeta">'+[['qty','Quantidade'],['slots','Espaços por unidade'],['grade','Grau'],['kind','Categoria'],['effect','Dano ou bônus']].filter(([k])=>x[k]).map(([k,l])=>'<span>'+l+' <b>'+esc(x[k])+'</b></span>').join('')+'</div>'+note;
+}
+function gearActions(a,x){
+  const t=typeOf(x);
+  if(t==='arma')return weaponControls(a,x);
+  if(t==='armadura'||t==='escudo')return button('gearequip',x.equipped?(t==='armadura'?'Tirar':'Guardar'):(t==='armadura'?'Vestir':'Empunhar'),'btn',x.id);
+  if(t==='consumivel'&&x.carried!==false&&Number(x.qty)>0)return button('consumeitem','Usar 1','add',x.id);
+  return '';
+}
+function gearRow(a,x){
+  const t=typeOf(x);
+  return '<details class="ability entryrow gearrow"'+sheetEntryAttr('gear',x.id)+' data-id="'+esc(x.id)+'" data-name="'+esc(String(x.name).toLocaleLowerCase())+'"><summary><span class="iconbox">'+icon(gearTypeInfo(t)[3])+'</span><span class="gearname"><span class="micro">'+esc(gearMeta(x))+'</span><strong>'+esc(x.name)+'</strong></span><small>'+esc(gearSummary(a,x))+'</small></summary><div class="detail">'+gearDetail(a,x)+'<div class="entryactions">'+gearActions(a,x)+button('entryedit','Editar','',x.id)+button('entryremove','Remover','',x.id)+'</div></div></details>';
+}
+function gearBody(a){
+  const rows=a.gear||[];
+  const head='<div class="skilltools"><h3>Inventário</h3>'+button('entrynew',icon('plus')+'Adicionar item','add')+'</div><div class="filters"><input id="entrysearch" aria-label="Buscar na lista" placeholder="Buscar equipamento"></div><p id="nomatch" class="empty" hidden>Nenhum resultado encontrado.</p>';
+  if(!rows.length)return head+'<p class="empty">Adicione armas, armaduras, escudos, acessórios, consumíveis e outros itens que o personagem carrega.</p>';
+  return head+gearTypes.map(([t,,plural])=>{const items=rows.filter(x=>typeOf(x)===t);return items.length?'<section class="abgroup gearsection"><div class="abgroup-head"><h3>'+plural+' <small>'+items.length+'</small></h3></div>'+items.map(x=>gearRow(a,x)).join('')+'</section>':''}).join('');
+}
+function wornPanel(a){
+  const {uniform,shield}=wornGear(a),rows=[],r=liveResources(a);
+  if(uniform)rows.push(stat('shield',esc(uniform.name),uniform.protection==='rd'?'RD '+r.armorRd:'+'+uniformStats(uniform).def+' Defesa'));
+  if(shield)rows.push(stat('shield',esc(shield.name),'RD '+r.shieldRd));
+  const pen=(uniform?uniformStats(uniform).pen:0)+(shield?shieldStats(shield).pen:0);
+  if(pen)rows.push(stat('DES','Perícias de Destreza','−'+pen));
+  return panel(title('shield','Equipado')+(rows.length?rows.join(''):'<p class="empty">Marque “Vestindo” ou “Empunhando” para equipar uma proteção.</p>'));
+}
+// Armas na aba Ataques
+function weaponControls(a,x){
+  return button('wstrike',pricedRollLabel(a,'Rolar acerto',x.peCost),'btn',x.id)+button('wdamage','Rolar dano','add',x.id)+button('wcrit',criticalLabel(a,'w:'+x.id),'',x.id);
+}
+function weaponAttackRows(a){
+  return (a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.showAttack!==false&&x.carried!==false).map(x=>{const st=weaponStats(a,x);
+    return '<div class="attackrow"><div>'+micro('Arma'+(st.w?' · '+esc(st.w.name):'')+(x.grade&&x.grade!=='Sem grau'?' · '+esc(x.grade):''))+'<h3>'+esc(x.name)+'</h3><small>'+esc(damageLine(a,x,st))+' · crítico '+st.crit+'</small></div><div class="entryactions">'+weaponControls(a,x)+'</div></div>'}).join('');
+}
+function weaponHit(a,x,random=rnd){
+  const e=eff(a),st=weaponStats(e,x),t=d20Test(a,random),mod=Rules.mod(e.attrs[st.attr]),lvl=Math.floor(a.level/2),tr=x.trained?Rules.training(a.level):0,hb=buffSum(a,'hit');
+  const parts=[t.expr,sign(mod)+' '+st.attr,sign(lvl)+' nível'];if(tr)parts.push(sign(tr)+' treino');if(st.hit)parts.push('+'+st.hit+' Precisa');if(hb)parts.push(sign(hb)+' buffs');if(t.penalty)parts.push('−'+t.penalty+' alma');
+  const tag=t.face===20?' · crítico':t.face===1?' · desastre':t.face>=st.crit?' · crítico se acertar':'';
+  return {name:'Acerto · '+x.name+tag,total:t.face+mod+lvl+tr+st.hit+hb-t.penalty,expr:parts.join(' · '),face:t.face,sides:20,critFrom:st.crit};
+}
+function weaponDamage(a,x,crit,random=rnd,kokusen=null){
+  const e=eff(a),st=weaponStats(e,x),p=Equip.parseDice(crit?st.baseDice:st.dice);
+  if(!p||!p.dice.length&&!p.flat)throw Error('Defina o dano desta arma em Equipamentos.');
+  let dice=p.dice.slice(),extra=[];
+  if(crit&&dice.length){
+    if(hasEnc(x,'Potente'))extra.push(Math.max(...dice));
+    if(st.fatal){const top=Math.max(...dice);if(top<st.fatal)dice=dice.map(d=>d<st.fatal?st.fatal:d);else extra.push(st.fatal)}
+    dice=[...dice,...dice];if(st.mortal)extra.push(st.mortal);if(st.destroy)extra.push(Math.max(...p.dice));
+  }
+  const expr=Equip.formatDice({dice:[...dice,...extra],flat:p.flat});
+  const result=resolvePool(readTerms(expr),0,false,random),mod=Rules.mod(e.attrs[st.attr]);
+  const parts=[result.parts.join(' '),sign(mod)+' '+st.attr,...st.flat.map(([v,l])=>'+'+v+' '+l)];let buffExtra=0;
+  for(const d of buffDamage(a)){const r=resolvePool(readTerms(d.expr),0,false,random);buffExtra+=r.total;parts.push(d.name+' '+r.parts.join(' '))}
+  if(kokusen){
+    const r=resolvePool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,random);
+    buffExtra+=r.total;parts.push('Kokusen: '+r.parts.join(' '));
+  }
+  return {name:(kokusen?'Dano Kokusen · ':crit?'Dano crítico · ':'Dano · ')+x.name,total:result.total+mod+st.flatTotal+buffExtra,expr:parts.join(' · ')+(st.type?' · '+st.type:''),...(kokusen?{kokusen:true}:{})};
+}

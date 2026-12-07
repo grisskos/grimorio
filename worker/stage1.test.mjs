@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import worker from './index.mjs';
+
+const local = path => readFileSync(new URL('../'+path, import.meta.url), 'utf8');
+const sheet = {
+  id:'personagem-1', name:'Personagem & companhia', kind:'Feiticeiro',
+  level:10, origin:'Inato', className:'Lutador', attrs:{FOR:12, DES:10, CON:10, INT:10, SAB:10, PRE:10},
+  aptitudes:{AU:1}, trained:{Atletismo:1}, abilities:[], custom:[], oficios:['',''],
+  history:[{name:'Atletismo', expr:'1d20 [15] + 8', total:23, face:15, sides:20}],
+  gear:[{id:'arma', name:'Arma', type:'arma', qty:1, slots:1, unique:[{name:'Nome',text:'Descrição'}]}],
+  multi:[{cls:'Controlador',level:3}], buffs:[{id:'buff',name:'Buff',active:true,effects:[{t:'damage',v:'1d4'}]}],
+  martial:{name:'Estilo',techniques:[{id:'marcial',name:'Ataque',level:1,effects:['condicao'],conditions:{Fraca:'Descrição'}}]},
+  summons:[{id:'invocacao',name:'Invocação',grade:0,skills:['Atletismo'],items:[{id:'acao',name:'Ataque'}]}],
+  notes:'Texto literal <ênfase> & "aspas"', damage:0, spent:0
+};
+const payload = () => ({
+  sheet:structuredClone(sheet), portrait:'data:image/webp;base64,YQ==', revision:null,
+  summary:{id:sheet.id, name:sheet.name, level:10, ca:15, pv:{value:10,max:20}, history:sheet.history}
+});
+const key = 'escudo/jogador/'+sheet.id;
+const domain = 'https://grimorio.test';
+
+function withWorker(t) {
+  const store = new Map();
+  let writes = 0;
+  t.mock.method(globalThis, 'fetch', async (url, {headers}) => {
+    assert.equal(url.origin, 'https://auth.test');
+    assert.equal(url.pathname, '/auth/v1/user');
+    const user = headers.authorization.slice(7);
+    if (!['mestre','jogador','outra-conta'].includes(user)) return new Response(null,{status:401});
+    return Response.json({id:user,email:user+'@example.test'});
+  });
+  const env = {
+    SUPABASE_URL:'https://auth.test', SUPABASE_PUBLISHABLE_KEY:'teste', GM_USER_ID:'mestre',
+    BUCKET:{
+      get:async k=>store.get(k), head:async k=>store.get(k),
+      put:async (k, json, options)=>{
+        const old=store.get(k), condition=options?.onlyIf;
+        if (condition?.etagMatches && condition.etagMatches!==old?.etag) return null;
+        if (condition?.etagDoesNotMatch==='*' && old) return null;
+        const obj={etag:String(++writes), json:async()=>JSON.parse(json), customMetadata:options?.customMetadata};
+        store.set(k,obj);
+        return obj;
+      },
+      list:async ({prefix})=>({objects:[...store].filter(([k])=>k.startsWith(prefix)).map(([key,value])=>({...value,key}))})
+    }
+  };
+  return {
+    get writes(){return writes},
+    request(path, {method='GET', user='jogador', body, contentType='application/json', origin=domain, account=user, authenticated=true}={}) {
+      const headers={'content-type':contentType,origin,'X-Grimorio-Account':account};
+      if(authenticated)headers.authorization='Bearer '+user;
+      return worker.fetch(new Request(domain+path,{method,headers,body}),env);
+    }
+  };
+}
+
+test('jogador e mestre gravam e leem ficha atual e técnica legada sem alterar os dados', async t=>{
+  const api=withWorker(t), current=payload();
+  current.sheet.techniques=[{id:'tecnica',name:'Atual',spells:[{id:'feitiço',name:'Feitiço',level:1,attack:{hit:'1d4',damage:'2d6'}}]}];
+  let r=await api.request('/api/characters',{method:'PUT',body:JSON.stringify(current),contentType:'application/json; charset=utf-8'});
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+  const {revision}=await r.json();
+  r=await api.request('/api/characters?id='+sheet.id);
+  assert.deepEqual((await r.json()).record.sheet,current.sheet);
+  r=await api.request('/api/master/sheet?key='+key,{user:'mestre'});
+  assert.equal((await r.json()).portrait,current.portrait);
+  const legacy=payload();
+  legacy.sheet.technique='Legada';
+  legacy.sheet.spells=[{id:'antigo',name:'Feitiço antigo',level:'1',cost:'2'}];
+  legacy.revision=revision;
+  r=await api.request('/api/master/sheet',{user:'mestre',method:'PUT',body:JSON.stringify({...legacy,key})});
+  assert.equal(r.status,200);
+  r=await api.request('/api/characters');
+  assert.deepEqual((await r.json()).records[0].sheet,legacy.sheet);
+  r=await api.request('/api/master',{user:'mestre'});
+  assert.equal((await r.json()).sheets[0].pv.value,10);
+});
+
+test('as duas rotas de gravação recusam formas inválidas antes de escrever', async t=>{
+  const api=withWorker(t);
+  for(const modify of [
+    p=>p.sheet.attrs=[],
+    p=>p.sheet.history[0].total='texto',
+    p=>p.sheet.history[0].face={valor:20},
+    p=>p.sheet.techniques=[{spells:{}}],
+    p=>p.sheet.buffs=[{effects:[null]}],
+    p=>p.sheet.custom=[null],
+    p=>p.summary.id='diferente',
+    p=>p.portrait='data:image/svg+xml;base64,YQ==',
+    p=>p.sheet.ext=JSON.parse('{"__proto__":{}}'),
+    p=>p.revision=''
+  ]){
+    const body=payload();
+    modify(body);
+    for(const [path,user] of [['/api/characters','jogador'],['/api/master/sheet','mestre']]){
+      const candidate=path.endsWith('/sheet')?{...body,key,revision:body.revision??'1'}:body;
+      assert.equal((await api.request(path,{user,method:'PUT',body:JSON.stringify(candidate)})).status,400);
+    }
+  }
+  assert.equal(api.writes,0);
+});
+
+test('limita bytes UTF-8, rejeita JSON inválido e exige autorização e origem nas escritas', async t=>{
+  const api=withWorker(t), body=JSON.stringify(payload()), path='/api/characters', method='PUT';
+  assert.equal((await api.request(path,{method,body:'{"incompleto":'})).status,400);
+  assert.equal((await api.request(path,{method,body,contentType:'application/jsonp'})).status,415);
+  assert.equal((await api.request(path,{method,body:'"'+ 'é'.repeat(2000000)+'"'})).status,413);
+  assert.equal((await api.request(path,{method,body,authenticated:false})).status,401);
+  assert.equal((await api.request(path,{method,body,origin:'https://outro.test'})).status,403);
+  assert.equal((await api.request(path,{method,body,account:'outra-conta'})).status,403);
+  assert.equal((await api.request('/api/master',{user:'jogador'})).status,403);
+  assert.equal((await api.request('/api/characters?id='+sheet.id,{user:'outra-conta'})).status,404);
+  assert.equal(api.writes,0);
+});
+
+test('histórico e retrato vindos de registros antigos são tratados como texto e imagem raster', ()=>{
+  const node={};
+  const context=vm.createContext({
+    document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},
+    crypto:globalThis.crypto, rollTone:()=>'', setInterval(){}, seal:'', card:null
+  });
+  node.addEventListener=()=>{};
+  for(const file of ['icons','app','portrait','gm'])vm.runInContext(local('public/'+file+'.js'),context,{filename:file+'.js'});
+  const html=vm.runInContext('rollHistory({history:[{name:"A & B",expr:"15 + 8",face:"<marca>",total:"<marca>"}]})',context);
+  assert.ok(html.includes('A &amp; B'));
+  assert.ok(html.includes('title="Dado natural: &lt;marca&gt;"'));
+  assert.ok(html.includes('<em>&lt;marca&gt;</em>'));
+  assert.ok(!html.includes('<marca>'));
+  assert.ok(vm.runInContext('gmThumb({thumb:"data:image/svg+xml;base64,YQ=="})',context).includes('class="sigil"'));
+  assert.ok(vm.runInContext('gmThumb({thumb:"data:image/webp;base64,YQ=="})',context).includes('<img src="data:image/webp;'));
+});
+
+test('CSP da ficha autoriza tema inicial e mantém as entradas do Owlbear separadas', ()=>{
+  const html=local('public/index.html'), headers=local('public/_headers');
+  const inline=html.match(/<script>(.*?)<\/script>/s)[1];
+  const hash=createHash('sha256').update(inline).digest('base64');
+  const [main,owlbear]=headers.split('/owlbear/*');
+  assert.equal(main.split("'sha256-"+hash+"'").length,3);
+  for(const policy of main.match(/Content-Security-Policy: .+/g)){
+    assert.ok(!policy.split(';').find(part=>part.includes('script-src')).includes("'unsafe-inline'"));
+    assert.match(policy,/worker-src .*blob:/);
+  }
+  assert.match(owlbear,/Access-Control-Allow-Origin: \*/);
+});
+
+test('scripts da ficha renderizam as páginas principais com dados válidos', ()=>{
+  const nodes=new Map();
+  const node=key=>{
+    if(!nodes.has(key))nodes.set(key,{innerHTML:'',dataset:{},addEventListener(){},setAttribute(){}});
+    return nodes.get(key);
+  };
+  const context=vm.createContext({
+    document:{querySelector:node, querySelectorAll:()=>[], addEventListener(){}, documentElement:node('html')},
+    localStorage:{getItem:()=>null}, location:{hash:''}, crypto:globalThis.crypto, structuredClone,
+    addEventListener(){}, setInterval(){}, setTimeout(){}, matchMedia:()=>({matches:true}), syncLabel:'Salvo na conta'
+  });
+  context.window=context;
+  for(const [,file] of local('public/index.html').matchAll(/<script defer src="([^"]+)"/g)){
+    if(!file.startsWith('https:') && file!=='auth.js' && file!=='account.js')
+      vm.runInContext(local('public/'+file),context,{filename:file});
+  }
+  context.fixture=structuredClone(sheet);
+  vm.runInContext("state={sheets:[fixture],active:fixture.id};fixture.house={martialAll:true};fixture.technique='Técnica legada';render()",context);
+  assert.match(node('#main').innerHTML,/Atletismo/);
+  assert.match(node('#main').innerHTML,/Personagem &amp; companhia/);
+  for(const [route, expected] of [
+    ['#equipamentos','Arma'],['#tecnica','Técnica legada'],['#marcial','Estilo'],['#invocacoes','Invocação']
+  ]){
+    context.location.hash=route;
+    vm.runInContext('render()',context);
+    assert.ok(node('#main').innerHTML.includes(expected),route);
+  }
+  assert.equal(vm.runInContext('Rules.classLevels(fixture).Controlador',context),3);
+  assert.equal(vm.runInContext("applyRes(fixture,'pv','temp',3);applyRes(fixture,'pv','sub',5);fixture.damage",context),2);
+});

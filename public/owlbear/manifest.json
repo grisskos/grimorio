@@ -1,0 +1,9 @@
+{
+  "name": "Grimório · Vida no mapa",
+  "description": "Vincule a ficha do Grimório a um token e acompanhe seus pontos de vida no mapa.",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "icon": "/owlbear/icon.svg",
+  "background_url": "/owlbear/sync.html",
+  "action": { "title": "Vida no mapa", "icon": "/owlbear/icon.svg", "popover": "/owlbear/index.html", "width": 340, "height": 426 }
+}

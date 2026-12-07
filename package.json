@@ -1,0 +1,17 @@
+{
+  "name": "grimorio-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test worker/*.test.mjs",
+    "build:owlbear": "node scripts/build-owlbear.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@owlbear-rodeo/sdk": "3.1.0",
+    "@supabase/supabase-js": "2.49.4",
+    "esbuild": "0.28.2",
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,128 @@
+/* Estados automáticos da ficha.
+   - Machucado: metade dos PV ou menos (marcador da ficha; o livro não dá penalidade para isso).
+   - Estados da alma (Livro de Regras, p. 312): Danificada (< 75%), Instável (< 50%) e Crítica (< 25%).
+   - Uniforme e escudo equipados (p. 140–141 e 155–160): Defesa, RD e penalidade em perícias de Destreza. */
+const lifeKey=(cur,max)=>cur<=0?'portas':cur<=max/2?'machucado':'';
+function lifeState(a,r=liveResources(a)){
+  const cur=resCurrent(a,'pv',r);return {cur,max:r.pv,key:a.deathSaves?.dead?'morto':lifeKey(cur,r.pv)};
+}
+const fixedSoulBase=100;
+function soulBounds(a,base){
+  const max=Math.max(0,base-(Number(a.soulMaxLoss)||0));
+  return {max,value:clamp(max-(Number(a.soulDamage)||0),0,max)};
+}
+function soulStatus(cur,max){
+  const ratio=max?cur/max:1;
+  const base={cur,max,penalty:0,cost:0,disadvantage:false,conds:[]};
+  if(cur<=0)return {...base,key:'destruida',label:'Alma destruída'};
+  if(ratio>.75)return {...base,key:'estavel',label:'Alma estável'};
+  if(ratio>=.5)return {...base,key:'danificada',label:'Alma danificada',penalty:3,cost:2};
+  if(ratio>=.25)return {...base,key:'instavel',label:'Alma instável',penalty:6,cost:3,conds:['Exposto']};
+  return {...base,key:'critica',label:'Alma crítica',penalty:8,cost:5,disadvantage:true,conds:['Exposto','Fragilizado']};
+}
+function soulState(a){return liveResources(a).soulStatus}
+const costUnit=a=>resourceClass(a)==='Restringido'?'de estamina':'PE';
+function soulEffectText(a,s){
+  if(s.key==='destruida')return 'Integridade 0: o personagem está morto.';
+  if(!s.penalty)return '';
+  return '−'+s.penalty+(s.disadvantage?' e desvantagem':'')+' em todos os testes e rolagens; habilidades custam +'+s.cost+' '+costUnit(a)+(s.conds.length?'; '+s.conds.join(' e '):'')+'.';
+}
+const conditionText={
+  'Exposto':'Ataques contra você ganham +4 e, ao acertar, causam dano extra igual ao nível do atacante.',
+  'Fragilizado':'Sua RD vai a zero e suas resistências somem (imunidades continuam); você não pode ganhar RD nem resistência.'
+};
+const hurtAbilities=[['lutador-sobrevivente','Sobrevivente: no início do turno, recupere 1d6 + modificador de Constituição, com dados extras conforme o nível, se estiver consciente.'],['suporte-necessidade-de-continuar','Necessidade de Continuar disponível.'],['restringido-instintos-agucados','Instintos Aguçados sem efeito (exige PV acima da metade).']];
+function hurtNotes(a,life){return hurtAbilities.filter(([id])=>(a.abilities||[]).includes(id)&&
+  (id!=='lutador-sobrevivente'||life.cur<life.max/2)).map(([,t])=>t)}
+function activeConditions(a){
+  const life=lifeState(a),soul=soulState(a),load=inventory(a),list=[];
+  if(soul.key==='destruida')list.push({name:'Morto',text:'A integridade da alma chegou a 0.',tone:'dead'});
+  else if(life.key==='morto')list.push({name:'Morto',text:a.deathSaves.dead==='damage'?'Dano massivo.':'Três falhas nos testes de morte.',tone:'dead'});
+  else if(life.key==='portas')list.push({name:'Portas da morte',text:'Role 1d20 no início do seu turno. 1 dá duas falhas, 2–9 uma falha, 10–19 um sucesso e 20 dois sucessos. Socorro com Medicina DT '+deathDC(life.cur)+'.',tone:'dead'});
+  if(life.key==='machucado')list.push({name:'Machucado',text:['Metade dos PV ou menos.',...hurtNotes(a,life)].join(' '),tone:'hurt'});
+  if(soul.penalty)list.push({name:soul.label,text:soulEffectText(a,soul),tone:'soul'});
+  for(const k of soul.conds)list.push({name:k,text:conditionText[k],tone:'soul'});
+  if(load.overloaded)list.push({name:'Sobrecarregado',text:'−'+load.defensePenalty+' na Defesa e −'+fmt(load.movementPenalty)+' m de deslocamento.',tone:'load'});
+  return list;
+}
+function conditionsHtml(a){
+  const list=activeConditions(a);
+  return list.length?'<div class="conditions">'+list.map(x=>'<div class="condition '+x.tone+'"><b>'+esc(x.name)+'</b><span>'+esc(x.text)+'</span></div>').join('')+'</div>':'';
+}
+function artBadges(a){
+  const life=lifeState(a),soul=soulState(a),tags=[];
+  if(soul.key==='destruida'||life.key==='morto')tags.push(['Morto','dead']);else if(life.key==='portas')tags.push(['Portas da morte','dead']);else if(life.key==='machucado')tags.push(['Machucado','hurt']);
+  if(soul.penalty)tags.push([soul.label,'soul']);
+  return tags.map(([t,c])=>'<span class="label-art state '+c+'">'+esc(t)+'</span>').join('');
+}
+function statusLine(a,type,r){
+  if(type==='pv'){
+    const l=lifeState(a,r);
+    if(l.key==='morto'||(r?.soulStatus||soulState(a)).key==='destruida')return '<p class="rstatus dead">Morto</p>';
+    if(l.key==='portas')return '<p class="rstatus dead">Portas da morte · Medicina DT '+deathDC(l.cur)+'</p>';
+    if(l.key==='machucado')return '<p class="rstatus hurt">Machucado · metade dos PV ou menos</p>';
+    return '';
+  }
+  if(type==='soul'){const s=r?.soulStatus||soulState(a);if(s.key==='estavel')return '';return '<p class="rstatus soul">'+esc(s.label)+(s.penalty?' · '+esc(soulEffectText(a,s)):'')+'</p>'}
+  return '';
+}
+// Rolagens de teste (d20) com os efeitos da alma.
+// Vantagem e desvantagem (Livro de Regras, p. 282): um dado a mais, fica o maior ou o menor; não acumulam e se anulam.
+function d20Test(a,random=rnd){
+  const s=soulState(a),adv=advMode==='vantagem',dis=advMode==='desvantagem'||s.disadvantage;
+  if(adv&&dis){const f=random(20);return {face:f,penalty:s.penalty,expr:'1d20 ['+f+'] (vantagem e desvantagem se anulam)'}}
+  if(adv||dis){const f1=random(20),f2=random(20),face=adv?Math.max(f1,f2):Math.min(f1,f2);return {face,penalty:s.penalty,expr:'2d20 com '+(adv?'vantagem':'desvantagem')+' ['+f1+', '+f2+']'}}
+  const f=random(20);return {face:f,penalty:s.penalty,expr:'1d20 ['+f+']'};
+}
+function testRollResult(a,name,bonus){
+  const t=d20Test(a);
+  return {name,total:t.face+bonus-t.penalty,expr:t.expr+' '+sign(bonus)+(t.penalty?' −'+t.penalty+' alma':''),face:t.face,sides:20};
+}
+function rollTest(name,bonus){recordRoll(testRollResult(c(),name,bonus))}
+function testShown(a,bonus){const p=soulState(a).penalty;return bonus-p}
+// Uniforme e escudo equipados.
+function wornGear(a){const g=(a.gear||[]).filter(x=>x.carried!==false&&x.equipped);return {uniform:g.find(x=>x.type==='armadura'),shield:g.find(x=>x.type==='escudo')}}
+const hasEnc=(x,n)=>(x?.enchant||[]).includes(n);
+function uniformStats(x){
+  const m=Equip.uniforms[x?.mod]||Equip.uniforms.comum,bonus=m.def+(hasEnc(x,'Blindado')?2:0),armor=x?.protection==='rd';
+  return {...m,base:m,def:armor?0:bonus,rd:armor?bonus:0,pen:Math.max(0,m.pen-(hasEnc(x,'Ajustado')?1:0))};
+}
+function shieldStats(x){const s=Equip.shields[x?.shield]||Equip.shields.leve,gi=Equip.gradeIndex(x?.grade);return {...s,base:s,gradeRd:Equip.shieldBonus[gi],rd:s.rd+Equip.shieldBonus[gi]+(hasEnc(x,'Reforçado')?2:0),pen:Math.max(0,s.pen-(hasEnc(x,'Polido')?2:0))}}
+function armorDefense(a){const {uniform}=wornGear(a);return uniform?uniformStats(uniform).def:0}
+const movementBonuses={
+  'lutador-seja-agua':3,'lutador-corpo-supremo':3,'suporte-mobilidade-avancada':3,
+  'tecnicas-de-mobilidade':3,'melhoria-de-movimento':6
+};
+function movement(a,load){
+  const {uniform}=wornGear(a);
+  let bonus=buffSum(a,'movement');
+  if(a.origin==='Restringido')bonus+=3;
+  if(Rules.classLevel(a,'Restringido')>=10)bonus+=3;
+  if(hasEnc(uniform,'Propulsor'))bonus+=3;
+  for(const id of new Set(a.abilities||[])){
+    if(Object.hasOwn(movementBonuses,id)&&Rules.eligible(a,abilityById(id)))bonus+=movementBonuses[id];
+  }
+  return Math.max(0,9+bonus-load.movementPenalty);
+}
+function gearSkillMod(a,name){
+  const s=Rules.skills.find(k=>k.name===name);if(!s)return 0;
+  const {uniform,shield}=wornGear(a);let v=0;
+  if(s.attr==='DES'){if(uniform)v-=uniformStats(uniform).pen;if(shield)v-=shieldStats(shield).pen}
+  if(uniform){const u=uniformStats(uniform);
+    if(uniform.mod==='medida'&&(name==='Acrobacia'||name==='Furtividade'))v+=2;
+    if(name==='Furtividade'&&hasEnc(uniform,'Ajustado')&&u.base.pen===0)v+=2;
+    if(name==='Furtividade'&&hasEnc(uniform,'Furtivo'))v+=u.base.cost;}
+  return v;
+}
+function skillTotal(a,name){return Rules.skillBonus(eff(a),name)+gearSkillMod(a,name)+skillBuff(a,name)}
+function gmTags(s){
+  const tags=[];
+  const soul=s.soul?soulStatus(s.soul.value,s.soul.max):null;
+  const life=s.death?'morto':s.pv?lifeKey(s.pv.value,s.pv.max):'';
+  if(soul?.key==='destruida')tags.push([soul.label,'dead']);
+  if(life==='morto')tags.push(['Morto','dead']);
+  else if(life==='portas')tags.push([soul?.key==='destruida'?'Portas da morte':'Portas da morte · Medicina DT '+deathDC(s.pv.value),'dead']);
+  else if(life==='machucado')tags.push(['Machucado','hurt']);
+  if(soul?.penalty)tags.push([soul.label,'soul']);
+  return tags.length?'<div class="gmtags">'+tags.map(([t,c])=>'<span class="state '+c+'">'+t+'</span>').join('')+'</div>':'';
+}

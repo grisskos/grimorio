@@ -1,0 +1,297 @@
+const dieChoices=[4,6,8,10,12,20,100];
+function readTerms(input){
+  const raw=String(input||'').replaceAll('−','-').trim();
+  if(!raw)return [];
+  const parts=raw.match(/[+-]?\s*(?:\d*\s*d\s*\d+|\d+)/gi)||[];
+  if(!parts.length||parts.join('').replace(/\s/g,'')!==raw.replace(/\s/g,'')||parts.slice(1).some(p=>!/^\s*[+-]/.test(p)))throw Error('Use expressões como 2d6 + 1d8 + 4 − 2.');
+  let dice=0;
+  return parts.map(part=>{
+    const v=part.replace(/\s/g,'').toLowerCase(),direction=v.startsWith('-')?-1:1;
+    const [count,sides]=v.replace(/^[+-]/,'').split('d').map(Number);
+    if(sides!==undefined){const actual=v.replace(/^[+-]/,'').startsWith('d')?1:count;dice+=actual;
+      if(actual<1||dice>100||sides<2||sides>1000)throw Error('Use até 100 dados por expressão, com 2 a 1.000 faces cada.');
+      return {direction,count:actual,sides};}
+    if(count>100000)throw Error('O modificador deve ser de até 100.000.');
+    return {direction,value:count};
+  });
+}
+function addPoolDie(expression,sides){
+  const terms=readTerms(expression.trim() ? expression+' + 1d'+sides : '1d'+sides);
+  const ordered=[],groups=new Map();
+  for(const term of terms){
+    if(!term.sides){ordered.push(term);continue}
+    const key=term.direction*term.sides;
+    if(groups.has(key))groups.get(key).count+=term.count;
+    else{groups.set(key,term);ordered.push(term)}
+  }
+  return ordered.map((t,i)=>(t.direction<0?(i?' - ':'-'):(i?' + ':''))+(t.sides?t.count+'d'+t.sides:t.value)).join('');
+}
+function resolvePool(terms,reroll,explode,random=rnd){
+  let total=0,face=0;const parts=[];
+  for(const term of terms){
+    let sum=0,line;
+    if(term.sides){const faces=[],extra=[];
+      for(let i=0;i<term.count;i++){
+        const first=random(term.sides),replace=reroll>0&&first<=reroll,kept=replace?random(term.sides):first;
+        if(!parts.length&&term.direction>0&&term.count===1&&term.sides===20)face=kept;
+        faces.push(replace?first+'→'+kept:String(kept));sum+=kept;
+        if(explode&&term.direction===1&&kept===term.sides){const bonus=random(term.sides);extra.push(bonus);sum+=bonus}
+      }
+      line=term.count+'d'+term.sides+' ['+faces.join(', ')+']'+(extra.length?' + explosão ['+extra.join(', ')+']':'');
+    }else{sum=term.value;line=String(sum)}
+    parts.push((term.direction<0?'− ':parts.length?'+ ':'')+line);total+=term.direction*sum;
+  }
+  return {total,parts,face};
+}
+const baseTerm=term=>term.sides&&term.direction>0;
+function attackPools(cfg){
+  if(cfg.baseDice!=null)return {base:readTerms(cfg.baseDice),mods:readTerms(cfg.damageMods),extra:readTerms(cfg.extraDice)};
+  const legacy=readTerms(cfg.damage);
+  return {base:legacy.filter(baseTerm),mods:legacy.filter(t=>!t.sides),extra:legacy.filter(t=>t.sides&&!baseTerm(t))};
+}
+function poolFormula(terms){
+  return terms.map((t,i)=>(t.direction<0?(i?' - ':'-'):(i?' + ':''))+(t.sides?t.count+'d'+t.sides:t.value)).join('');
+}
+function attackOptions(values,current){return values.map(([k,label])=>'<option value="'+esc(k)+'" '+(k===current?'selected':'')+'>'+esc(label)+'</option>').join('')}
+function exprField(key,label,val,hint){
+  return '<label>'+label+'<input name="'+key+'" value="'+esc(val)+'" placeholder="'+esc(hint)+'" maxlength="160" autocomplete="off"></label><div class="poolchips">'+[4,6,8,10,12,20].map(d=>button('appenddie','+ d'+d,'',key+'|'+d)).join('')+'</div>';
+}
+function rollCostField(a,value,when){
+  return field('Gasto de '+resWords(a,'pe').short+' '+when,'peCost',value??'','number','min="0" max="100000" step="1" placeholder="0"');
+}
+function readRollCost(value){
+  const cost=Number(String(value??'').trim());
+  if(!Number.isSafeInteger(cost)||cost<0||cost>100000)throw Error('Informe um custo inteiro entre 0 e 100.000.');
+  return cost;
+}
+function pricedRollLabel(a,label,cost){
+  const amount=Number(cost)||0;
+  return esc(label+(amount>0?' · '+amount+' '+costUnit(a):''));
+}
+function rollWithEnergy(a,value,makeRoll,trackCost=true){
+  const cost=readRollCost(value),unit=costUnit(a);
+  if(cost>0&&cost>resCurrent(a,'pe')+tempOf(a,'pe'))throw Error('Saldo insuficiente para gastar '+cost+' '+unit+'.');
+  const roll=makeRoll();
+  if(!cost)return roll;
+  const spend=()=>applyRes(a,'pe','sub',cost);
+  const {before,after}=trackCost?trackResources(a,roll.name,spend):spend();
+  resFlash={id:a.id,t:'pe',delta:after.cur-before.cur,temp:after.temp-before.temp};
+  return {...roll,expr:roll.expr+' · Gasto de '+cost+' '+unit};
+}
+function attackFields(a,config={},spell=false){
+  config=config||{};
+  const attr=config.attr||(spell?(a.techniqueAttr||firstClassAttr(a)||'INT'):'FOR');
+  const attrs=Object.entries(Rules.attrs);
+  const manual=!spell&&!!config.manual, pools=spell?null:attackPools({damage:'1d6',...config});
+  const auto=html=>spell?html:'<div class="form" data-auto-attack '+(manual?'hidden':'')+'>'+html+'</div>';
+  return '<div class="attackfields">'+(spell?'':'<label class="carrycheck"><input type="checkbox" name="manualAttack" role="switch" '+(manual?'checked':'')+'> Modo manual</label>')+
+   (spell?'':rollCostField(a,config.peCost,'ao rolar acerto'))+
+   auto('<div class="fgrid"><label>Atributo de acerto<select name="attackAttr">'+attackOptions(attrs,attr)+'</select></label><label>Atributo no dano<select name="damageAttr">'+attackOptions([['','Nenhum'],...attrs],config.damageAttr??(spell?'':'FOR'))+'</select></label></div>'+
+   (spell?'<small>Ataque amaldiçoado usa treinamento.</small>':'<label class="carrycheck"><input type="checkbox" name="weaponTrained" '+(config.trained?'checked':'')+'> Treinado com esta arma</label>')+
+   '<p class="sectionhint">Acerto = d20 + atributo + metade do nível + treinamento, quando aplicável.</p>')+
+   (spell?'':'<div class="form" data-manual-attack '+(manual?'':'hidden')+'><p class="sectionhint">Informe a fórmula completa do acerto. Comece com 1d20 para reconhecer o resultado natural. Atributos, treinamento, buffs e penalidades da ficha ficam fora da rolagem manual.</p>'+
+   exprField('manualHit','Fórmula manual de acerto',config.manualHit??'1d20','Ex.: 1d20 + 5')+
+   exprField('manualCrit','Fórmula manual de crítico (opcional)',config.manualCrit||'','Em branco, dobra apenas os dados-base.')+'</div>')+
+   auto(exprField('hitExtras','Dados e modificadores extras de acerto',config.hit||'','Ex.: 1d4 + 2 - 1'))+
+   (spell?exprField('damagePool','Dados e modificadores de dano',config.damage??'','Ex.: 2d6 + 1d8 + 3'):
+    exprField('baseDice','Dados-base de dano',poolFormula(pools.base),'Ex.: 2d6')+
+    field('Modificadores fixos de dano','damageMods',poolFormula(pools.mods),'text','maxlength="160" placeholder="Ex.: +3 − 1"')+
+    exprField('extraDice','Dados adicionais de dano',poolFormula(pools.extra),'Ex.: 1d8'))+
+   field('Habilidade que modifica o dano (opcional)','effectName',config.effect||'','text','maxlength="72"')+
+   exprField('abilityPool','Dados e modificadores dessa habilidade',config.effectDice||'','Ex.: 1d4 + 2')+
+   '<label>Rerrolagem de dano<select name="lowRoll">'+attackOptions([['0','Sem rerrolagem'],['1','Rerrolar resultados 1 uma vez'],['2','Rerrolar resultados 1 e 2 uma vez']],String(config.reroll||0))+'</select></label>'+
+   (spell?'<label class="carrycheck"><input name="explode" type="checkbox" '+(config.explode?'checked':'')+'> Explosão Encadeada</label><small>Um máximo nos dados de dano do feitiço gera um dado extra igual. Dados extras não ativam outra explosão.</small>':'')+'<p class="attackerror" role="alert"></p></div>';
+}
+function formAttack(f,spell){
+  const val=k=>f.elements[k]?.value.trim()||'',hit=val('hitExtras'),effectDice=val('abilityPool');
+  const manual=!spell&&!!f.elements.manualAttack?.checked;
+  const cfg={attr:val('attackAttr'),damageAttr:val('damageAttr'),trained:spell||!!f.elements.weaponTrained?.checked,hit,effect:val('effectName'),effectDice,reroll:Number(val('lowRoll')),explode:spell&&!!f.elements.explode?.checked};
+  if(!manual)readTerms(hit);
+  readTerms(effectDice);
+  if(spell){cfg.damage=val('damagePool');readTerms(cfg.damage);return cfg}
+  const baseDice=val('baseDice'),damageMods=val('damageMods'),extraDice=val('extraDice');
+  if(readTerms(baseDice).some(t=>!baseTerm(t)))throw Error('Os dados-base aceitam apenas dados positivos, como 2d6 + 1d8.');
+  if(readTerms(damageMods).some(t=>t.sides))throw Error('Use apenas números fixos nos modificadores de dano.');
+  if(readTerms(extraDice).some(t=>!t.sides))throw Error('Use apenas dados no campo de dados adicionais.');
+  const manualHit=val('manualHit'),manualCrit=val('manualCrit');
+  if(manual&&!readTerms(manualHit).length)throw Error('Informe uma fórmula de acerto manual.');
+  if(manual)readTerms(manualCrit);
+  return {...cfg,baseDice,damageMods,extraDice,manual,manualHit,manualCrit,peCost:readRollCost(val('peCost'))};
+}
+function presetForm(x={}){
+  openModal(x.id?'Editar ataque':'Adicionar ataque','<form id="attackform" class="form" data-id="'+esc(x.id||'')+'">'+field('Nome do ataque','name',x.name||'','text','required maxlength="80"')+attackFields(c(),x.attack)+'<button class="add">Salvar ataque</button></form>');
+}
+function rollControls(x,spell){
+  const value=(spell?'s:':'a:')+x.id;
+  return button('strike',pricedRollLabel(c(),'Rolar acerto',spell?0:x.attack?.peCost),'btn',value)+button('damage','Rolar dano','add',value)+
+    (spell?'':button('attackcrit',criticalLabel(c(),value),'',value));
+}
+function damagePreview(cfg){
+  const damage=cfg.baseDice==null?[cfg.damage]:[cfg.baseDice,cfg.damageMods,cfg.extraDice];
+  const terms=[...damage,cfg.manual?'':cfg.damageAttr,cfg.effectDice].map(value=>String(value??'').trim()).filter(Boolean);
+  const formula=terms.reduce((out,term)=>{
+    const negative=/^[-−]/.test(term),value=term.replace(/^[+−-]\s*/,'');
+    if(!value)return out;
+    return out+(out?(negative?' − ':' + '):(negative?'−':''))+value;
+  },'');
+  return [formula,cfg.explode?'Explosão Encadeada':''].filter(Boolean).join(' · ');
+}
+function healingForm(a,id){
+  const heal=id?(a.heals||[]).find(item=>item.id===id):{};
+  if(!heal)return;
+  openModal(id?'Editar habilidade de cura':'Adicionar habilidade de cura',
+    '<form id="healingform" class="form" data-id="'+esc(id||'')+'">'+
+    field('Nome','name',heal.name||'','text','required maxlength="80"')+
+    rollCostField(a,heal.peCost,'ao rolar cura')+
+    exprField('healingPool','Fórmula de cura',heal.formula||'','Ex.: 2d6 + 3')+
+    '<label>Atributo na cura<select name="attr">'+attackOptions([['','Nenhum'],...Object.entries(Rules.attrs)],heal.attr||'')+'</select></label>'+
+    '<label>Descrição<textarea name="description" maxlength="2000">'+esc(heal.description)+'</textarea></label>'+
+    '<p class="attackerror" role="alert"></p><button class="add">Salvar cura</button></form>');
+}
+function healingRow(a,heal){
+  const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'';
+  const formula=[heal.formula,attr].filter(Boolean).join(' + ');
+  return '<div class="attackrow"'+sheetEntryAttr('heal',heal.id)+'><div>'+micro('Habilidade de cura')+'<h3>'+esc(heal.name)+'</h3><small>'+esc(formula)+'</small>'+
+    (heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+'</div><div class="entryactions">'+
+    button('healingroll',pricedRollLabel(a,'Rolar cura',heal.peCost),'add',heal.id)+button('healingedit','Editar','',heal.id)+button('healingremove','Remover','',heal.id)+'</div></div>';
+}
+function healingRoll(a,heal,random=rnd){
+  const pool=resolvePool(readTerms(heal.formula),0,false,random);
+  const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'',mod=attr?Rules.mod(eff(a).attrs[heal.attr]):0;
+  return {name:'Cura · '+heal.name,total:pool.total+mod,expr:pool.parts.join(' ')+(attr?' · '+sign(mod)+' '+attr:'')};
+}
+function attacksBody(a){
+  const attacks=a.attacks||[],heals=a.heals||[],multi=!Rules.isRestricted(a)&&techList(a).length>1;
+  const spells=allSpells(a).filter(x=>x.attack&&x.kind!=='passive'&&(x.kind!=='maximum'||!maximumAccessError(a)));
+  function row(x,spell){
+    const preview=damagePreview(x.attack);
+    const actions=spell?button('spelledit','Editar','',x.id):button('attackedit','Editar','',x.id)+button('attackremove','Remover','',x.id);
+    const type=x.kind==='maximum'?'Técnica Máxima':(x.kind==='variant'?'Variante':'Feitiço')+' · nível '+spellLevel(x.level);
+    return '<div class="attackrow"'+(spell?'':sheetEntryAttr('attack',x.id))+'><div>'+micro(spell?type+(multi?' · '+esc(x.tech):''):'Ataque normal')+'<h3>'+esc(x.name)+'</h3><small>'+esc(preview||'Sem dano configurado')+'</small></div><div class="entryactions">'+rollControls(x,spell)+actions+'</div></div>';
+  }
+  const weapons=weaponAttackRows(a),pen=soulState(a).penalty,hb=buffSum(a,'hit'),db=buffDamage(a);
+  return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(pen?'<p class="rstatus soul">'+esc(soulState(a).label)+': as jogadas de acerto já aplicam −'+pen+(soulState(a).disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+'Buffs e modificadores entram nas rolagens: '+[hb?'acerto '+sign(hb):'',db.length?'dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(', ')+'.</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
+}
+function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
+  const cfg=x.attack,parts=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0;
+  function add(amount,label){total+=amount;parts.push(sign(amount)+' '+label)}
+  function rollPool(terms,reroll,explode,label=''){
+    const result=resolvePool(terms,reroll,explode,random);
+    if(result.parts.length){total+=result.total;parts.push((label?label+' ':'')+result.parts.join(' '))}
+    return result;
+  }
+  const pool=(expr,reroll,explode,label)=>rollPool(readTerms(expr),reroll,explode,label);
+  if(damage){
+    if(spell)pool(cfg.damage,cfg.reroll,cfg.explode);
+    else if(critical&&manual&&cfg.manualCrit)pool(cfg.manualCrit,cfg.reroll,false);
+    else if(!critical&&cfg.baseDice==null)pool(cfg.damage,cfg.reroll,false);
+    else{
+      const {base,mods,extra}=attackPools(cfg);
+      const dice=critical?base.map(t=>({...t,count:t.count*2})):base;
+      rollPool([...dice,...mods,...extra],cfg.reroll,false);
+    }
+    if(!(critical&&manual&&cfg.manualCrit)){
+      if(!manual&&cfg.damageAttr)add(Rules.mod(e.attrs[cfg.damageAttr]),cfg.damageAttr);
+      pool(cfg.effectDice,cfg.reroll,false,cfg.effect||'Habilidade');
+      if(!manual)for(const d of buffDamage(a))pool(d.expr,0,false,d.name);
+    }
+    if(kokusen)rollPool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,'Kokusen:');
+  }
+  else if(manual)face=pool(cfg.manualHit||'1d20',0,false).face;
+  else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);add(Rules.mod(e.attrs[cfg.attr]),cfg.attr);if(t.penalty)add(-t.penalty,'alma');add(Math.floor(a.level/2),'nível');if(spell||cfg.trained)add(Rules.training(a.level),'treino');if(spell)for(const [v,l] of spellExtras(a).hit)add(v,l);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
+  return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{})};
+}
+let pendingKokusen=null;
+function kokusenCheck(a,face,sides,random=rnd){
+  if(!house(a,'kokusen')||face!==20||!Number.isInteger(sides)||sides<2||sides>1000)return null;
+  const checkDie=Number(a.level)<=15?12:10,count=Rules.training(a.level),check=random(checkDie);
+  return {checkDie,check,count,sides,success:check<count};
+}
+function combatHit(a,ref,roll,baseSides,random=rnd){
+  pendingKokusen=null;
+  const check=kokusenCheck(a,roll.face,baseSides,random);
+  if(!check)return roll;
+  if(check.success)pendingKokusen={actor:a.id,ref,count:check.count,sides:check.sides};
+  return {...roll,kokusen:check.success,...(check.success?{kokusenCue:{id:uid(),at:Date.now()}}:{}),
+    expr:roll.expr+' · Kokusen: d'+check.checkDie+' ['+check.check+'] < '+check.count+(check.success?' · +'+check.count+'d'+check.sides+' no dano':' · falhou')};
+}
+function availableKokusen(a,ref){
+  return house(a,'kokusen')&&pendingKokusen?.actor===a?.id&&pendingKokusen.ref===ref?pendingKokusen:null;
+}
+function criticalLabel(a,ref){return availableKokusen(a,ref)?'Dano Kokusen':'Dano crítico'}
+function combatDamage(a,ref,critical,rollDamage){
+  const kokusen=availableKokusen(a,ref);
+  const roll=rollDamage(critical||!!kokusen,kokusen);
+  if(kokusen)pendingKokusen=null;
+  return roll;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
+  if(act==='appenddie'){const [key,sides]=v.split('|'),input=b.form.elements[key];try{input.value=addPoolDie(input.value,Number(sides));b.form.querySelector('.attackerror').textContent=''}catch(err){b.form.querySelector('.attackerror').textContent=err.message}input.focus();return}
+  if(act==='attacknew')presetForm();
+  if(act==='attackedit')presetForm(a.attacks.find(x=>x.id===v));
+  if(act==='attackremove')openModal('Remover ataque','<p>'+esc(a.attacks.find(x=>x.id===v).name)+'</p><div class="entryactions">'+button('close','Voltar')+button('attackconfirm','Remover','add',v)+'</div>');
+  if(act==='attackconfirm'){a.attacks=a.attacks.filter(x=>x.id!==v);save();dialog.close();render()}
+  if(act==='healingnew')healingForm(a);
+  if(act==='healingedit')healingForm(a,v);
+  if(act==='healingremove'){
+    const heal=(a.heals||[]).find(item=>item.id===v);if(!heal)return;
+    openModal('Remover habilidade de cura','<p>Retirar '+esc(heal.name)+' da ficha?</p><div class="entryactions">'+
+      button('close','Voltar')+button('healingconfirm','Remover','add',v)+'</div>');
+  }
+  if(act==='healingconfirm'){a.heals=(a.heals||[]).filter(item=>item.id!==v);save();dialog.close();render()}
+  if(act==='healingroll'){
+    const heal=(a.heals||[]).find(item=>item.id===v);if(!heal)return;
+    try{
+      const {roll,recovered}=trackResources(a,'Cura · '+heal.name,()=>{
+        const roll=rollWithEnergy(a,heal.peCost,()=>healingRoll(a,heal),false);
+        const {before,after}=applyRes(a,'pv','add',roll.total);
+        return {roll,recovered:after.cur-before.cur};
+      });
+      if(recovered>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:0};
+      recordRoll({...roll,expr:roll.expr+' · '+recovered+' PV recuperados'});
+    }catch(err){notify(err.message)}
+  }
+  if(act==='strike'||act==='damage'||act==='attackcrit'){
+    const spell=v.startsWith('s:'),entry=spell?locateSpell(a,v.slice(2)):null;
+    const x=spell?entry?.spell:a.attacks?.find(x=>x.id===v.slice(2));if(!x?.attack)return;
+    if(entry?.kind==='maximum'){const error=maximumAccessError(a);if(error){notify(error);return}}
+    try{
+      const hit=act==='strike';
+      const roll=spell?attackRoll(a,x,true,!hit):hit?
+        rollWithEnergy(a,x.attack.peCost,()=>combatHit(a,v,attackRoll(a,x,false,false),attackPools(x.attack).base[0]?.sides)):
+        combatDamage(a,v,act==='attackcrit',(crit,kokusen)=>attackRoll(a,x,false,true,rnd,crit,kokusen));
+      recordRoll(roll);
+    }catch(err){notify(err.message)}
+  }
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;if(f.id!=='attackform')return;e.preventDefault();const name=f.elements.name.value.trim();if(!name)return;
+  try{const attack=formAttack(f,false),a=c();a.attacks??=[];const prev=a.attacks.find(x=>x.id===f.dataset.id);
+    if(prev)Object.assign(prev,{name,attack});else a.attacks.push({id:uid(),name,attack});save();dialog.close();render()
+  }catch(err){f.querySelector('.attackerror').textContent=err.message}
+});
+document.addEventListener('submit',e=>{
+  const f=e.target;if(f.id!=='healingform')return;e.preventDefault();
+  const a=c(),data=Object.fromEntries(new FormData(f));
+  const name=data.name?.trim(),formula=data.healingPool?.trim();
+  if(!name)return;
+  try{
+    if(!readTerms(formula).length)throw Error('Informe a fórmula de cura.');
+    const previous=(a.heals||[]).find(item=>item.id===f.dataset.id);
+    if(f.dataset.id&&!previous)return;
+    const heal={name,formula,attr:Object.hasOwn(Rules.attrs,data.attr)?data.attr:'',description:data.description?.trim()||'',peCost:readRollCost(data.peCost)};
+    if(previous)Object.assign(previous,heal);
+    else (a.heals??=[]).push({...heal,id:uid()});
+    save();dialog.close();render();notify('Habilidade de cura salva');
+  }catch(err){f.querySelector('.attackerror').textContent=err.message}
+});
+document.addEventListener('change',e=>{
+  if(e.target.name==='enableAttack')e.target.form.querySelector('.attackfields').hidden=!e.target.checked;
+  if(e.target.name==='manualAttack'){
+    const fields=e.target.closest('.attackfields'),manual=e.target.checked;
+    for(const group of fields.querySelectorAll('[data-auto-attack]'))group.hidden=manual;
+    fields.querySelector('[data-manual-attack]').hidden=!manual;
+  }
+});
+function spellRollEditor(a,x){return '<fieldset><legend>Rolagem do feitiço</legend><label class="carrycheck"><input type="checkbox" name="enableAttack" '+(x.attack?'checked':'')+'> Configurar acerto e dano</label>'+attackFields(a,x.attack,true).replace('class="attackfields"','class="attackfields"'+(x.attack?'':' hidden'))+'</fieldset>'}

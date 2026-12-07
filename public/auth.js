@@ -1,0 +1,34 @@
+let authClient;
+async function initAuth(){
+  try{
+    const response=await fetch('/api/config');
+    if(!response.ok)throw Error();
+    const config=await response.json();
+    authClient=window.supabase.createClient(config.url,config.key);
+    authClient.auth.onAuthStateChange((event,session)=>{
+      if(authenticated&&(!session||session.user.id!==account))location.replace('/');
+    });
+    await startAccount();
+  }catch{$('#accountbar').textContent='Confira a configuração do Supabase e recarregue a página.'}
+}
+async function apiFetch(path,options={}){
+  const {data,error}=await authClient.auth.getSession();
+  if(error||!data.session)return new Response(null,{status:401});
+  const headers=new Headers(options.headers);
+  headers.set('Authorization','Bearer '+data.session.access_token);
+  return fetch(path,{...options,headers});
+}
+function loginForm(){
+  $('#accountbar').innerHTML='<section class="panel pad signinpanel"><h1>Minhas fichas</h1><p>Entre com a conta da sua mesa.</p><form id="playerlogin" class="form"><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Senha<input type="password" name="password" autocomplete="current-password" required></label><button type="submit" class="btn">Entrar</button><small role="status"></small></form></section>';
+  const form=$('#playerlogin');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const btn=form.querySelector('button'),msg=form.querySelector('small');
+    btn.disabled=true;msg.textContent='Entrando…';
+    try{
+      const {error}=await authClient.auth.signInWithPassword({email:form.elements.email.value.trim(),password:form.elements.password.value});
+      if(error){msg.textContent='Confira o e-mail e a senha cadastrados para a mesa.';return}
+      await startAccount();
+    }catch{msg.textContent='Falha de conexão. Tente novamente.'}finally{btn.disabled=false}
+  };
+}

@@ -1,0 +1,152 @@
+@font-face {
+  font-family: Allura;
+  src: url(allura-latin-ext-400.woff2) format('woff2');
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: Allura;
+  src: url(allura-latin-400.woff2) format('woff2');
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Courier Prime';
+  src: url(courier-prime-latin-ext-400.woff2) format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Courier Prime';
+  src: url(courier-prime-latin-400.woff2) format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Courier Prime';
+  src: url(courier-prime-latin-ext-700.woff2) format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Courier Prime';
+  src: url(courier-prime-latin-700.woff2) format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+.registry-page { width: min(100%, 970px); margin: 22px auto 42px }
+.registry-tools { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 14px }
+.registry-paper {
+  --reg-ink: #262626;
+  --reg-muted: #515151;
+  --reg-line: #bfbfbf;
+  --reg-accent: #8e3930;
+  --reg-note: #f3f3f3;
+  --reg-photo: #fafafa;
+  --reg-type: 'Courier Prime', 'Courier New', monospace;
+  position: relative;
+  padding: clamp(20px, 5.2vw, 64px);
+  color: var(--reg-ink);
+  background: #fff;
+  border: 1px solid var(--reg-line);
+  box-shadow: 0 20px 42px #0002;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+  font: 400 clamp(15px, 1.55vw, 17px)/1.55 var(--reg-type);
+}
+.registry-header {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 18px;
+  color: inherit; background: none; border-bottom: 1px solid var(--reg-line);
+  padding-bottom: clamp(14px, 2.8vw, 29px); margin-bottom: clamp(18px, 3.4vw, 37px);
+}
+.registry-kind, .registry-identity dt, .registry-note dt, .registry-photo figcaption,
+.registry-campaign span, .registry-signature>span {
+  font: 700 11px/1.4 var(--reg-type); text-transform: uppercase;
+  letter-spacing: .105em; color: var(--reg-muted);
+}
+.registry-kind { margin-bottom: 7px; color: var(--reg-accent) }
+.registry-header h1 {
+  font: 700 clamp(36px, 7vw, 75px)/.95 var(--reg-type);
+  text-transform: uppercase; letter-spacing: .018em;
+}
+.registry-campaign { text-align: end; max-width: 34%; line-height: 1.3; padding-bottom: 1px }
+.registry-campaign span, .registry-campaign b { display: block }
+.registry-campaign b { font: 700 clamp(13px, 1.65vw, 16px)/1.3 var(--reg-type); margin-top: 4px }
+.registry-grid {
+  display: grid; align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(178px, 30%);
+  grid-template-areas: 'identity portrait' 'observations portrait' 'observations note';
+  grid-template-rows: auto auto 1fr;
+  column-gap: clamp(23px, 5vw, 58px); row-gap: 21px;
+}
+.registry-identity { grid-area: identity }
+.registry-paper dl, .registry-photo { margin: 0 }
+.registry-paper dd { margin: 0 }
+.registry-identity .registry-name { font: 700 clamp(23px, 3.6vw, 43px)/1.13 var(--reg-type); margin: 5px 0 15px }
+.registry-identity .registry-age { margin-top: 4px }
+.registry-photo {
+  grid-area: portrait;
+  border: 1px solid var(--reg-line); background: var(--reg-photo); padding: 7px;
+  box-shadow: 0 3px 8px #241b191c;
+  transform: rotate(1deg);
+}
+.registry-photo img, .registry-no-photo {
+  width: 100%; display: block; aspect-ratio: 4 / 5;
+  object-fit: cover; object-position: center 39%;
+}
+.registry-photo img { filter: grayscale(1) }
+.registry-no-photo {
+  display: grid; place-items: center; background: var(--reg-note); color: var(--reg-muted);
+}
+.registry-no-photo svg { width: 28%; height: auto; stroke-width: 1 }
+.registry-photo figcaption { text-align: center; letter-spacing: .055em; padding: 8px 0 3px }
+.registry-note {
+  grid-area: note; padding: 12px 13px 13px 15px;
+  background: var(--reg-note); border-left: 3px solid var(--reg-accent);
+  color: var(--reg-accent);
+}
+.registry-note dt { color: inherit }
+.registry-note dt:not(:first-child) { margin-top: 9px }
+.registry-note dd { font: 400 14px/1.5 var(--reg-type); padding-top: 3px }
+.registry-note ul { padding: 0; margin: 0; list-style: none }
+.registry-note li:has(> b) { display: flex; justify-content: space-between; align-items: baseline; gap: 5px }
+.registry-observations { grid-area: observations; border-top: 1px solid var(--reg-line) }
+.registry-observations section { padding: 11px 0; border-bottom: 1px solid var(--reg-line) }
+.registry-paper h2 { font: 700 16px/1.35 var(--reg-type); letter-spacing: 0; margin-bottom: 5px }
+.registry-observations p, .registry-history p { white-space: pre-wrap; max-width: 72ch }
+.registry-empty { color: var(--reg-muted); font-style: italic; font-weight: 400 }
+.registry-history { margin-top: clamp(20px, 3.65vw, 41px); padding-top: 14px; border-top: 2px solid var(--reg-ink) }
+.registry-history h2 { font: 700 clamp(22px, 3vw, 32px)/1.15 var(--reg-type); margin-bottom: 10px }
+.registry-footer {
+  width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 15px;
+  margin: clamp(25px, 4vw, 50px) 0 0; padding: 0; border: 0; color: inherit; font: inherit;
+}
+.registry-signature { display: flex; flex-direction: column; min-width: 0; width: min(100%, 390px) }
+.registry-signature b { border-bottom: 1px solid var(--reg-line); padding: 3px 5px 6px; min-height: 34px }
+.registry-signature .registry-autograph { color: var(--reg-accent) }
+.registry-autograph { font: 400 clamp(33px, 5.2vw, 57px)/1.05 Allura, 'Segoe Script', cursive; overflow-wrap: anywhere }
+.registry-seal { display: grid; place-items: center; flex: none; width: 64px; height: 64px; color: var(--reg-accent) }
+.registry-seal svg { width: 100%; height: 100%; stroke: currentColor }
+.registry-sign-preview { min-height: 52px; padding: 0 5px; border-bottom: 1px solid var(--line); color: var(--blood) }
+.registry-sign-preview .registry-autograph { font-size: clamp(34px, 7vw, 48px) }
+
+@media (max-width: 600px) {
+  .registry-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(78px, 33%);
+    grid-template-areas: 'identity portrait' 'note note' 'observations observations';
+    grid-template-rows: auto; gap: 15px;
+  }
+  .registry-header { flex-wrap: wrap; gap: 8px 12px }
+  .registry-campaign { max-width: 100%; text-align: start }
+  .registry-photo figcaption { font-size: 10px }
+  .registry-photo { padding: 4px; transform: none }
+  .registry-note dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 11px; align-items: baseline }
+  .registry-note dt:not(:first-child) { margin-top: 0 }
+  .registry-note dd { padding: 0 }
+  .registry-seal { width: 42px; height: 42px }
+}
