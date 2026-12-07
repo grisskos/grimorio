@@ -1,4 +1,5 @@
 let authClient;
+const pendingReads=new Map();
 async function initAuth(){
   try{
     const response=await fetch('/api/config');
@@ -6,12 +7,27 @@ async function initAuth(){
     const config=await response.json();
     authClient=window.supabase.createClient(config.url,config.key);
     authClient.auth.onAuthStateChange((event,session)=>{
-      if(authenticated&&(!session||session.user.id!==account))location.replace('/');
+      if(authenticated&&(!session||session.user.id!==account)){pendingReads.clear();location.replace('/')}
     });
     await startAccount();
   }catch{$('#accountbar').textContent='Confira a configuração do Supabase e recarregue a página.'}
 }
 async function apiFetch(path,options={}){
+  const method=(options.method||'GET').toUpperCase();
+  if(method!=='GET'){
+    pendingReads.clear();
+    try{return await authenticatedFetch(path,options)}finally{pendingReads.clear()}
+  }
+  if(Object.keys(options).some(key=>!['method','headers','cache'].includes(key)))return authenticatedFetch(path,options);
+  const key=JSON.stringify([account,String(path),options.cache,[...new Headers(options.headers)]]);
+  let pending=pendingReads.get(key);
+  if(!pending){
+    pending=authenticatedFetch(path,options).finally(()=>{if(pendingReads.get(key)===pending)pendingReads.delete(key)});
+    pendingReads.set(key,pending);
+  }
+  return (await pending).clone();
+}
+async function authenticatedFetch(path,options){
   const {data,error}=await authClient.auth.getSession();
   if(error||!data.session)return new Response(null,{status:401});
   const headers=new Headers(options.headers);

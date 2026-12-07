@@ -1,7 +1,7 @@
 /* Escudo do mestre: acompanha todas as fichas da mesa, separa por mesas, abre e edita a ficha de um jogador
    e apaga fichas que não serão mais usadas (personagens mortos, testes). Só aparece para a conta do mestre. */
 let gmEdit=null,gmData={sheets:[],mesas:{tables:[],assign:{},revision:null}},gmFilter='all',gmSelected=new Set();
-let gmMesasSaving=false,gmDataVersion=0;
+let gmMesasSaving=false,gmDataVersion=0,lastMasterCheck=0;
 const gmGridMarkup=new WeakMap();
 const gmName=s=>s.name||'Sem nome';
 const ownerLabel=s=>s.owner?s.owner.split('@')[0]:(s.account||'').slice(0,8);
@@ -70,9 +70,20 @@ function gmPaint(){
   trackGmEncounter();
 }
 async function refreshGM(){
-  if(!gmView||!permitted||gmLoading||gmMesasSaving)return;
-  gmLoading=true;const generation=gmGeneration,version=gmDataVersion;
-  try{let cursor='',records=[],mesas=null;do{const r=await apiFetch('/api/master'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();records.push(...data.sheets);if(data.mesas)mesas=data.mesas;cursor=data.cursor}while(cursor);
+  if(!gmView||!permitted||gmLoading||gmMesasSaving||document.hidden||globalThis.navigator?.onLine===false)return;
+  gmLoading=true;lastMasterCheck=Date.now();const generation=gmGeneration,version=gmDataVersion;
+  try{
+    let cursor='',mesas=null;
+    const records=[];
+    do{
+      const r=await apiFetch('/api/master'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{cache:'no-store'});
+      if(!r.ok)throw Error();
+      const data=await r.json();
+      if(!gmView||gmGeneration!==generation||version!==gmDataVersion||document.hidden)return;
+      records.push(...data.sheets);
+      if(data.mesas)mesas=data.mesas;
+      cursor=data.cursor;
+    }while(cursor);
     if(!gmView||gmGeneration!==generation||version!==gmDataVersion||gmMesasSaving||
        document.activeElement?.closest?.('#gmgrid select,#gmselbar select')||dialog.open)return;
     gmData={sheets:records,mesas:mesas||gmData.mesas};
@@ -461,4 +472,10 @@ document.addEventListener('input',e=>{
   const input=e.target,form=input.form;
   if(form?.id==='gmregistrysignform'&&input.name==='signer')form.querySelector('[data-sign-preview]').textContent=input.value.trim();
 });
-setInterval(()=>{if(gmView&&!document.hidden&&!dialog.open)refreshGM()},6000);
+function checkMaster(resume=false){
+  const delay=resume?1000:gmEncounter?.combat?6000:15000;
+  if(gmView&&!dialog.open&&!document.activeElement?.closest?.('#gmgrid select,#gmselbar select')&&Date.now()-lastMasterCheck>=delay)refreshGM();
+}
+setInterval(checkMaster,3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkMaster(true)});
+globalThis.addEventListener?.('online',()=>checkMaster(true));

@@ -135,11 +135,15 @@ async function flush(){
 }
 // Busca mudanças feitas em outro aparelho ou pelo mestre (fichas sem envio pendente são atualizadas).
 const typing=()=>inlineKey||dialog.open||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
-const pauseRemote=()=>!authenticated||busy||gmEdit||document.hidden||typing();
-let remoteNeedsRender=false;
+const pauseRemote=()=>!authenticated||busy||gmEdit||gmView||document.hidden||globalThis.navigator?.onLine===false||typing();
+let remoteNeedsRender=false,lastCharacterCheck=0;
+function checkCharacters(resume=false){
+  const delay=resume?1000:playerEncounter?.combat?20000:30000;
+  if(Date.now()-lastCharacterCheck>=delay)pollRemote();
+}
 async function pollRemote(){
   if(polling||pauseRemote())return;
-  polling=true;
+  polling=true;lastCharacterCheck=Date.now();
   const owner=account,names=[];
   let changed=false,cursor='';
   try{
@@ -223,9 +227,10 @@ async function startAccount(){
     showAccount();render();if(drafts.size)schedule();
     // Fichas com retrato e sem miniatura no servidor: reenvia uma vez para o escudo do mestre mostrar o rosto.
     for(const r of records)if(r.sheet&&r.portrait&&!r.thumb)ensureThumb(r.id,r.portrait).then(t=>{if(t)forceSync(r.id)});
-    if(!startAccount.polling)startAccount.polling=setInterval(pollRemote,20000);
+    lastCharacterCheck=Date.now();
+    if(!startAccount.polling)startAccount.polling=setInterval(checkCharacters,5000);
   }catch{$('#accountbar').innerHTML='Não foi possível carregar a conta. <a href="/">Tentar novamente</a>'}
 }
-window.addEventListener('online',()=>schedule(0));
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&drafts.size)flush();if(!document.hidden)pollRemote()});
+window.addEventListener('online',()=>{schedule(0);checkCharacters(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&drafts.size)flush();if(!document.hidden)checkCharacters(true)});
 initAuth();

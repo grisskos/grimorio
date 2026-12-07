@@ -76,7 +76,7 @@ function paintGmEncounter(){
 }
 
 async function refreshGmEncounter(view=gmEncounter){
-  if(!view||view.loading||view.saving||!gmView||document.hidden)return;
+  if(!view||view.loading||view.saving||!gmView||document.hidden||globalThis.navigator?.onLine===false)return;
   view.loading=true;view.polledAt=Date.now();const version=view.version;
   try{
     const response=await apiFetch('/api/master/combat?table='+encodeURIComponent(view.table),{cache:'no-store'});
@@ -201,7 +201,7 @@ function rememberEncounterInitiative(view,animate=false){
 }
 
 async function refreshPlayerEncounter(view=playerEncounter){
-  if(!playerEncounterMatches(view)||view.loading||view.sending||document.hidden)return;
+  if(!playerEncounterMatches(view)||view.loading||view.sending||document.hidden||globalThis.navigator?.onLine===false)return;
   view.loading=true;view.polledAt=Date.now();const version=view.version;
   try{
     const response=await apiFetch('/api/combat?id='+encodeURIComponent(view.sheet),{cache:'no-store'});
@@ -268,17 +268,18 @@ document.addEventListener('submit',e=>{
   saveGmEncounter(action,data,form);
 });
 
-setInterval(()=>{
+function checkEncounter(resume=false){
   const view=gmView?gmEncounter:playerEncounter;
-  if(view&&Date.now()-(view.polledAt||0)>=(view.combat?1500:5000)){
+  const delay=resume?1000:view?.combat?1500:12000;
+  if(view&&(view.polledAt==null||Date.now()-view.polledAt>=delay)){
     if(gmView)refreshGmEncounter(view);else refreshPlayerEncounter(view);
   }
-},750);
+}
+setInterval(checkEncounter,750);
 setInterval(()=>{
   if(document.hidden)return;
   if(gmView&&gmEncounter?.combat?.phase==='active'&&gmEncounter.paintedSecond!==encounterSeconds(gmEncounter))paintGmEncounter();
   if(!gmView&&playerEncounter?.combat?.phase==='active'&&playerEncounter.paintedSecond!==encounterSeconds(playerEncounter))paintPlayerEncounter();
 },250);
-document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden){if(gmView)refreshGmEncounter();else refreshPlayerEncounter()}
-});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkEncounter(true)});
+window.addEventListener('online',()=>checkEncounter(true));
