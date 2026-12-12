@@ -98,7 +98,7 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
       get firstElementChild(){return this.children[0]},
       append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}};
   }
-  function browser(saved=null,reduce=true){
+  function browser(saved=null,reduce=true,history=null){
     const nodes=new Map(),messages=[],timers=new Map(),listeners=[];
     let rolls=0;
     const document={createElement:element,documentElement:element(),getElementById(id){
@@ -116,7 +116,7 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
     }}});
     const emit=(type,payload,source=parent)=>listeners.forEach(load=>load({source,data:{type,...payload}}));
     emit('grimorio-arena:load',{},{});
-    emit('grimorio-arena:load',{state:saved,dark:true});
+    emit('grimorio-arena:load',{state:saved,dark:true,history});
     assert.equal(document.documentElement.dataset.theme,'dark');
     emit('grimorio-arena:theme',{dark:false});
     assert.equal(document.documentElement.dataset.theme,undefined);
@@ -124,6 +124,7 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   }
   const {at,messages}=browser();
   const latest=()=>JSON.parse(messages.findLast(message=>message.type==='grimorio-arena:save').state);
+  const archive=()=>messages.findLast(message=>message.type==='grimorio-arena:history').history;
   assert.equal(at('Anamecard').textContent,'Sem nome');
   assert.equal(at('Bname').value,'');
   assert.equal(at('Aimg').hidden,true);
@@ -142,24 +143,27 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   assert.match(at('batchout').textContent,/Atacante: 1000 vitórias/);
   assert.equal(at('batch-chart').children.length,2);
   assert.equal(at('batch-chart').children[0].children[2].textContent,'Diferença de 0,0 p.p.');
-  let saved=latest();
-  assert.equal(saved.history[0].winner,'Atacante');
-  assert.equal(saved.history[0].chance,'100.0%');
+  assert.equal(archive().records[0].winner,'Atacante');
+  assert.equal(archive().records[0].chance,'100.0%');
+  assert.equal(archive().records[0].setup.fighters.A.power,100);
   at('swap').onclick();
-  saved=latest();
+  const saved=latest();
   assert.equal(saved.allow,'A');
   assert.equal(saved.fighters.A.name,'Defensora');
   saved.fighters.A.img='data:image/jpeg;base64,YQ==';
-  const reopened=browser(JSON.stringify(saved));
+  const reopened=browser(JSON.stringify(saved),true,archive());
   assert.equal(reopened.at('Anamecard').textContent,'Defensora');
   assert.equal(reopened.at('Aimg').src,'data:image/jpeg;base64,YQ==');
-  assert.equal(reopened.at('history').children[0].children[0].textContent,'Atacante');
+  assert.equal(reopened.at('history').children[0].children[0].children[0].children[0].children[0].textContent,'Atacante');
+  assert.equal(reopened.at('history').children[0].dataset.victory,'inevitable');
+  const legacy=browser(JSON.stringify({history:[{winner:'Antigo',loser:'Rival',chance:'12.0%',beats:['Relato preservado.']}]}));
+  assert.equal(legacy.at('history').children[0].dataset.victory,'upset');
   assert.equal(reopened.at('export').disabled,false);
   assert.ok(reopened.messages.some(message=>message.type==='grimorio-arena:ready'));
   assert.ok(reopened.messages.every(message=>message.type!=='grimorio-arena:save'));
   at('reset').onclick();
   assert.equal(latest().fighters.A.name,'');
-  assert.equal(latest().history[0].winner,'Atacante');
+  assert.equal(archive().records[0].winner,'Atacante');
   const animated=browser(null,false);
   animated.at('fight').onclick();
   animated.at('fight').onclick();
@@ -171,6 +175,10 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   assert.equal(animated.at('board').dataset.screen,'victory');
   assert.equal(animated.at('report').dataset.victory,'balanced');
   assert.equal(animated.timers.size,0);
+  animated.at('back').onclick();animated.at('presentation').onclick();
+  assert.equal(animated.at('board').dataset.presentation,'true');
+  animated.emit('grimorio-arena:exit-presentation',{});
+  assert.equal(animated.at('board').dataset.presentation,'false');
   const catalog=browser();catalog.at('catalog').open=true;catalog.at('catalog').ontoggle();
   const request=catalog.messages.at(-1);
   assert.equal(request.operation,'list');

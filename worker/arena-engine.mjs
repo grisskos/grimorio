@@ -7,6 +7,7 @@ const portraits = Object.fromEntries(Array.from($('portraits').content.querySele
   img => [img.dataset.legacyPortrait, img.getAttribute('src')]));
 const bonuses = [['-30','Grande desvantagem −30'], ['-15','Desvantagem −15'], ['0','Neutro'],
   ['15','Vantagem +15'], ['30','Grande vantagem +30'], ['60','Contra-ataque perfeito +60']];
+const strategyLabel = value => bonuses.find(([key]) => Number(key) === value)?.[1] || 'Neutro';
 const fighterFields = ['name', 'power', 'rank', 'bonus', 'desc'];
 const settingFields = ['allow', 'luck', 'context'];
 const makeFighter = () => ({name:'', power:90, rank:'', img:'', bonus:0, desc:''});
@@ -23,7 +24,7 @@ function powerTier(value) {
   return ['common', 'Potencial comum'];
 }
 let fighters, history, last = null, initialized = false;
-let editingSide = null, revealTimer = null, pendingVictory = false, victoryPortrait = '';
+let editingSide = null, revealTimer = null, pendingVictory = false, presenting = false;
 const pencil = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
 const arenaSeal = '<svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 2 5 11 12-3-4 11 10 7-11 4 1 12-9-7-4 11-4-11-9 7 1-12L2 28l10-7-4-11 12 3zM9 26q16-24 32 0-16 24-32 0Z"/><circle cx="25" cy="26" r="6"/></svg>';
 const arenaCracks = '<svg class="arena-cracks" viewBox="0 0 90 55" preserveAspectRatio="none" aria-hidden="true">' +
@@ -46,12 +47,11 @@ function savedSettings(saved) {
 function applySettings(saved) {
   for (const [field,value] of Object.entries(savedSettings(saved))) $(field).value = value;
 }
-function snapshot(includePortraits = false) {
-  const copy = side => ({...fighters[side],img:includePortraits ? fighters[side].img : ''});
-  return {fighters:{A:copy('A'), B:copy('B')},allow:$('allow').value,luck:$('luck').value,context:$('context').value};
+function snapshot() {
+  return {fighters:{A:{...fighters.A}, B:{...fighters.B}},allow:$('allow').value,luck:$('luck').value,context:$('context').value};
 }
 
-function restoreRecord(row) {
+function restoreRecord(row,images) {
   const known = row.setup?.fighters && sides.includes(row.side) &&
     Number.isFinite(row.probability) && row.probability > 0 && row.probability <= 1;
   return {winner:limitedText(row.winner,100), loser:limitedText(row.loser,100), chance:limitedText(row.chance,20),
@@ -59,16 +59,21 @@ function restoreRecord(row) {
       .map(line => limitedText(line,2200)) : [],
     ...(known ? {side:row.side,probability:row.probability,
       at:Number.isSafeInteger(row.at) && row.at > 0 ? row.at : null,
-      setup:{...savedSettings(row.setup),fighters:{A:restoreFighter(row.setup.fighters.A), B:restoreFighter(row.setup.fighters.B)}}} : {})
+      setup:{...savedSettings(row.setup),fighters:Object.fromEntries(sides.map(side => {
+        const entry = row.setup.fighters[side], image = Number.isInteger(entry?.portrait) ? images[entry.portrait] : entry?.img;
+        return [side,restoreFighter({...entry,img:image})];
+      }))}} : {})
   };
 }
 
-function restore(raw) {
+function restore(raw, archive) {
   let saved;
   try { saved = typeof raw === 'string' ? JSON.parse(raw) : null; } catch {}
   fighters = {A:restoreFighter(saved?.fighters?.A), B:restoreFighter(saved?.fighters?.B)};
-  history = Array.isArray(saved?.history) ? saved.history.slice(0,30).filter(row => typeof row?.winner === 'string' &&
-    typeof row.loser === 'string' && typeof row.chance === 'string').map(restoreRecord) : [];
+  const records = Array.isArray(archive?.records) ? archive.records : saved?.history;
+  const images = Array.isArray(archive?.portraits) ? archive.portraits : [];
+  history = Array.isArray(records) ? records.slice(0,30).filter(row => typeof row?.winner === 'string' &&
+    typeof row.loser === 'string' && typeof row.chance === 'string').map(row => restoreRecord(row,images)) : [];
   last = history[0] || null;
   applySettings(saved);
   $('animate').checked = saved?.animate !== false;
@@ -191,8 +196,21 @@ function chances() {
 }
 
 function save() {
-  parent.postMessage({type:'grimorio-arena:save', state:JSON.stringify({...snapshot(true), history,
+  parent.postMessage({type:'grimorio-arena:save', state:JSON.stringify({...snapshot(),
     animate:$('animate').checked})}, '*');
+}
+function saveHistory() {
+  const portraits = new Map();
+  const records = history.map(row => {
+    if (!row.setup) return row;
+    const entries = sides.map(side => {
+      const {img,...entry} = row.setup.fighters[side];
+      if (safePortrait(img) && !portraits.has(img)) portraits.set(img,portraits.size);
+      return [side,{...entry,portrait:portraits.get(img)}];
+    });
+    return {...row,setup:{...row.setup,fighters:Object.fromEntries(entries)}};
+  });
+  parent.postMessage({type:'grimorio-arena:history',history:{records,portraits:[...portraits.keys()]}},'*');
 }
 const fighterName = side => fighters[side].name.trim() || 'Combatente ' + side;
 function update(persist = true) {
@@ -203,7 +221,7 @@ function update(persist = true) {
     $(side + 'powercard').textContent = entry.power;
     $(side + 'powerblock').dataset.tier = tier;
     $(side + 'tier').textContent = label;
-    $(side + 'strategy').textContent = bonuses.find(([key]) => Number(key) === entry.bonus)?.[1] || 'Neutro';
+    $(side + 'strategy').textContent = strategyLabel(entry.bonus);
     rank.textContent = entry.rank;
     rank.hidden = !entry.rank.trim();
     if (entry.img) {
@@ -245,12 +263,53 @@ function renderHistory() {
     list.append(empty);
     return;
   }
-  for (const row of history) {
-    const item = document.createElement('div'), winner = document.createElement('b');
-    winner.textContent = row.winner;
-    item.append(winner, ' venceu ' + row.loser + ' · ' + row.chance);
-    list.append(item);
+  for (const row of history) list.append(historyCard(row));
+}
+const openHistory = new WeakSet();
+const historyDate = at => new Date(at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function historyCard(row) {
+  const item = arenaElement('details','arena-history-card arena-disclosure');
+  item.open = openHistory.has(row);
+  item.ontoggle = () => {
+    if (item.open) openHistory.add(row);
+    else openHistory.delete(row);
+  };
+  const summary = arenaElement('summary'), names = arenaElement('span','arena-history-names');
+  const faces = arenaElement('span','arena-history-faces');
+  const [tone,label] = victoryClass(recordProbability(row));
+  item.dataset.victory = tone;
+  for (const [i,name] of [row.winner,row.loser].entries()) {
+    const side = i === 0 ? row.side : row.side === 'A' ? 'B' : 'A';
+    const fighter = row.setup?.fighters[side];
+    if (fighter?.img) faces.append(catalogPortrait(fighter));
+    if (i) names.append(' × ');
+    names.append(arenaElement('b','',name),fighter ? ' · ' + fighter.power : '');
   }
+  const info = arenaElement('span');
+  const detailLabel = [row.winner + ' venceu',label,row.chance,row.at ? historyDate(row.at) : ''].filter(Boolean).join(' · ');
+  info.append(names,arenaElement('small','arena-history-meta',detailLabel));
+  if (faces.firstElementChild) summary.append(faces);
+  const icon = arenaElement('span','arena-plus');icon.setAttribute('aria-hidden','true');
+  summary.append(info,icon);
+  const detail = arenaElement('div','arena-history-detail');
+  if (row.setup) {
+    const {allow,luck,context,fighters:entries} = row.setup;
+    const blocked = entries[allow]?.name || ('Combatente ' + allow);
+    detail.append(arenaElement('p','arena-hint',
+      [allow === 'both' ? 'Ambos podiam vencer' : blocked + ' não podia vencer',
+        ['Realista','Narrativo','Caótico'][Number(luck)],
+        ...sides.map(side => side + ' · ' + strategyLabel(entries[side].bonus))].join(' · ')));
+    if (context) detail.append(arenaElement('p','arena-history-context','Contexto · ' + context));
+  } else detail.append(arenaElement('p','arena-hint','Registro anterior ao salvamento de condições e poderes.'));
+  const beats = arenaElement('ol','arena-beats');
+  beats.append(...row.beats.map(note => arenaElement('li','',note)));
+  detail.append(beats);
+  const controls = arenaElement('div','arena-actions');
+  controls.append(catalogButton('Ver resultado',() => { last = row; showVictory(); }));
+  if (row.setup) controls.append(catalogButton('Reutilizar configuração',() => { useSetup(row.setup); backToSetup(); }));
+  detail.append(controls);
+  item.append(summary,detail);
+  return item;
 }
 
 function fight() {
@@ -274,9 +333,9 @@ function fight() {
   if (l.desc) notes.splice(2,0,'Informações de ' + l.name + ': ' + l.desc);
   last = {winner:w.name, loser:l.name, chance:fmt(chance), beats:notes, probability:chance,
     side:wSide, at:Date.now(), setup:snapshot()};
-  victoryPortrait = w.img;
   history = [last, ...history].slice(0,30);
   renderHistory();
+  saveHistory();
   update();
   pendingVictory = true;
   setScreen('clash');
@@ -348,7 +407,7 @@ function renderResult() {
       if (value) value.textContent = fighter.power;
     }
   }
-  const image = $('victory-image'),img = victoryPortrait || winner?.img;
+  const image = $('victory-image'),img = winner?.img;
   image.hidden = !img;
   if (img) image.src = img;
   else image.removeAttribute('src');
@@ -411,8 +470,18 @@ function runBatch() {
   revealAt('batch-report');
 }
 
-function start(raw) {
-  restore(raw);
+function togglePresentation(active) {
+  presenting = active;
+  setEditor();
+  $('board').dataset.presentation = String(active);
+  $('leave-presentation').hidden = !active;
+  $('back').textContent = active ? 'Voltar ao confronto' : 'Voltar à configuração';
+  parent.postMessage({type:'grimorio-arena:presentation',active},'*');
+  $(active ? 'leave-presentation' : 'presentation').focus?.({preventScroll:true});
+}
+
+function start(raw, archive) {
+  restore(raw,archive);
   sides.forEach(bindFighter);
   for (const field of settingFields) $(field).oninput = () => update();
   $('animate').onchange = save;
@@ -420,14 +489,10 @@ function start(raw) {
   $('skip').onclick = finishFight;
   $('last-result').onclick = showVictory;
   $('back').onclick = backToSetup;
+  $('presentation').onclick = () => togglePresentation(true);
+  $('leave-presentation').onclick = () => togglePresentation(false);
   $('rematch').onclick = () => {
-    if (last?.setup) {
-      const setup = last.setup;
-      // Enquanto o confronto atual está aberto, a revanche conserva os retratos carregados.
-      const keepPortrait = side => setup.fighters[side].img ||
-        (fighters[side].name === setup.fighters[side].name ? fighters[side].img : '');
-      useSetup({...setup,fighters:{A:{...setup.fighters.A,img:keepPortrait('A')},B:{...setup.fighters.B,img:keepPortrait('B')}}});
-    }
+    useSetup(last?.setup);
     backToSetup();
     fight();
   };
@@ -451,6 +516,7 @@ function start(raw) {
     if (!confirm('Limpar o histórico de lutas?')) return;
     history = [];
     renderHistory();
+    saveHistory();
     update();
   };
   $('export').onclick = () => {
@@ -460,6 +526,7 @@ function start(raw) {
     downloadArena('arena-relato.txt', report, 'text/plain');
   };
   $('victory-seal').innerHTML = arenaSeal;
+  $('victory-effects').innerHTML = arenaCracks;
   startArenaCatalog();
   setScreen('setup');
   renderHistory();
@@ -473,14 +540,24 @@ function start(raw) {
 
 window.addEventListener('message', event => {
   if (event.source !== parent) return;
-  const {type, dark, state} = event.data || {};
+  const {type, dark, state, history:archive} = event.data || {};
+  if (type === 'grimorio-arena:exit-presentation' && presenting) togglePresentation(false);
+  if (type === 'grimorio-arena:history-status') {
+    $('history-status').textContent = event.data.ok ? '' : 'Não foi possível guardar o histórico neste navegador.';
+  }
   if (type === 'grimorio-arena:theme' || type === 'grimorio-arena:load') {
     if (dark === true) document.documentElement.dataset.theme = 'dark';
     else delete document.documentElement.dataset.theme;
   }
   if (initialized || type !== 'grimorio-arena:load') return;
   initialized = true;
-  start(state);
+  start(state,archive);
+});
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (pendingVictory) finishFight();
+  else if (presenting) togglePresentation(false);
+  else if (editingSide) { const side = editingSide;setEditor();$(side + 'edit').focus?.({preventScroll:true}); }
 });
 parent.postMessage({type:'grimorio-arena:ready'}, '*');
 `;

@@ -1,8 +1,9 @@
 const $=selector=>document.querySelector(selector);
 const masterPage=true;
-let account='',authenticated=false,arenaFrame=null,savedArena=null;
+let account='',authenticated=false,arenaFrame=null,savedArena=null,savedHistory=null;
 let arenaDatabase=null;
 let arenaCatalogQueue=Promise.resolve();
+let arenaHistoryQueue=Promise.resolve();
 const arenaKey=()=> 'grimorio-arena-v1:'+account;
 const darkTheme=()=>document.documentElement.dataset.theme==='dark';
 try{if(!localStorage.getItem('grimorio-tema'))applyTheme(true,false)}catch{}
@@ -34,11 +35,15 @@ async function loadArena(){
   status.hidden=false;
   try{savedArena=localStorage.getItem(arenaKey())}catch{savedArena=null}
   try{
-    const response=await apiFetch('/api/master/arena'+legacyPortraitQuery(savedArena),{cache:'no-store'});
+    const [response,archive]=await Promise.all([
+      apiFetch('/api/master/arena'+legacyPortraitQuery(savedArena),{cache:'no-store'}),
+      arenaTransaction('history','readonly',store=>store.get(owner)).catch(()=>null)
+    ]);
     if(response.status===403||response.status===401){location.replace('/');return}
     if(!response.ok)throw Error();
     const html=await response.text();
     if(!authenticated||owner!==account)return;
+    savedHistory=archive?.history||null;
     arenaFrame=document.createElement('iframe');
     arenaFrame.className='arena-frame';
     arenaFrame.title='Simulador de confrontos';
@@ -100,12 +105,13 @@ function arenaCatalogRecord(input){
   const value=Number(input.power);
   if(!Number.isInteger(value)||value<1||value>99999)throw Error('Informe um poder inteiro de 1 a 99.999.');
   const text=(key,length)=>typeof input[key]==='string'?input[key].trim().slice(0,length):'';
-  const img=typeof input.img==='string'&&input.img.length<=300000&&
-    /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(input.img)?input.img:'';
+  const img=arenaImage(input.img)?input.img:'';
   return {name:text('name',100),rank:text('rank',100),power:value,
     bonus:[-30,-15,0,15,30,60].includes(Number(input.bonus))?Number(input.bonus):0,
     desc:text('desc',2000),campaign:text('campaign',100),favorite:input.favorite===true,img};
 }
+const arenaImage=img=>typeof img==='string'&&img.length<=300000&&
+  /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(img);
 async function updateArenaCatalog(owner,operation,entry){
   if(operation==='list')return;
   if(operation==='import'){
@@ -150,6 +156,38 @@ async function handleArenaCatalog(frame,owner,data){
   }
 }
 
+function keepArenaSettings(raw){
+  const state=JSON.parse(raw);
+  if(!savedHistory){
+    try{
+      const legacy=JSON.parse(savedArena||'null')?.history;
+      if(Array.isArray(legacy))state.history=legacy;
+    }catch{}
+  }
+  const serialized=JSON.stringify(state);
+  localStorage.setItem(arenaKey(),serialized);savedArena=serialized;
+}
+async function storeArenaHistory(frame,owner,history){
+  try{
+    if(!Array.isArray(history?.records)||history.records.length>30||!Array.isArray(history?.portraits)||
+      history.portraits.length>60||!history.portraits.every(arenaImage))throw Error();
+    await arenaTransaction('history','readwrite',store=>store.put({owner,history}));
+    if(!authenticated||arenaFrame?.contentWindow!==frame||account!==owner)return;
+    savedHistory=history;
+    try{if(savedArena){
+      const state=JSON.parse(savedArena);
+      if(Array.isArray(state.history)){
+        delete state.history;
+        keepArenaSettings(JSON.stringify(state));
+      }
+    }}catch{}
+    frame.postMessage({type:'grimorio-arena:history-status',ok:true},'*');
+  }catch{
+    if(authenticated&&arenaFrame?.contentWindow===frame&&account===owner){
+      frame.postMessage({type:'grimorio-arena:history-status',ok:false},'*');
+    }
+  }
+}
 window.addEventListener('message',event=>{
   if(!authenticated||!arenaFrame||event.origin!=='null'||event.source!==arenaFrame.contentWindow)return;
   const data=event.data;
@@ -158,12 +196,20 @@ window.addEventListener('message',event=>{
     arenaCatalogQueue=arenaCatalogQueue.then(()=>handleArenaCatalog(frame,owner,data));
   }
   if(data?.type==='grimorio-arena:ready'){
-    arenaFrame.contentWindow.postMessage({type:'grimorio-arena:load',state:savedArena,dark:darkTheme()},'*');
+    arenaFrame.contentWindow.postMessage({type:'grimorio-arena:load',state:savedArena,history:savedHistory,dark:darkTheme()},'*');
   }
   if(data?.type==='grimorio-arena:save'&&typeof data.state==='string'&&data.state.length<=1000000){
-    try{localStorage.setItem(arenaKey(),data.state)}catch{
+    try{keepArenaSettings(data.state)}catch{
       $('#accountbar span').textContent='O navegador não conseguiu salvar a Arena.';
     }
+  }
+  if(data?.type==='grimorio-arena:history'){
+    const frame=event.source,owner=account;
+    arenaHistoryQueue=arenaHistoryQueue.then(()=>storeArenaHistory(frame,owner,data.history));
+  }
+  if(data?.type==='grimorio-arena:presentation'){
+    document.body.classList.toggle('arena-presenting',data.active===true);
+    window.scrollTo({top:0,behavior:'instant'});
   }
   if(data?.type==='grimorio-arena:resize'&&Number.isInteger(data.height)&&data.height>0&&data.height<=20000){
     arenaFrame.style.height=(data.height+2)+'px';
@@ -172,6 +218,11 @@ window.addEventListener('message',event=>{
   if(data?.type==='grimorio-arena:report'&&Number.isInteger(data.offset)&&data.offset>=0&&data.offset<=20000){
     const top=window.scrollY+arenaFrame.getBoundingClientRect().top+data.offset-12;
     window.scrollTo({top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+});
+window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&document.body.classList.contains('arena-presenting')){
+    arenaFrame?.contentWindow?.postMessage({type:'grimorio-arena:exit-presentation'},'*');
   }
 });
 document.addEventListener('grimorio-theme-change',()=>{

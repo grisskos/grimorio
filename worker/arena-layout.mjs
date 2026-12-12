@@ -11,11 +11,13 @@ export const arenaLayout = String.raw`
 </head>
 <body class="arena-workspace">
 <div class="arena-board" id="board" hidden>
+  <button class="arena-quiet arena-leave-presentation" type="button" id="leave-presentation" hidden>Sair da apresentação</button>
   <div class="arena-heading arena-admin">
     <h1>Arena</h1>
     <div class="arena-actions">
       <button class="arena-quiet" type="button" id="swap">Trocar lados</button>
       <button class="arena-quiet" type="button" id="reset">Limpar confronto</button>
+      <button class="arena-quiet" type="button" id="presentation">Modo apresentação</button>
     </div>
   </div>
   <section id="match" class="arena-match" aria-label="Confronto">
@@ -51,6 +53,7 @@ export const arenaLayout = String.raw`
     <div class="arena-victory-stage">
       <div class="arena-victory-art"><span id="victory-seal" class="arena-placeholder"></span><img id="victory-image" alt="" hidden></div>
       <div class="arena-victory-info">
+        <span id="victory-effects" class="arena-victory-effects" aria-hidden="true"></span>
         <p id="victory-class" class="arena-victory-class"></p>
         <h2 id="arena-report" tabindex="-1"></h2>
         <p id="victory-title" class="arena-victory-title" hidden></p>
@@ -127,6 +130,7 @@ export const arenaLayout = String.raw`
       <h2 id="arena-history">Histórico</h2>
       <button class="arena-quiet" type="button" id="clear" disabled>Limpar histórico</button>
     </div>
+    <p id="history-status" class="arena-hint" role="status"></p>
     <div class="arena-history" id="history"></div>
   </section>
 </div>
