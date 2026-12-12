@@ -48,7 +48,7 @@ function combatView(record,revision,own=null){
   if(own)state.mine={id:mine.id,roll:mine.roll||null};
   else{
     const ties=tieParticipants(entries);
-    state.entries=entries.map(({id,key,name,roll,tie})=>({id,name,npc:!key,roll:roll||null,tie:tie??null,tiePending:ties.has(id)}));
+    state.entries=entries.map(({id,key,name,roll,tie})=>({id,name,npc:!key,...(key?{key}:{}),roll:roll||null,tie:tie??null,tiePending:ties.has(id)}));
   }
   return [{combat:state,revision,serverNow:Date.now()}];
 }

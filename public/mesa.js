@@ -114,7 +114,7 @@ function liveResources(a){
   const pool=primary===a?r:Rules.resources(primaryEffective);
   const base=primaryEffective===primary?pool:Rules.resources(primary);
   const soulBonuses=house(a,'lockedSoul')?legendarySoulEffects(primary):null;
-  const soulBase=soulBonuses?fixedSoulLimit(soulBonuses):Math.max(1,base.pv+(Number(a.soulAdjust)||0)+buffSum(primary,'soulmax'));
+  const soulBase=soulBonuses?fixedSoulLimit(soulBonuses,a):Math.max(1,base.pv+(Number(a.soulAdjust)||0)+buffSum(primary,'soulmax'));
   const {max:soul,value:soulCurrent}=soulBounds(a,soulBase);
   const soulCondition=soulStatus(soulCurrent,soul);
   const fragile=soulCondition.conds.includes('Fragilizado'),{shield,uniform}=wornGear(a);

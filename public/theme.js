@@ -9,7 +9,11 @@ function applyTheme(dark,animate){
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#0d0f15':'#1b1e2a');
   document.dispatchEvent?.(new Event('grimorio-theme-change'));
 }
-applyTheme(document.documentElement.dataset.theme==='dark',false);
+let initialDark=document.documentElement.dataset.theme==='dark';
+if(document.body?.dataset?.page==='master'){
+  try{if(!localStorage.getItem(THEME_KEY))initialDark=true}catch{initialDark=true}
+}
+applyTheme(initialDark,false);
 document.addEventListener('click',e=>{
   if(!e.target.closest('[data-act="theme"]'))return;
   const dark=document.documentElement.dataset.theme!=='dark';

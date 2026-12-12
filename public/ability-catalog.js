@@ -13,21 +13,35 @@ function catalog(kind){
     '</div><div class="filters"><input id="catq" placeholder="Buscar habilidade" aria-label="Buscar habilidade" autocomplete="off"></div>'+
     '<div class="skilltools"><label class="lockedtoggle"><input id="locked" type="checkbox"> Ver bloqueadas</label>'+
     (a.custom.length?button('custommanage','Gerenciar personalizadas','btn'):'')+
-    button('custom',icon('plus')+'Personalizada','btn')+'</div></div><div id="catlist" role="tabpanel" tabindex="0" aria-label="Habilidades do catálogo"></div></div>');
+    button('custom',icon('plus')+'Personalizada','btn')+'</div></div><div id="catlist" class="ability-catalog-list" role="tabpanel" tabindex="0" aria-label="Habilidades do catálogo"></div></div>');
   catalogList();
 }
 
 function catalogCard(a,x,from='catalog',req=Rules.requirements(a,x)){
-  const custom=a.custom.includes(x),full=bookFull(x),managing=from==='manage';
-  const meta=managing?abilityMeta(x):[custom?'Personalizada':'',x.page?(x.src?x.src+', ':'')+'p. '+x.page:''].filter(Boolean).join(' · ');
+  const full=bookFull(x),managing=from==='manage',tone=abilityTone(x);
+  const source=x.page?(x.src?x.src+', ':'')+'p. '+x.page:'';
   const learn=!managing&&!req.length?button('learn','Adicionar à ficha','btn catalog-learn',x.id):'';
-  const actions=custom?'<div class="detailacts">'+learn+customAbilityActions(x,from)+'</div>':learn;
-  return '<div class="catalog'+(req.length?' locked':'')+'" data-ability-tone="'+abilityTone(x)+'">'+(meta?micro(esc(meta)):'')+
-    '<h3>'+esc(x.name)+'</h3>'+
-    (full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>')+
-    (x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+
-    (managing?'<small>'+(a.abilities.includes(x.id)?'Na ficha':'Fora da ficha')+'</small>':'')+
-    (req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':'')+actions+'</div>';
+  const description=full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>';
+  const requirements=(x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+
+    (req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':'');
+  if(a.custom.includes(x)){
+    const label=managing?(a.abilities.includes(x.id)?'Na ficha':'Fora da ficha'):'Personalizada';
+    return '<div class="ability-row catalog-custom-row" data-ability-tone="'+tone+'"><details class="ability compact-ability">'+
+      compactAbilitySummary(x,label)+'<div class="detail">'+(source?micro(esc(source)):'')+description+requirements+
+      '<div class="detailacts">'+learn+customAbilityActions(x,from)+'</div></div></details></div>';
+  }
+  return '<div class="catalog'+(req.length?' locked':'')+'" data-ability-tone="'+tone+'">'+(source?micro(esc(source)):'')+
+    '<h3>'+esc(x.name)+'</h3>'+description+requirements+learn+'</div>';
+}
+
+function customAbilityCatalog(a){
+  const groups=groupAbilities(a.custom,x=>x.category,x=>({name:abilityKinds[x.category]?.[0]||x.category||'Personalizadas'}));
+  openModal('Habilidades personalizadas','<div class="ability-catalog-layout"><div class="ability-catalog-tools">'+
+    '<div class="skilltools">'+button('catalog','Voltar ao catálogo','btn')+'</div></div>'+
+    '<div class="ability-catalog-list custom-catalog-list" role="region" tabindex="0" aria-label="Lista de habilidades personalizadas">'+
+    (groups.length?groups.map(group=>'<section class="ability-subgroup" data-ability-tone="'+abilityTone(group.items[0])+'">'+
+      '<h4>'+esc(group.name)+'</h4>'+group.items.map(x=>catalogCard(a,x,'manage')).join('')+'</section>').join(''):
+      '<p class="empty">Nenhuma habilidade personalizada criada.</p>')+'</div></div>');
 }
 
 function catalogMatches(a,kinds,query){

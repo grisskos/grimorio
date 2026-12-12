@@ -129,6 +129,7 @@ const sheetFields = fields({
   restDiceUsed:value=>isRecord(value)&&Object.entries(value).every(([sides,count])=>
     ['8','10','12'].includes(sides)&&Number.isInteger(count)&&count>=0&&count<=30),
   soulMaxLoss:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
+  soulMaxBonus:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
   pvAdjust:number, peAdjust:number, defenseAdjust:number, soulAdjust:number,
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
   gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable})(value)&&

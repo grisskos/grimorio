@@ -20,7 +20,7 @@ function abilitySubgroup(a,x){
   if(x.category==='Origem')return 'Origem';
   if(x.category==='Base'||x.category==='Especialização')return x.className||a.className||'';
   if(legendCats.includes(x.category))return x.group||legendGroups[legendCats.indexOf(x.category)];
-  return x.group||(x.custom&&x.category!=='Personalizada'?'Personalizadas':'');
+  return x.group||(x.category!=='Personalizada'&&a.custom.includes(x)?'Personalizadas':'');
 }
 
 function groupAbilities(items,key,label){
@@ -105,7 +105,14 @@ function renderAbilityDetail(view,x,place){
     '<div class="detailacts">'+button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name)+
     (x.originCustom?button('cotraitedit',icon('edit')+'Editar','btn small',x.tid)+button('cotraitremove','Remover','btn small quiet',x.tid):'')+
     (!['Base','Origem'].includes(x.category)?button('forget','Retirar da ficha','btn small quiet',x.id):'')+
-    (a.custom.includes(x)?customAbilityActions(x,'sheet'):'')+'</div>'+(favorite?abilityOrderButtons(view,x):'');
+    (view.custom.has(x)?customAbilityActions(x,'sheet'):'')+'</div>'+(favorite?abilityOrderButtons(view,x):'');
+}
+
+function compactAbilitySummary(x,meta=''){
+  return '<summary><span><strong>'+esc(x.name)+'</strong>'+
+    (meta?'<small class="ability-summary-meta">'+esc(meta)+'</small>':'')+'</span>'+
+    (x.category!=='Origem'||abilityLevel(x)>1?'<span class="ability-level">NV. '+abilityLevel(x)+'</span>':'')+
+    abilityDisclosure+'</summary>';
 }
 
 function abilityRow(view,x,place){
@@ -113,27 +120,27 @@ function abilityRow(view,x,place){
   const editing=Boolean(x.id)&&inlineKey==='pick:'+x.id&&(inlineAbilityPlace||'sheet')===place;
   const forced=keepOpen===ck||Boolean(x.id)&&keepOpen===x.id;
   const open=view.expanded.has(rowKey)||editing||forced&&!favorite;
-  const detail=!favorite||open?renderAbilityDetail(view,x,place):'';
+  const lazy=favorite||x.originCustom||view.custom.has(x);
+  const detail=open||!lazy?renderAbilityDetail(view,x,place):'';
   return '<div class="ability-row" data-ability-tone="'+abilityTone(x)+'" data-ability-ref="'+esc(ref)+'"'+
     (favorite&&view.favorites.length>1?' draggable="true"':'')+'>'+favoriteStar(x,view.favorites.includes(ref))+
     '<details class="ability compact-ability" data-key="'+esc(ck)+'" data-ability-place="'+place+
     '" data-ability-row="'+esc(rowKey)+'"'+(!favorite?sheetEntryAttr('ability',ck):'')+(open?' open':'')+
-    '><summary><strong>'+esc(x.name)+'</strong>'+
-    (x.category!=='Origem'||abilityLevel(x)>1?'<span class="ability-level">NV. '+abilityLevel(x)+'</span>':'')+abilityDisclosure+
-    '</summary><div class="detail">'+detail+'</div></details></div>';
+    '>'+compactAbilitySummary(x)+'<div class="detail">'+detail+'</div></details></div>';
 }
 
-function abilityCategory(view,{id,title,iconName,items,tone,kind,empty,order}){
-  const favorite=id==='favorites',initial=items.length>0;
-  const groups=favorite?[{name:'',items}]:sortAbilityGroups(groupAbilities(items,x=>abilitySubgroup(view.sheet,x),
+function abilityCategory(view,{id,title,iconName,items,tone,kind,empty,order,subtitle,intro='',initial=items.length>0}){
+  const favorite=id==='favorites';
+  const groups=favorite||id==='custom-origin'?[{name:'',items}]:sortAbilityGroups(groupAbilities(items,x=>abilitySubgroup(view.sheet,x),
     x=>({name:abilitySubgroup(view.sheet,x)})),order);
   const content=groups.map(group=>'<div class="ability-subgroup">'+(group.name?'<h4'+
     (group.name==='Origem'?' data-ability-tone="origin"':'')+'>'+esc(group.name)+'</h4>':'')+
     (favorite?group.items:group.items.sort((a,b)=>abilityLevel(a)-abilityLevel(b))).map(x=>abilityRow(view,x,favorite?'favorite':'sheet')).join('')+'</div>').join('');
   return '<section class="ability-group'+(kind?' ability-group-add':'')+'" data-ability-tone="'+tone+'"><details class="ability-category"'+
     ' data-ability-category="'+id+'" data-default-open="'+initial+'"'+(abilityCategoryOpen(view,id,initial)?' open':'')+
-    '><summary><span class="ability-category-icon">'+icon(iconName)+'</span><span class="ability-category-title">'+esc(title)+
-    '</span><span class="ability-count">'+items.length+'</span>'+abilityDisclosure+'</summary><div class="ability-category-body">'+
+    '><summary><span class="ability-category-icon">'+icon(iconName)+'</span><span><span class="ability-category-title">'+esc(title)+
+    '</span>'+(subtitle?'<small class="ability-summary-meta">'+esc(subtitle)+'</small>':'')+'</span><span class="ability-count">'+
+    items.length+'</span>'+abilityDisclosure+'</summary><div class="ability-category-body">'+intro+
     (items.length?content:'<p class="empty">'+esc(empty)+'</p>')+'</div></details>'+
     (kind?button('catalog',icon('plus'),'ability-add',kind,'Adicionar em '+title.toLowerCase()):'')+'</section>';
 }
@@ -148,7 +155,7 @@ function abilitiesBody(a){
   const list=known(a),progress=abilityProgress(a),prefs=abilityPrefsKey(a),scope=prefs+'/'+activeCoreId(a);
   if(!openAbilityRows.has(scope))openAbilityRows.set(scope,new Set());
   const entries=new Map(list.filter(abilityRef).map(x=>[abilityRef(x),x]));
-  const view={sheet:a,prefs,scope,entries,expanded:openAbilityRows.get(scope),favorites:orderedAbilityFavorites(a,entries)};
+  const view={sheet:a,prefs,scope,entries,custom:new Set(a.custom),expanded:openAbilityRows.get(scope),favorites:orderedAbilityFavorites(a,entries)};
   abilityView=view;
   const legend=list.filter(x=>legendCats.includes(x.category)),custom=list.filter(x=>x.category==='Personalizada');
   const group=(id,title,iconName,tone,items,empty,kind,order)=>abilityCategory(view,{id,title,iconName,tone,items,empty,kind,order});
@@ -160,8 +167,11 @@ function abilitiesBody(a){
     '<div class="skilltools ability-toolbar"><span class="count">'+list.length+' '+(list.length===1?'habilidade':'habilidades')+' na ficha</span>'+
     button('catalog',icon('plus')+'Adicionar','add')+'</div>'+
     '<div data-ability-favorites>'+favoritesCategory(view)+'</div>'+
-    (a.origin===CUSTOM_ORIGIN?customOriginCard(a):'')+
-    group('base','Habilidades base','layers','base',list.filter(x=>x.category==='Base'||x.category==='Origem'),'Nenhuma habilidade base neste nível.',null,['Origem'])+
+    (a.origin===CUSTOM_ORIGIN?abilityCategory(view,{id:'custom-origin',title:originLabel(a),iconName:'user',tone:'origin',
+      subtitle:customOrigin(a).name?'Origem personalizada':'',intro:customOriginDetails(a),initial:false,
+      items:list.filter(x=>x.originCustom),empty:'Nenhuma característica disponível neste nível.'}):'')+
+    group('base','Habilidades base','layers','base',list.filter(x=>x.category==='Base'||x.category==='Origem'&&!x.originCustom),
+      'Nenhuma habilidade base neste nível.',null,['Origem'])+
     selectable('Especialização','Nenhuma habilidade de especialização escolhida.')+
     selectable('Aptidão',a.className==='Restringido'?'Restringidos não recebem aptidões amaldiçoadas.':'Nenhuma aptidão escolhida.')+
     selectable('Talento','Nenhum talento escolhido.')+
@@ -215,10 +225,10 @@ document.addEventListener('toggle',event=>{
     const expanded=abilityView.expanded;
     if(el.open){
       expanded.add(el.dataset.abilityRow);
-      if(el.dataset.abilityPlace==='favorite'){
-        const detail=el.querySelector(':scope > .detail');
+      const detail=el.querySelector(':scope > .detail');
+      if(!detail.firstElementChild){
         const ability=abilityView.entries.get(el.parentElement.dataset.abilityRef);
-        if(ability&&!detail.firstElementChild)detail.innerHTML=renderAbilityDetail(abilityView,ability,'favorite');
+        if(ability)detail.innerHTML=renderAbilityDetail(abilityView,ability,el.dataset.abilityPlace);
       }
     }else{
       expanded.delete(el.dataset.abilityRow);

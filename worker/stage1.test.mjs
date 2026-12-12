@@ -86,7 +86,7 @@ test('Arena fica privada, carrega sem cartas padrão e conserva retratos legados
   const policies=local('public/_headers').split(/\r?\n/).filter(line=>line.includes('Content-Security-Policy'));
   assert.equal(policies.filter(line=>line.includes(hash)).length,1);
   assert.ok(local('public/_headers').split('/mestre/arena/')[1].includes(hash));
-  assert.match(local('public/gm.js'),/href="\/mestre\/arena\/" target="_blank"/);
+  assert.match(local('public/gm-dashboard.js'),/href="\/mestre\/arena\/" target="_blank"/);
   assert.doesNotMatch(local('public/mestre/arena/index.html'),/src="\/(?:account|combat-tracker|gm)\.js"/);
 });
 

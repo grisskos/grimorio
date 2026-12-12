@@ -41,7 +41,7 @@ function originConfig(a){
   const nm=a.customName??customOrigin(a).name,picks=a.originSkills||[];
   return '<label>Nome da origem<input name="customName" maxlength="60" value="'+esc(nm)+'" placeholder="Ex.: Herdeiro do Pacto"></label>'+
    [0,1].map(i=>'<label>Perícia de origem '+(i+1)+'<select name="pick'+i+'"><option value="">Nenhuma</option>'+selectOpts(Rules.skills.map(s=>s.name),picks[i]||'')+'</select></label>').join('')+
-   '<p class="sectionhint">Descrição e características da origem ficam na aba Habilidades, junto das habilidades base.</p>';
+   '<p class="sectionhint">Edite a descrição e as características na seção da origem, na aba Habilidades.</p>';
  }
  const clan=originClan(a)||'Gojo',pool=originPool(a.origin,clan),mode=a.originMode||'Treinado',picks=a.originSkills||(a.demo?['Feitiçaria','Percepção']:[]);
  let html=a.origin==='Herdado'?select('Clã','clan',Object.keys(clans),clan)+select('Treinamento do clã','originMode',['Treinado','Mestre'],mode):'';
@@ -60,12 +60,11 @@ function rankButton(a,s,n){
  return '<button type="button" class="rank rank'+n+'" data-act="rank" data-v="'+esc(s.name)+'" data-rank="'+n+'" aria-label="'+word+' em '+esc(skillLabel(a,s.name))+'" aria-pressed="'+active+'" title="'+word+(originRank(a,s.name)===n?' pela origem':'')+'">'+(n===1?'T':'M')+'</button>';
 }
 
-// Cartão da origem personalizada na aba Habilidades: descrição e características editáveis.
-function customOriginCard(a){
+function customOriginDetails(a){
  const o=customOrigin(a);
- return '<div class="customorigin"><div class="cohead"><span class="iconbox">'+icon('user')+'</span><div><span class="micro">Origem personalizada</span><strong>'+esc(o.name||'Sem nome')+'</strong></div></div>'+
-  (o.description?'<p class="codesc">'+esc(o.description)+'</p>':'<p class="codesc empty">Descreva a origem: de onde o personagem vem, bônus em atributos e o que o torna único.</p>')+
-  '<div class="coacts">'+button('coedit',icon('edit')+'Editar origem','btn small')+button('cotraitnew',icon('plus')+'Característica','add small')+'</div></div>';
+ return '<div class="ability-origin-info">'+(o.description?'<p class="ability-origin-description">'+esc(o.description)+'</p>':'')+
+  '<div class="entryactions">'+button('coedit',icon('edit')+'Editar origem','btn small')+
+  button('cotraitnew',icon('plus')+'Característica','add small')+'</div></div>';
 }
 function coForm(){
  const o=customOrigin(c());

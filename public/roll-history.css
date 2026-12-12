@@ -38,7 +38,6 @@
 .bolt-ink{stroke:#08090c;stroke-width:2.7}
 .roll-crit,#rollcard.roll-crit{--roll-stroke:#ffe29a;--roll-ink:#211707;--roll-result:#eac46d;--roll-accent:#eac46d}
 .roll-fumble,#rollcard.roll-fumble{--roll-die:#08090c;--roll-stroke:#482027;--roll-ink:#ff414e;--roll-result:#ff414e;--roll-accent:#ff414e}
-.roll-critrange,#rollcard.roll-critrange{--roll-accent:var(--ofuda-d)}
 .roll-kokusen,#rollcard.roll-kokusen{--roll-stroke:#ff6574;--roll-ink:#08090c;--roll-result:#ff5365;--roll-accent:#ff6779}
 .roll-kokusen .die-reading{stroke:#f5f4ed;stroke-width:1.2}
 .roll-entry.roll-kokusen,#rollcard.roll-kokusen{background:#240f17;border-color:#792333;color:#f5f4ed}

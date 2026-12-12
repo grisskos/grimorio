@@ -252,6 +252,7 @@ test('combate coleta iniciativas concorrentes só das fichas convocadas e regist
   assert.equal((await master({action:'begin',combat:started.combat.id,revision:started.revision})).status,409);
   const ready=await (await master()).json();
   assert.deepEqual(ready.combat.entries.map(e=>e.name),['Aiko','Nara']);
+  assert.deepEqual(ready.combat.entries.map(e=>e.key),[ficha,other]);
 });
 
 test('Escudo desempata pela Destreza, abre a contagem no servidor e avança rodada ao fechar a ordem',async t=>{
@@ -656,7 +657,7 @@ test('PV negativos e os testes de morte persistem e sincronizam com o Escudo e o
   assert.deepEqual(linked.sheets[0].pv,{...pv,temp:0});
 });
 
-test('perda de alma máxima só pode ser escrita pelo mestre e acompanha a revisão da ficha',async t=>{
+test('ajustes de alma máxima são do mestre, exigem a regra de alma fixa e acompanham a revisão',async t=>{
   const a=api(t),sheet={id:'ficha',name:'Sirius',attrs:{},history:[],abilities:[],custom:[],soulDamage:25,soulWound:4};
   const payload={sheet,summary:{id:'ficha',soul:{value:75,max:100}},revision:null};
   const put=data=>a.request('/api/characters','PUT',data,'jogador');
@@ -674,11 +675,26 @@ test('perda de alma máxima só pode ser escrita pelo mestre e acompanha a revis
   assert.equal((await put({...payload,revision})).status,403);
   const playerDamage={...damaged,revision,sheet:{...damaged.sheet,soulDamage:25,soulWound:14},
     summary:{id:'ficha',soul:{value:65,max:90}}};
-  assert.equal((await put(playerDamage)).status,200);
+  const playerSaved=await put(playerDamage);
+  assert.equal(playerSaved.status,200);
   const {sheets}=await (await a.request('/api/master')).json();
   assert.equal(sheets[0].soulDamage,25);
   assert.equal(sheets[0].soulMaxLoss,10);
   assert.deepEqual(sheets[0].soul,playerDamage.summary.soul);
+  const restored={...playerDamage,revision:(await playerSaved.json()).revision,
+    sheet:{...playerDamage.sheet,soulMaxLoss:0,soulMaxBonus:20,soulDamage:55},
+    summary:{id:'ficha',soul:{value:65,max:120}}};
+  assert.equal((await put(restored)).status,403);
+  const result=await a.request('/api/master/sheet','PUT',restored);
+  assert.equal(result.status,200);
+  assert.equal((await a.bucket.head(ficha)).customMetadata.soulMaxLoss,undefined);
+  assert.equal((await a.bucket.head(ficha)).customMetadata.soulMaxBonus,'20');
+  restored.revision=(await result.json()).revision;
+  assert.equal((await put({...restored,sheet:{...restored.sheet,soulMaxBonus:0}})).status,403);
+  assert.equal((await put(restored)).status,200);
+  const master=(await (await a.request('/api/master')).json()).sheets[0];
+  assert.equal(master.soulMaxBonus,20);
+  assert.deepEqual(master.soul,restored.summary.soul);
 });
 
 test('valida IDs duplicados, referências inexistentes e atribuição em lote paginada',async t=>{

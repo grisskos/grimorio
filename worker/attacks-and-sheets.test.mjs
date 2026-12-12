@@ -47,6 +47,14 @@ function app(records=[]){
       const target={closest:selector=>selector==='[data-act]'?{dataset:{act,v,...data}}:null};
       for(const listener of listeners.get('click'))listener({target});
     },
+    toggleAbility(ref,open=true){
+      const root={dataset:{abilityView:run('abilityView.scope')}};
+      const detail={innerHTML:'',firstElementChild:null};
+      const target={open,isConnected:true,dataset:{abilityRow:'sheet/'+ref,abilityPlace:'sheet',key:ref},
+        parentElement:{dataset:{abilityRef:ref}},closest:()=>root,querySelector:()=>detail};
+      for(const listener of listeners.get('toggle'))listener({target});
+      return detail.innerHTML;
+    },
     change(form,name){for(const listener of listeners.get('change'))listener({target:{form,name,dataset:{}}})},
     submit(form){for(const listener of listeners.get('submit'))listener({target:form,preventDefault(){}})}
   };
@@ -100,6 +108,25 @@ test('aba vazia e catálogo por nível mantêm busca, categorias e controles ori
   assert.equal(node('#catlist').scrollTop,0);
 });
 
+test('origem homebrew recolhe a descrição e abre características no formato da aba Habilidades',()=>{
+  const {run,toggleAbility}=app();
+  run(`const actor=fresh();actor.origin=CUSTOM_ORIGIN;actor.level=3;
+    actor.customOrigin={name:'Personificação <do Pecado>',description:'Origem com <b>bônus</b>',traits:[
+      {id:'pacto',name:'Pacto',description:'Descrição do pacto',level:1},
+      {id:'futuro',name:'Despertar',description:'Traço futuro',level:5}
+    ]};state={sheets:[actor],active:actor.id}`);
+  const html=run('abilitiesBody(actor)');
+  assert.match(html,/data-ability-category="custom-origin" data-default-open="false"><summary>/);
+  assert.match(html,/Personificação &lt;do Pecado&gt;[\s\S]+Origem com &lt;b&gt;bônus&lt;\/b&gt;/);
+  assert.match(html,/data-act="coedit"[\s\S]+data-act="cotraitnew"/);
+  assert.equal(html.split('data-ability-row="sheet/origem-pacto"').length-1,1);
+  assert.doesNotMatch(html,/Descrição do pacto|Despertar/);
+  assert.match(toggleAbility('origem-pacto'),/Descrição do pacto[\s\S]+data-act="cotraitedit"[\s\S]+data-act="cotraitremove"/);
+  assert.match(run('abilitiesBody(actor)'),/data-sheet-entry="ability:origem-pacto" open/);
+  toggleAbility('origem-pacto',false);
+  assert.doesNotMatch(run('abilitiesBody(actor)'),/Descrição do pacto/);
+});
+
 test('Escudo cadastra e edita um ataque privado, e só dobra os dados-base no crítico',()=>{
   const ui=app(),{run,node,click,submit,requests}=ui;
   run(`const savedMasterAttacks=new Map();
@@ -138,7 +165,9 @@ test('personalizadas dos quatro tipos podem ser editadas na ficha e excluídas d
       data:{name:'Poder da mesa',description:'Original',category:kind,level:kind==='Lendária'?'22':'1'}});
     const id=run('actor.custom[0].id');
     assert.equal(run('actor.abilities[0]'),id);
-    assert.match(node('#main').innerHTML,new RegExp('data-act="customedit" data-v="sheet/'+id+'"'));
+    const editButton=new RegExp('data-act="customedit" data-v="sheet/'+id+'"');
+    assert.doesNotMatch(node('#main').innerHTML,editButton);
+    assert.match(ui.toggleAbility(id),editButton);
     click('customedit','sheet/'+id);
     assert.match(node('#dialogbody').innerHTML,/name="name" value="Poder da mesa"/);
     assert.match(node('#dialogbody').innerHTML,/>Original<\/textarea>/);
@@ -153,6 +182,7 @@ test('personalizadas dos quatro tipos podem ser editadas na ficha e excluídas d
     assert.equal(run('actor.abilities.length'),0);
     assert.equal(run('actor.custom.length'),1);
     click('catalog',kind==='Lendária'?'Lendário':kind);
+    assert.match(node('#catlist').innerHTML,/<details class="ability compact-ability"><summary>/);
     assert.match(node('#catlist').innerHTML,new RegExp('data-act="customremove" data-v="catalog/'+id+'"'));
     click('customremove','catalog/'+id);
     assert.match(node('#dialogbody').innerHTML,/Excluir <strong>Poder revisado<\/strong>/);
@@ -189,6 +219,7 @@ test('gerenciar personalizadas alcança registros bloqueados e legados e respeit
   assert.doesNotMatch(node('#catlist').innerHTML,/Poder futuro|Poder eterno/);
   click('custommanage');
   assert.match(node('#dialogbody').innerHTML,/Poder legado[\s\S]+Poder futuro[\s\S]+Poder eterno/);
+  assert.equal(node('#dialogbody').innerHTML.split('<details class="ability compact-ability"><summary>').length-1,3);
   click('customedit','manage/futuro');
   submit({id:'custom',dataset:{...form,entry:'futuro'},
     data:{name:'Aptidão arquivada',description:'Descrição nova',category:'Aptidão',level:'1'}});
@@ -470,12 +501,12 @@ test('Escudo agrupa ações secundárias, mantém os recursos e escapa nomes no 
     gmCard({key:'escudo/jogador/ficha',name:'<b>Adrian</b>',account:'jogador',level:20,ca:36,
       pv:box,pe:box,stamina:box,soul:box,soulDamage:20,soulMaxLoss:10,history:[{name:'Ataque',expr:'1d20',total:10}]});
   `);
-  assert.match(html,/class="gm-card-toolbar".*data-gmmesa=.*data-act="gmopen"/);
+  assert.match(html,/data-disclosure="character"><summary[^>]*>[\s\S]*data-act="gmopen"[\s\S]*data-gmmesa=/);
   assert.match(html,/&lt;b&gt;Adrian&lt;\/b&gt;/);
-  assert.match(html,/class="resource stamina"/);
+  assert.match(html,/class="gm-resource stamina"/);
   assert.match(html,/70 <small>\/ 90/);
-  assert.match(html,/data-disclosure="options"><summary>Opções<\/summary>.*data-act="gmrelations".*data-act="gmsoulloss".*data-act="gmdelete"/);
-  assert.match(html,/data-disclosure="rolls"><summary>Últimas rolagens <small>1<\/small>/);
+  assert.match(html,/data-disclosure="options"><summary>Opções<\/summary>.*data-act="gmrelations".*data-act="gmsoulmax".*data-act="gmdelete"/);
+  assert.match(html,/data-disclosure="rolls"><summary[^>]*>Últimas rolagens <small>1<\/small>/);
   const combat=a.run(`gmCombatPanel({loaded:true,combat:{phase:'initiative',ready:1,total:1,
     entries:[{id:'p',name:'<img src=x>',roll:{total:18,dex:2}}]}})`);
   assert.match(combat,/&lt;img src=x&gt;/);
@@ -525,6 +556,44 @@ test('iniciativa muda em linha no card, restaura o modificador e mantém o turno
   a.run('playerEncounter.combat=null;paintPlayerEncounter()');
   assert.equal(notice.textContent,'Iniciativa');
   assert.equal(a.node('#combat-turn').hidden,true);
+});
+
+test('ajuste rápido do Escudo aplica RD antes dos temporários e usa a revisão atual sem repetir conflito',async()=>{
+  const {run,node}=app(),form=node('#quick-test');
+  form.dataset.gmQuick='escudo/jogador/ficha';form.elements={amount:{value:'10'},applyRd:{checked:true}};
+  run(`const keyForTest='escudo/jogador/ficha',actor={...fresh(),id:'ficha',tempPV:4,ext:{rd:3}};
+    const mesa={id:'mesa',house:{lockedSoul:true,stamina:true}};
+    gmView=true;permitted=true;gmPaint=()=>{};refreshGM=()=>{};
+    actor[campaignOverride]=mesa;
+    gmData.sheets=[{...summary(actor),key:keyForTest,revision:'r0'}];
+    const sent=[];let revision='r1',saved=actor,conflict=false;
+    apiFetch=async (_path,options)=>{
+      if(options.method!=='PUT')return {ok:true,json:async()=>({sheet:structuredClone(saved),campaign:mesa,revision})};
+      const body=JSON.parse(options.body);sent.push(body);
+      if(conflict)return {ok:false,status:409};
+      saved=body.sheet;revision='r'+(sent.length+1);return {ok:true,json:async()=>({revision})};
+    }`);
+  await run('gmSubmitQuick($("#quick-test"),"pv:sub")');
+  assert.equal(run('sent[0].revision'),'r1');
+  assert.equal(run('sent[0].sheet.tempPV'),0);
+  assert.equal(run('sent[0].sheet.damage'),3);
+  assert.equal(run('gmData.sheets[0].revision'),'r2');
+  assert.match(run('sent[0].sheet.resourceJournal[0].label'),/Ajuste de PV/);
+  assert.match(node('#quick-test output').textContent,/Ajuste salvo/);
+  form.elements.amount.value='1';
+  await run('gmSubmitQuick($("#quick-test"),"pv:sub")');
+  assert.equal(run('sent.length'),1);
+  run('conflict=true');
+  await run('gmSubmitQuick($("#quick-test"),"soul:sub")');
+  assert.equal(run('sent.length'),2);
+  assert.equal(run('sent[1].revision'),'r2');
+  assert.equal(run('gmData.sheets[0].soul.value'),100);
+  assert.match(node('#quick-test output').textContent,/ficha mudou durante o ajuste/);
+  run('let queued=0;gmQueue=()=>{queued++};gmEdit={key:keyForTest,campaign:mesa};state={sheets:[saved],active:saved.id}');
+  await run('gmSubmitQuick($("#quick-test"),"soul:sub")');
+  assert.equal(run('queued'),1);
+  assert.equal(run('sent.length'),2);
+  assert.equal(run('c().soulDamage'),1);
 });
 
 test('Relações fica disponível somente nas campanhas que habilitam a regra e os dados guardados reaparecem',()=>{
@@ -1201,6 +1270,21 @@ test('Kokusen identifica só o dado de ativação, anima uma vez e mantém o his
   assert.match(read('roll-history.css'),/prefers-reduced-motion:reduce[\s\S]*#rollcard\s*\*[\s\S]*animation:none/);
 });
 
+test('margem crítica de arma reaproveita o dado dourado e mantém o rótulo próprio',()=>{
+  const {run,node}=app();
+  run("const hit={name:'Acerto · Espada',face:18,sides:20,total:23,critFrom:18,expr:'2d20 com vantagem [6, 18] · +5 DES'}");
+  run('showRoll(null,hit)');
+  assert.equal(node('#rollcard').className,'roll-crit roll-live');
+  assert.match(node('#rollcard').innerHTML,/stop-color="#FFE5A0"/);
+  assert.match(node('#rollcard').innerHTML,/<div class="rolltag">Margem de crítico<\/div>/);
+  const card=run("rollCardHtml(hit,'ataque','Feiticeira')");
+  assert.match(card,/class="roll-entry roll-crit"/);
+  assert.match(card,/class="roll-chip roll-crit">18<\/span>/);
+  assert.match(card,/class="roll-chip discarded"[^>]*>6<\/span>/);
+  assert.doesNotMatch(card,/roll-live/);
+  assert.doesNotMatch(run("rollCardHtml({...hit,critFrom:19},'ataque','Feiticeira')"),/roll-crit|#FFE5A0/);
+});
+
 test('histórico é compacto e mantém rerrolagens, explosões, ajustes e custos do registro',()=>{
   const {run}=app();
   assert.equal(run("compactRollText(rollBreakdown({expr:'1d20 [12] + 20',face:12,sides:20}))"),'1d20 + 20');
@@ -1525,7 +1609,7 @@ test('regras por campanha prevalecem sobre preferências antigas e integram PE e
   assert.match(a.node('#main').innerHTML,/data-v="soul:-1"/);
   assert.match(a.node('#main').innerHTML,/id="resform" data-type="soul"/);
   assert.match(a.node('#main').innerHTML,/data-pct="77\.78"/);
-  assert.doesNotMatch(a.node('#main').innerHTML,/data-v="ext:soulmax"|data-act="gmsoulloss"/);
+  assert.doesNotMatch(a.node('#main').innerHTML,/data-v="ext:soulmax"|data-act="gmsoulmax"/);
   a.click('resource','soul:-1');
   assert.equal(a.run('soulState(actor).cur'),69);
   a.run("applyRes(actor,'soul','set',200)");
@@ -1562,6 +1646,47 @@ test('a regra de alma mantém 100 de base, aplica a habilidade lendária e deixa
   const card=a.run(`gmData.mesas={tables:[mesa],assign:{chave:'mesa'}};
     gmCard({...summary(actor),key:'chave',soulDamage:35,soulMaxLoss:10})`);
   assert.match(card,/>80 <small>\/ 115<\/small>/);
+  a.run("actor.abilities.push('melhoria-de-alma');changeGmSoulMax(actor,'increase',5)");
+  assert.equal(a.run('soulState(actor).max'),135);
+  assert.equal(a.run('soulState(actor).cur'),95);
+});
+
+test('o Escudo reduz, devolve e aumenta a alma máxima sem curar a alma atual',async()=>{
+  const {run,click,node}=app();
+  const key='escudo/jogador/ficha';
+  run([
+    "const actor={...fresh(),id:'ficha',soulDamage:10}",
+    "const campaign={id:'mesa',house:{lockedSoul:true,legendary:true}}",
+    "const sheetKey='escudo/jogador/ficha';let savedSheet=actor,revision='r1';const adjustments=[]",
+    "gmView=true;permitted=true;gmPaint=()=>{}",
+    "gmData.mesas={tables:[campaign],assign:{[sheetKey]:'mesa'}}",
+    "gmData.sheets=[{key:sheetKey,name:'Alma',soul:{value:90,max:100},soulDamage:10}]",
+    "apiFetch=async (path,options)=>{if(options?.method==='PUT'){const body=JSON.parse(options.body);adjustments.push(body);savedSheet=body.sheet;revision='r'+(adjustments.length+1);return {ok:true,json:async()=>({revision})}}return {ok:true,json:async()=>({sheet:structuredClone(savedSheet),campaign,revision})}}"
+  ].join(';\n'));
+  const apply=async (operation,amount)=>{
+    click('gmsoulmax',key);
+    assert.match(node('#dialogbody').innerHTML,/Devolver pontos retirados.*Aumentar máximo/);
+    const form=node('#gmsoulmaxform');
+    form.dataset.key=key;
+    form.elements={operation:{value:operation},amount:{value:String(amount)}};
+    await run('gmSubmitSoulMax($("#gmsoulmaxform"))');
+    return JSON.parse(run('JSON.stringify(adjustments.at(-1))'));
+  };
+  const reduced=await apply('reduce',30);
+  assert.deepEqual(reduced.summary.soul,{value:70,max:70});
+  assert.equal(reduced.sheet.soulMaxLoss,30);
+  const restored=await apply('restore',40);
+  assert.deepEqual(restored.summary.soul,{value:70,max:100});
+  assert.equal(restored.sheet.soulMaxLoss,0);
+  const increased=await apply('increase',20);
+  assert.deepEqual(increased.summary.soul,{value:70,max:120});
+  assert.equal(increased.revision,'r3');
+  assert.equal(increased.sheet.soulMaxBonus,20);
+  assert.match(increased.sheet.resourceJournal[0].label,/aumentada pelo mestre/);
+  const zero=await apply('reduce',120);
+  assert.deepEqual(zero.summary.soul,{value:0,max:0});
+  assert.match(run('gmCard(gmData.sheets[0])'),/data-act="gmsoulmax"/);
+  assert.deepEqual((await apply('restore',5)).summary.soul,{value:0,max:5});
 });
 
 test('Estamina segue a especialização de cada nível e os marcos de crescimento lendário',()=>{
@@ -1639,7 +1764,7 @@ test('Restringido mantém um único saldo de Estamina e usa a barra verde para g
   assert.equal(a.run('actor.tempPE'),0);
   assert.match(a.run('lastRoll.expr'),/Gasto de 2 de estamina/);
   const gm=a.run(`gmCard({key:'escudo/jogador/ficha',name:'Lutadora',cls:'Restringido',level:1,pe:{value:10,max:12}})`);
-  assert.match(gm,/class="resource stamina".*>Estamina<.*10 <small>\/ 12/);
+  assert.match(gm,/class="gm-resource stamina".*>Estamina<.*10 <small>\/ 12/);
 });
 
 test('ataques normais, armas e técnicas marciais gastam o custo configurado somente no acerto',()=>{

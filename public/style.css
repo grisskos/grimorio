@@ -570,42 +570,10 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 .uniqueench small{font-size:12px;font-weight:700;color:#4f3870}
 .entryrow .detail{font-family:var(--ui);font-size:14px}
 
-/* Escudo do mestre */
-#gmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;align-items:start}
-.gm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,360px);gap:16px;align-items:start}
-.gm-layout .col,.gm-tools{min-width:0}
-.gm-tools .panel h2{margin:0 0 10px}
-.gm-tools .skilltools h2{margin:0}
-.gm-share{display:flex;align-items:center;gap:8px}
-.gm-share input{flex:none}
-.gm-attack{padding-block:12px;border-top:1px solid var(--line)}
-.gm-attack:last-child{padding-bottom:0}
-.gm-attack h3{margin:0;font-size:15px;overflow-wrap:anywhere}
-.gm-attack p{margin:4px 0 8px;color:var(--muted);overflow-wrap:anywhere}
 .table-rolls-toggle{display:flex;gap:8px;align-items:center;background:transparent;border:0;padding:0;font:inherit;font-weight:700;width:100%;text-align:left}
 .table-rolls-toggle .ico{color:var(--gold)}
 .table-rolls-campaign{font-size:13px;color:var(--muted);margin:7px 0}
 .table-rolls-list{max-height:24rem;overflow:auto;overscroll-behavior:contain}
-@media(max-width:900px){.gm-layout{grid-template-columns:minmax(0,1fr)}}
-.gmcard{max-width:560px}
-.gmcard h2{font-size:24px}
-.gmcard .resource{padding-top:10px}
-.gmcard .number{margin-left:auto;font:700 22px var(--display)}
-.gmcard .number small{font:500 14px var(--ui);color:var(--muted)}
-.gmcard .number .temp{font:700 12px var(--ui);color:var(--ofuda-d);background:var(--ofuda-l);border-radius:999px;padding:1px 6px;margin-left:5px;vertical-align:3px}
-.gmcard .track .fill,.gmcard .track i{background:var(--blood);position:static;height:100%}
-.gmcard .energy .track i{background:var(--cursed)}
-.gmcard .stamina .track i{background:var(--jade)}
-.gmcard .soul .track i{background:var(--soul)}
-.cabox{display:grid;justify-items:center;border:1px solid var(--line);padding:4px 12px;border-radius:var(--r-ctl);font-size:12px;color:var(--muted)}
-.cabox b{font:700 24px var(--display);color:var(--ink)}
-.gmcard .topgap{margin:16px 0 8px}
-#gmstatus{margin-bottom:16px}
-.gmtags{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px}
-.gmtags .state{font-size:12px;font-weight:700;color:#fff;padding:2px 8px;border-radius:999px}
-.gmtags .hurt{background:#8f1d22}
-.gmtags .soul{background:#4f3870}
-.gmtags .dead{background:#0d0d10}
 
 footer{margin:30px auto 20px;border-top:1px solid var(--line);padding:13px 0;display:flex;justify-content:space-between;gap:15px;color:var(--muted);font-size:12.5px}
 
@@ -903,17 +871,6 @@ h1 .inlinput{width:min(100%,18ch);padding:0 8px;font-size:inherit;line-height:1.
 a.techlink{text-decoration:none;color:inherit;border-bottom:1px dashed var(--line)}
 .ability summary:has(.abpend):after{margin-left:8px}
 
-/* Origem personalizada */
-.customorigin{margin-top:16px;padding:12px 14px;border:1px solid var(--line-2);border-left:3px solid var(--soul);border-radius:var(--r-tile);background:var(--white)}
-.cohead{display:flex;align-items:center;gap:11px}
-.cohead .iconbox{width:34px;height:34px;display:grid;place-items:center;border-radius:var(--r-ctl);background:var(--soul-l);color:var(--soul);flex:none}
-.cohead strong{display:block;font:600 18px/1.15 var(--display)}
-.cohead .micro{display:block}
-.codesc{white-space:pre-wrap;margin:8px 0 0 45px;font:400 14.5px/1.6 var(--rules);color:var(--rules-ink)}
-.codesc.empty{font:400 13.5px/1.5 var(--ui);color:var(--muted)}
-.coacts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0 45px}
-@media(max-width:650px){.codesc,.coacts{margin-left:0}}
-
 /* Invocações */
 .pagetools{margin-bottom:12px}
 .summonform{margin-bottom:18px}
@@ -988,61 +945,10 @@ a.techlink{text-decoration:none;color:inherit;border-bottom:1px dashed var(--lin
 @media(max-width:650px){.summonform .attrsedit{grid-template-columns:repeat(3,minmax(0,1fr))}.sitemrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Escudo do mestre: mesas, seleção, retrato no canto e edição da ficha do jogador */
-.gmmesas{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px;align-items:center}
-.gmmesa{padding:7px 12px;background:var(--white);font:600 15px var(--display);color:var(--ink-2)}
-.gmmesa small{font:600 12px var(--ui);color:var(--muted);background:var(--paper-3);border-radius:999px;padding:0 7px;margin-left:4px}
-.gmmesa[aria-selected=true]{background:var(--uniform);border-color:var(--uniform);color:#f4f2ec}
-.gmmesa[aria-selected=true] small{background:var(--uniform-3);color:#d9d6cc}
-.gmmesaadd{display:inline-flex;align-items:center;gap:5px;border-style:dashed;color:var(--blood);font-weight:600}
-.gmselbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;padding:8px 12px;border:1px solid var(--line-2);border-radius:var(--r-tile);background:var(--paper)}
-.gmselbar:has(b){border-color:var(--blood);background:var(--blood-l)}
-.gmselbar label{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600}
-.gmselbar select{padding:5px 8px}
-.gmcard{position:relative;transition:box-shadow .12s}
-.gmcard.selected{box-shadow:0 0 0 2px var(--blood)}
-.gm-card-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
-.gm-card-toolbar [data-act=gmopen]{flex:none;white-space:nowrap}
-.gmtop{display:flex;align-items:center;gap:10px;margin-bottom:7px}
-.gmthumb{width:58px;height:58px;flex:none;border-radius:9px;overflow:hidden;background:var(--uniform);display:grid;place-items:center;box-shadow:0 0 0 2px var(--white),0 0 0 3px var(--line)}
-.gmthumb img{width:100%;height:100%;object-fit:cover;display:block}
-.gmthumb .sigil{width:100%;min-height:0}
-.gmthumb .sigil svg{width:34px;height:34px}
-.gmname{min-width:0;flex:1}
-.gmname .micro{display:block;overflow-wrap:anywhere}
-.gmname h2{overflow-wrap:anywhere}
-.gm-card-aside{display:grid;justify-items:end;gap:4px;align-self:start;flex:none}
-.gm-card-aside .cabox{padding:2px 6px;min-width:36px;font-size:10px;line-height:1.1}
-.gm-card-aside .cabox b{font-size:19px;line-height:1.05}
-.gmcheck{display:grid;place-items:center;min-width:30px;min-height:28px}
-.gmcheck input{width:17px;height:17px;margin:0;accent-color:var(--blood)}
-.gmmesasel{min-width:0;flex:0 1 165px}
-.gmmesasel select{min-width:0;width:100%;padding:6px;font-size:13px;text-overflow:ellipsis}
-.gmoptions{margin-top:12px}
-.gmrolls{margin-top:6px}
-.gmcard details.gmoptions>summary,.gmcard details.gmrolls>summary{border-style:solid}
-.gmrolls summary{cursor:pointer;font:600 14px var(--ui);color:var(--ink-2)}
-.gmrolls summary small{font-weight:600;color:var(--muted);margin-left:4px}
-.gmcard .entryactions{margin-top:7px}
-.gm-encounter{margin:0 0 15px;border-color:var(--ofuda-line)}
-.encounter-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.encounter-heading h2,.gm-encounter>h2{font-size:22px}
-.encounter-state{font-weight:600;color:var(--ofuda-d)}
-.encounter-actions,.encounter-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-.encounter-order{list-style:none;margin:10px 0 0;padding:0;max-height:min(440px,55dvh);overflow:auto;overscroll-behavior:contain}
-.encounter-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,auto) auto;align-items:center;gap:8px;padding:6px 4px;border-top:1px solid var(--line-2)}
-.encounter-entry.is-current{background:var(--ofuda-l);border-radius:var(--r-ctl);padding-inline:8px}
-.encounter-entry-name{display:flex;align-items:baseline;gap:5px 8px;flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}
-.encounter-entry-name small,.encounter-result small,.encounter-pending{font-size:12px;color:var(--muted)}
-.encounter-result{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.encounter-score{font:700 22px/1 var(--display)}
 .player-combat{position:sticky;top:0;z-index:23;width:min(1480px,94%);margin:8px auto;padding:8px 11px;border:1px solid var(--ofuda-line);border-radius:var(--r-tile);background:var(--paper);box-shadow:0 2px 8px #0002;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .player-combat strong{color:var(--ofuda-d);overflow-wrap:anywhere}
 .player-combat small{display:block;color:var(--muted)}
 .player-combat.is-turn{background:var(--ofuda-l)}
-@media(max-width:540px){
-  .encounter-entry{grid-template-columns:minmax(0,1fr) auto}
-  .encounter-row-actions{grid-column:1/-1}
-}
 .gmeditbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:center;padding:9px 4%;background:var(--ofuda-l);border-bottom:2px solid var(--ofuda);color:var(--ofuda-d);font-size:14px}
 .gmeditbar .ico{width:16px;height:16px;margin-right:6px}
 .gmeditbar b{color:var(--ink)}
@@ -1081,8 +987,8 @@ html[data-theme=dark] .dicecontrols .inlinput{background:var(--white)}
 html[data-theme=dark] .gmtags .dead{background:#000;box-shadow:inset 0 0 0 1px #555}
 html[data-theme=dark] .gmthumb{box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--line)}
 html[data-theme=dark] .sprev{background:#0f1118;border:1px solid var(--line)}
-html[data-theme=dark] .techtab[aria-selected=true],html[data-theme=dark] .gmmesa[aria-selected=true]{background:#3a4158;border-color:#4b5470}
-html[data-theme=dark] .ability .iconbox,html[data-theme=dark] .cohead .iconbox{background:var(--paper-3)}
+html[data-theme=dark] .techtab[aria-selected=true]{background:#3a4158;border-color:#4b5470}
+html[data-theme=dark] .ability .iconbox{background:var(--paper-3)}
 html[data-theme=dark] .profile-art .sigil{filter:brightness(.9)}
 html[data-theme=dark] img{color-scheme:normal}
 @media(prefers-reduced-motion:no-preference){html.themeswap *{transition:background-color .2s,border-color .2s,color .2s!important}}

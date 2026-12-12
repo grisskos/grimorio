@@ -33,17 +33,23 @@ function gmCombatPanel(view){
     (canBegin?button('encounterbegin','Começar rodada 1','add small'):'');
   const turnBtns=seconds?'':((e.round>1||e.turn>0)?button('encounterprevious','Turno anterior','btn small'):'')+
     button('encounternext','Próximo turno','add small');
+  const sheets=new Map(gmVisible().map(sheet=>[sheet.key,sheet]));
   const order=e.entries.map(entry=>{
     const tied=entry.roll&&e.entries.filter(other=>other.roll?.total===entry.roll.total&&other.roll.dex===entry.roll.dex).length>1;
     const current=!ready&&!seconds&&e.current?.id===entry.id;
+    const sheet=sheets.get(entry.key),name=sheet?gmName(sheet):entry.name;
+    const tags=sheet?gmTags({...sheet,soul:gmSoulSummary(sheet,gmCampaign(entry.key))}):'';
+    const latest=sheet?.history?.[0],kokusen=latest&&rollTone(latest)==='kokusen';
     const score=entry.roll?'<strong class="encounter-score">'+esc(entry.roll.total)+'</strong><small>DES '+sign(entry.roll.dex)+'</small>':
       '<span class="encounter-pending">Aguardando</span>';
     const tools=ready?'<div class="encounter-row-actions">'+
       button('encounterscore','Definir','btn quiet small',entry.id,'Definir iniciativa de '+entry.name)+
       (tied?button('encountertie',entry.tie==null?'Desempate':'Posição '+entry.tie,'btn small',entry.id,'Desempate de '+entry.name):'')+
       button('encounterremove',icon('x'),'iconbtn',entry.id,'Retirar '+entry.name+' do combate')+'</div>':'';
-    return '<li class="encounter-entry'+(current?' is-current':'')+'"'+(current?' aria-current="step"':'')+'><div class="encounter-entry-name"><b>'+esc(entry.name)+'</b>'+
-      (entry.npc?'<small>NPC</small>':'')+(current?'<small>Em turno</small>':'')+'</div><div class="encounter-result">'+score+'</div>'+tools+'</li>';
+    return '<li class="encounter-entry'+(current?' is-current':'')+'"'+(current?' aria-current="step"':'')+'><div class="gm-turn-identity">'+
+      (sheet?gmThumb(sheet):'')+'<div class="encounter-entry-name"><b>'+esc(name)+'</b>'+
+      (entry.npc?'<small>NPC</small>':'')+(current?'<small>Em turno</small>':'')+'</div><div class="encounter-result">'+score+'</div></div>'+
+      tags+(kokusen?'<span class="gm-kokusen">KOKUSEN</span>':'')+tools+'</li>';
   }).join('');
   return '<div class="encounter-heading"><div><h2>Combate da mesa</h2><p class="encounter-state" role="status">'+esc(status)+'</p></div><div class="encounter-actions">'+
     (ready?initiativeBtns:turnBtns)+button('encounterend','Encerrar','btn quiet small')+'</div></div>'+error+
@@ -54,20 +60,21 @@ function gmCombatPanel(view){
 function paintGmEncounter(){
   const el=$('#gmcombat');if(!el)return;
   const view=gmEncounter;
+  if(typeof paintGmCombatStatus==='function')paintGmCombatStatus(gmView?view:null);
   if(!view||!gmView){el.hidden=true;return}
   el.hidden=false;
   view.paintedSecond=encounterSeconds(view);
   const html=gmCombatPanel(view);
   if(view.painted===el&&view.html===html)return;
   const focus=el.contains(document.activeElement)?document.activeElement.dataset:null;
-  const scroll=el.querySelector('.encounter-order')?.scrollTop||0;
+  const scroll=el.querySelector('.encounter-order')?.scrollLeft||0;
   el.innerHTML=html;view.painted=el;view.html=html;
   const order=el.querySelector('.encounter-order'),active=order?.querySelector('.is-current');
-  if(order)order.scrollTop=scroll;
+  if(order)order.scrollLeft=scroll;
   if(active){
     const area=order.getBoundingClientRect(),row=active.getBoundingClientRect();
-    if(row.bottom>area.bottom)order.scrollTop+=row.bottom-area.bottom;
-    else if(row.top<area.top)order.scrollTop-=area.top-row.top;
+    if(row.right>area.right)order.scrollLeft+=row.right-area.right;
+    else if(row.left<area.left)order.scrollLeft-=area.left-row.left;
   }
   if(focus?.act){
     const next=[...el.querySelectorAll('[data-act]')].find(b=>b.dataset.act===focus.act&&b.dataset.v===focus.v);

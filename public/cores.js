@@ -2,7 +2,7 @@ const mutantOrigin='Corpo Amaldiçoado Mutante';
 const coreSlots={primary:'Núcleo primário',second:'Segundo núcleo',third:'Terceiro núcleo'};
 const sharedCoreFields=new Set([
   'id','name','kind','origin','level','legendary','house','gear','history','buffs','relationships','npcRelationSession','registry','statePortraits','demo',
-  'damage','spent','tempPV','tempPE','staminaSpent','tempStamina','restDiceUsed','resourceJournal','deathSaves','soulDamage','soulWound','soulMaxLoss','pvAdjust','peAdjust','soulAdjust','coreId','cores'
+  'damage','spent','tempPV','tempPE','staminaSpent','tempStamina','restDiceUsed','resourceJournal','deathSaves','soulDamage','soulWound','soulMaxLoss','soulMaxBonus','pvAdjust','peAdjust','soulAdjust','coreId','cores'
 ]);
 
 const isMutant=a=>a?.origin===mutantOrigin;

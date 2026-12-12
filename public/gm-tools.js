@@ -1,5 +1,6 @@
 const masterRolls=[];
 let masterShareTable=null;
+let masterDiceCount='1';
 const gmAttackStorage=()=> 'grimorio-master-attacks:'+account;
 const gmAttackId=/^[a-z0-9-]{1,64}$/i;
 
@@ -22,7 +23,25 @@ function trackMasterTools(table){
 }
 function paintMasterRoller(){
   const host=$('#gm-roller');
-  if(host)host.innerHTML=dicePanel(null);
+  if(!host)return;
+  const focus=host.contains?.(document.activeElement)?document.activeElement.dataset:null;
+  host.innerHTML=dicePanel(null,{beforeRoll:'<label class="gm-dice-count" for="gm-dice-count">Quantidade<input id="gm-dice-count" '+
+    'type="number" inputmode="numeric" min="1" max="100" step="1" required value="'+esc(masterDiceCount)+'"></label>',
+    rollButton:button('gm-roll',icon('dice')+'<span>'+masterRollLabel()+'</span>','rollbtn')});
+  if(focus?.act)[...host.querySelectorAll('[data-act]')].find(btn=>btn.dataset.act===focus.act&&btn.dataset.v===focus.v)?.focus({preventScroll:true});
+}
+function masterRollLabel(){
+  const count=Number(masterDiceCount),prefix=count>1&&count<=100?count:'';
+  const dice=!prefix&&die===20&&advMode!=='normal'?'2d20 com '+advMode:prefix+'d'+die;
+  return 'Rolar '+dice+(modifier?' '+sign(modifier):'');
+}
+function rollMasterDice(){
+  const input=$('#gm-dice-count'),count=Number(input.value);
+  if(!input.reportValidity()||!Number.isSafeInteger(count)||count<1||count>100){input.focus();return}
+  if(count===1){roll('Rolagem livre',die,modifier);return}
+  const {total,parts}=resolvePool([{direction:1,count,sides:die}],0,false);
+  recordMasterRoll({name:'Rolagem livre',total:total+modifier,sides:die,
+    expr:parts[0]+(modifier?' '+sign(modifier):''),free:true});
 }
 function paintMasterAttacks(){
   const host=$('#gm-attacks'),attacks=masterAttacks();
@@ -73,6 +92,7 @@ function masterAttackForm(entry){
 document.addEventListener('click',event=>{
   const element=event.target.closest('[data-act]');
   const act=element?.dataset.act;
+  if(act==='gm-roll'&&gmView&&permitted){rollMasterDice();return}
   if(!act?.startsWith('gm-attack-')||!gmView||!permitted)return;
   const id=element.dataset.v,attacks=masterAttacks(),x=attacks.find(entry=>entry.id===id);
   if(act==='gm-attack-new'){masterAttackForm();return}
@@ -89,6 +109,14 @@ document.addEventListener('click',event=>{
   }
   try{recordMasterRoll(attackRoll(null,x,false,act!=='gm-attack-hit',rnd,act==='gm-attack-critical'))}
   catch(error){notify(error.message)}
+});
+document.addEventListener('input',event=>{
+  if(event.target.id!=='gm-dice-count')return;
+  masterDiceCount=event.target.value;
+  $('#gm-roller .rollbtn span').textContent=masterRollLabel();
+});
+document.addEventListener('keydown',event=>{
+  if(event.target.id==='gm-dice-count'&&event.key==='Enter'&&gmView&&permitted){event.preventDefault();rollMasterDice()}
 });
 document.addEventListener('submit',event=>{
   const form=event.target;

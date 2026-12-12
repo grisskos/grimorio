@@ -14,6 +14,7 @@ function rollTone(h){
   return '';
 }
 const rollToneText={crit:'Acerto crítico',fumble:'Falha crítica',critrange:'Margem de crítico',kokusen:'KOKUSEN'};
+const rollStyle=tone=>tone==='critrange'?'crit':tone;
 function identifyRoll(result){
   return result.rollId&&result.at?result:{...result,rollId:result.rollId||uid(),at:result.at||Date.now()};
 }
@@ -128,19 +129,19 @@ function rollFace(h,details,tone){
   if(tone==='kokusen'&&activation)return {sides:activation.sides,face:activation.faces[0].value};
   return {sides:rollSides(h),face:faceValue(h)};
 }
-function rollDie(sides,face,tone,large=false){
+function rollDie(sides,face,style,large=false){
   const [outer,inner,[x,y,fs]]=dieShapes[sides]||dieShapes[20];
   const textY=sides===4?86:y,textSize=sides===4?(large?22:26):Math.max(fs,large?24:31);
-  const gradient=tone==='kokusen'?'storm':tone==='crit'?'gold':'';
+  const gradient=style==='kokusen'?'storm':style==='crit'?'gold':'';
   // Prefixado e único por SVG, inclusive quando a mesma rolagem aparece em dois históricos.
   const paint=gradient?'roll-die-'+(++rollDieSequence):'';
   const colors=gradient==='storm'?['#FF5365','#ED1834','#9B0019']:['#FFE5A0','#D4AA50','#A97A24'];
   const fill=paint?' style="fill:url(#'+paint+')"':'';
   const defs=paint?'<defs><linearGradient id="'+paint+'" x2="85%" y2="100%">'+colors.map((color,i)=>
     '<stop offset="'+[0,.52,1][i]+'" stop-color="'+color+'"/>').join('')+'</linearGradient></defs>':'';
-  return '<span class="roll-emblem'+(large?' roll-emblem-large':'')+'" aria-hidden="true">'+(tone==='kokusen'?rollLightning:'')+
+  return '<span class="roll-emblem'+(large?' roll-emblem-large':'')+'" aria-hidden="true">'+(style==='kokusen'?rollLightning:'')+
     '<svg class="dice-mark" viewBox="0 0 120 120">'+defs+'<path class="die-shell" d="'+outer+'"'+fill+'/>'+
-    '<path class="die-facets" d="'+inner+'"/>'+(tone==='kokusen'?rollCracks:'')+
+    '<path class="die-facets" d="'+inner+'"/>'+(style==='kokusen'?rollCracks:'')+
     (face!=null?'<text class="die-reading" x="'+x+'" y="'+textY+'" font-size="'+textSize+
       '" text-anchor="middle" dominant-baseline="middle">'+esc(face)+'</text>':'')+'</svg></span>';
 }
@@ -160,7 +161,7 @@ function diceGroupHtml(group,h,tone){
     const discarded=group.mode&&!group.tied&&d.value!==kept;
     const annotated=pickTone&&(!group.mode||!discarded&&!group.tied)&&d.value===(group.kokusen?group.faces[0].value:faceValue(h));
     const label=discarded?'Descartado pela '+group.mode:d.from!=null?'Rerrolado: '+d.from+' para '+d.value:'';
-    return '<span class="roll-chip'+(discarded?' discarded':'')+(annotated?' roll-'+pickTone:'')+'"'+
+    return '<span class="roll-chip'+(discarded?' discarded':'')+(annotated?' roll-'+rollStyle(pickTone):'')+'"'+
       (label?' aria-label="'+esc(label)+'" title="'+esc(label)+'"':'')+'>'+
       (d.from!=null?'<s>'+esc(d.from)+'</s><span aria-hidden="true">→</span>':'')+esc(d.value)+'</span>';
   }).join('')+group.extra.map(d=>'<span class="roll-chip explosion" title="Explosão"><span aria-hidden="true">+</span>'+
@@ -191,9 +192,10 @@ function rollTotalSize(total){
 }
 function rollCardHtml(roll,key,actor){
   const tone=rollTone(roll),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
+  const style=rollStyle(tone);
   const meta=rollMeta(roll,actor),brief=compactRollText(details)||(String(roll.expr??'').trim()?'Ver registro':'');
-  return '<details class="roll-entry'+(tone?' roll-'+tone:'')+'" data-roll-key="'+esc(key)+'"><summary>'+
-    rollDie(sides,face,tone)+(face!=null?'<span class="sr-only">Dado '+esc(face)+'</span>':'')+
+  return '<details class="roll-entry'+(style?' roll-'+style:'')+'" data-roll-key="'+esc(key)+'"><summary>'+
+    rollDie(sides,face,style)+(face!=null?'<span class="sr-only">Dado '+esc(face)+'</span>':'')+
     '<span class="roll-entry-info">'+(meta?'<small class="roll-entry-meta">'+meta+'</small>':'')+
     '<strong class="roll-entry-name">'+esc(roll.name)+'</strong>'+
     (brief?'<small class="roll-entry-brief">'+esc(brief)+'</small>':'')+
@@ -271,6 +273,7 @@ let rollDismissTimer;
 const animatedKokusen=new Set();
 function showRoll(a,h){
   const card=$('#rollcard'),tone=rollTone(h),details=rollBreakdown(h),{sides,face}=rollFace(h,details,tone);
+  const style=rollStyle(tone);
   const activation=h.kokusenCue?.id||h.rollId;
   const repeat=tone==='kokusen'&&activation&&animatedKokusen.has(activation);
   if(tone==='kokusen'&&activation)animatedKokusen.add(activation);
@@ -279,11 +282,11 @@ function showRoll(a,h){
   void card.offsetWidth;
   card.innerHTML=button('dismissroll',icon('x'),'dismiss','','Fechar resultado')+
     (a?'<div class="rollwho">'+esc(a.name)+' rolou</div>':'')+
-    '<h3>'+esc(h.name)+'</h3><div class="rollface">'+rollDie(sides,face,tone,true)+
+    '<h3>'+esc(h.name)+'</h3><div class="rollface">'+rollDie(sides,face,style,true)+
     '<strong class="rollnum'+rollTotalSize(h.total)+'" aria-hidden="true">'+esc(h.total)+'</strong></div>'+
     (tone?'<div class="rolltag">'+rollToneText[tone]+'</div>':'')+
     '<div class="formula">'+esc(h.expr)+'</div><span class="sr-only">Total '+esc(h.total)+'</span>';
-  card.className=(tone?'roll-'+tone:'')+(repeat?'':' roll-live');
+  card.className=(style?'roll-'+style:'')+(repeat?'':' roll-live');
   rollDismissTimer=setTimeout(()=>card.hidden=true,tone?11000:8000);
 }
 $('#rollcard').addEventListener('mouseenter',()=>clearTimeout(rollDismissTimer));

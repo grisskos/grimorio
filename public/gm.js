@@ -4,7 +4,7 @@ let gmData={sheets:[],mesas:{tables:[],assign:{},revision:null}},gmFilter='all',
 let gmMesasSaving=false,gmDataVersion=0,lastMasterCheck=0;
 const gmChanges=new Map();
 let gmMesasChange=null,gmReconcile=null,gmRetryAt=0;
-const gmCardMarkup=new WeakMap();
+let gmSyncLoaded=false,gmSyncFailed=false;
 const gmName=s=>s.name||'Sem nome';
 const ownerLabel=s=>s.owner?s.owner.split('@')[0]:(s.account||'').slice(0,8);
 function gmMesaOf(key){return gmData.mesas.assign[key]||''}
@@ -16,85 +16,37 @@ function gmVisible(){
 }
 function gmThumb(s){return '<span class="gmthumb">'+(safePortrait(s.thumb)?'<img src="'+esc(s.thumb)+'" alt="">':'<span class="sigil">'+seal+'</span>')+'</span>'}
 function gmMesaSelect(s){
-  return '<label class="gmmesasel"><span class="sr-only">Mesa de '+esc(gmName(s))+'</span><select data-gmmesa="'+esc(s.key)+'"><option value="">Sem mesa</option>'+gmData.mesas.tables.map(t=>'<option value="'+esc(t.id)+'" '+(gmMesaOf(s.key)===t.id?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>';
+  return '<label class="gmmesasel"><span>Mesa<span class="sr-only"> de '+esc(gmName(s))+'</span></span><select data-gmmesa="'+esc(s.key)+'"><option value="">Sem mesa</option>'+gmData.mesas.tables.map(t=>'<option value="'+esc(t.id)+'" '+(gmMesaOf(s.key)===t.id?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>';
 }
-function gmCard(s,keepRolls=false){
-  const sel=gmSelected.has(s.key),campaign=gmCampaign(s.key),rules=campaign?.house,locked=rules?.lockedSoul;
-  const soul=locked&&s.soulDamage!=null?soulBounds(s,fixedSoulLimit(legendarySoulEffects({
+function gmSoulSummary(s,campaign){
+  return campaign?.house?.lockedSoul&&s.soulDamage!=null?soulBounds(s,fixedSoulLimit(legendarySoulEffects({
     level:s.level,abilities:s.soulAbilities,[campaignOverride]:campaign
-  }))):s.soul;
-  const restricted=s.energyLabel==='Estamina'||s.cls==='Restringido';
-  const bars=[[s.pv,'Vida','health'],[s.pe,restricted?'Estamina':s.energyLabel||'Energia',restricted?'stamina':'energy']];
-  if(!restricted&&rules?.stamina&&s.stamina)bars.push([s.stamina,'Estamina','stamina']);
-  bars.push([soul,'Alma','soul']);
-  return '<section class="panel pad gmcard'+(sel?' selected':'')+'" data-key="'+esc(s.key)+'"><div class="gm-card-toolbar">'+
-    gmMesaSelect(s)+button('gmopen',icon('edit')+'Abrir e editar','add small',s.key)+'</div>'+
-    '<div class="gmtop">'+gmThumb(s)+'<div class="gmname">'+micro([s.kind,s.cls,'Nível '+s.level,s.owner||s.account?ownerLabel(s):''].filter(Boolean).map(esc).join(' · '))+
-    '<h2>'+esc(gmName(s))+'</h2></div><div class="gm-card-aside">'+
-    '<label class="gmcheck" title="Selecionar"><input type="checkbox" data-gmsel="'+esc(s.key)+'" '+(sel?'checked':'')+'><span class="sr-only">Selecionar '+esc(gmName(s))+'</span></label>'+
-    '<span class="cabox">CA <b>'+esc(s.ca)+'</b></span></div></div>'+gmTags({...s,soul})+
-    bars.filter(([r])=>r).map(([r,label,cls])=>'<div class="resource '+cls+'"><div class="rtop"><b>'+esc(label)+'</b><span class="number">'+esc(r.value)+' <small>/ '+esc(r.max)+'</small>'+(r.temp?'<span class="temp">+'+esc(r.temp)+'</span>':'')+'</span></div><div class="track"><i style="width:'+(r.max?clamp(r.value/r.max*100,0,100):0)+'%"></i></div></div>').join('')+
-    '<details class="gmoptions" data-disclosure="options"><summary>Opções</summary><div class="entryactions">'+
-    (!campaign||rules?.relationships?button('gmrelations','Relações','btn small',s.key,'Editar relações de '+gmName(s)):'')+
-    (locked&&soul?.max>0?button('gmsoulloss','Reduzir alma máxima','btn small',s.key):'')+
-    button('gmdelete',icon('trash')+'Apagar','btn small quiet',s.key)+'</div></details>'+
-    '<details class="gmrolls" data-disclosure="rolls"><summary>Últimas rolagens'+(s.history?.length?' <small>'+s.history.length+'</small>':'')+'</summary>'+
-    '<div class="gm-roll-list roll-history-list">'+(keepRolls?'':rollHistoryHtml(s.history||[],gmName(s),emptyGmCardRolls))+'</div></details></section>';
-}
-function paintGmCards(grid,list){
-  if(!list.length){
-    const text=gmData.sheets.length?'Nenhuma ficha nesta mesa.':'Nenhum personagem cadastrado ainda.';
-    if(grid.firstElementChild?.textContent!==text)grid.innerHTML='<p class="empty">'+text+'</p>';
-    return;
-  }
-  const old=new Map([...grid.children].map(card=>[card.dataset.key,card]));
-  let cursor=grid.firstElementChild;
-  for(const sheet of list){
-    const html=gmCard(sheet,true),previous=old.get(sheet.key);
-    let card=previous;
-    if(!previous||gmCardMarkup.get(previous)!==html){
-      const template=document.createElement('template');
-      template.innerHTML=html;
-      card=template.content.firstElementChild;
-      if(previous){
-        const open=new Set([...previous.querySelectorAll('details[data-disclosure][open]')].map(details=>details.dataset.disclosure));
-        for(const details of card.querySelectorAll('details[data-disclosure]'))details.open=open.has(details.dataset.disclosure);
-        const rolls=previous.querySelector('.gm-roll-list');
-        if(rolls)card.querySelector('.gm-roll-list').replaceWith(rolls);
-        if(cursor===previous)cursor=card;
-        previous.replaceWith(card);
-      }
-      gmCardMarkup.set(card,html);
-    }
-    if(card!==cursor)grid.insertBefore(card,cursor);
-    cursor=card.nextElementSibling;
-    old.delete(sheet.key);
-  }
-    paintRollHistory(card.querySelector('.gm-roll-list'),sheet.history||[],gmName(sheet),emptyGmCardRolls);
-  for(const card of old.values())card.remove();
+  }),s)):s.soul;
 }
 function gmPaint(){
   if(!gmView||!$('#gmgrid'))return;
-  const tabs=[['all','Todas',gmData.sheets.length],['none','Sem mesa',gmData.sheets.filter(s=>!gmMesaOf(s.key)).length],...gmData.mesas.tables.map(t=>[t.id,t.name,gmData.sheets.filter(s=>gmMesaOf(s.key)===t.id).length])];
-  if(!tabs.some(([k])=>k===gmFilter))gmFilter='all';
+  if(!['all','none'].includes(gmFilter)&&!gmData.mesas.tables.some(t=>t.id===gmFilter))gmFilter='all';
   const table=gmData.mesas.tables.find(t=>t.id===gmFilter);
-  $('#gmmesas').innerHTML=tabs.map(([k,l,n])=>'<button type="button" role="tab" class="gmmesa" data-act="gmfilter" data-v="'+esc(k)+'" aria-selected="'+(gmFilter===k)+'">'+esc(l)+' <small>'+n+'</small></button>').join('')+button('gmmesanew',icon('plus')+'Nova mesa','gmmesaadd')+
-    (table?button('gmhouse','Regras da casa','btn small',gmFilter)+button('gmregistrysign','Assinatura do registro','btn small',gmFilter)+
-    (table.house?.relationships?button('gmnpcs','NPCs da mesa','btn small',gmFilter)+button('gmrelationsession','Nova sessão de relações','btn small',gmFilter):'')+
-    button('gmmesarename',icon('edit')+'Renomear','btn small',gmFilter)+button('gmmesadel',icon('trash')+'Apagar mesa','btn small quiet',gmFilter):'');
   for(const k of [...gmSelected])if(!gmData.sheets.some(s=>s.key===k))gmSelected.delete(k);
-  const n=gmSelected.size,list=gmVisible();
-  $('#gmselbar').hidden=!n&&!list.length;
-  $('#gmselbar').innerHTML=n?'<b>'+n+(n===1?' ficha selecionada':' fichas selecionadas')+'</b><label>Mover para <select id="gmbulkmesa"><option value="" disabled selected>escolha a mesa</option><option value="@none">Sem mesa</option>'+gmData.mesas.tables.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>'+button('gmbulkdelete',icon('trash')+'Apagar selecionadas','btn small quiet')+button('gmselclear','Limpar seleção','btn small'):
-    (list.length?button('gmselall',list.length===1?'Selecionar a ficha desta lista':'Selecionar as '+list.length+' desta lista','btn small'):'');
+  const list=gmVisible();
+  paintGmToolbar(table,list);
   paintGmCards($('#gmgrid'),[...list].sort((a,b)=>gmName(a).localeCompare(gmName(b),'pt-BR')));
   trackGmEncounter();
   trackMasterTools(table?.id??null);
   globalThis.tableRollFeed?.track();
 }
+function paintGmSync(){
+  if(!gmView)return;
+  const el=$('#gmstatus');if(!el?.dataset)return;
+  const [state,label]=globalThis.navigator?.onLine===false?['offline','Sem conexão']:
+    gmSyncFailed?['error','Falha na sincronização']:!gmSyncLoaded?['waiting','Carregando fichas']:
+    globalThis.combatLive?.sheetsReady?['live','Ao vivo']:['periodic','Sincronização periódica'];
+  if(el.dataset.state===state)return;
+  el.dataset.state=state;el.textContent=label;
+}
 async function refreshGM(){
   if(!gmView||!permitted||gmLoading||gmMesasSaving||document.hidden||globalThis.navigator?.onLine===false)return;
-  gmLoading=true;lastMasterCheck=Date.now();const generation=gmGeneration,version=gmDataVersion;
+  gmLoading=true;paintGmSync();lastMasterCheck=Date.now();const generation=gmGeneration,version=gmDataVersion;
   const queued=[...gmChanges],mesasChange=gmMesasChange,reconcile=gmReconcile;
   try{
     let cursor='',mesas=null;
@@ -113,13 +65,14 @@ async function refreshGM(){
     applyGmState(records,mesas||gmData.mesas);
     discardGmChanges(queued,mesasChange);
     if(gmReconcile===reconcile)gmReconcile=null;
-  }catch{if(gmView)$('#gmstatus').textContent='Falha ao atualizar. Tente novamente.'}finally{gmLoading=false}
+  }catch{if(gmView)gmSyncFailed=true}finally{gmLoading=false;paintGmSync()}
 }
 function applyGmState(sheets,mesas){
   gmData={sheets,mesas};
+  gmSyncLoaded=true;gmSyncFailed=false;
   if(gmEdit?.inlineRelations){gmEdit.campaign=gmCampaign(gmEdit.key);if(!relationshipsEnabled(c()))gmPaintRelationships(c())}
   gmPaint();
-  $('#gmstatus').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR');
+  paintGmSync();
 }
 function discardGmChanges(queued,mesas){
   for(const [key,value] of queued)if(gmChanges.get(key)===value)gmChanges.delete(key);
@@ -135,7 +88,7 @@ async function refreshGmChanges(){
   const next=new Map(gmData.sheets.map(sheet=>[sheet.key,sheet]));
   const keys=queued.filter(([key,event])=>next.get(key)?.revision!==event.revision).map(([key])=>key);
   let mesas=gmData.mesas;
-  gmLoading=true;
+  gmLoading=true;paintGmSync();
   try{
     if(mesasChange&&mesasChange.revision!==mesas.revision){
       const response=await apiFetch('/api/master/mesas',{cache:'no-store'});
@@ -153,23 +106,14 @@ async function refreshGmChanges(){
     }
     if(!current())return;
     if(keys.length||mesas!==gmData.mesas)applyGmState([...next.values()],mesas);
+    gmSyncFailed=false;
     discardGmChanges(queued,mesasChange);
-  }catch{gmRetryAt=Date.now()+3000}
-  finally{gmLoading=false}
+  }catch{gmRetryAt=Date.now()+3000;gmSyncFailed=true}
+  finally{gmLoading=false;paintGmSync()}
 }
 function openGM(){
   if(!permitted)return;navMode(true);
-  $('#main').innerHTML='<div class="intro"><div><div class="eyebrow">Controle do mestre · grisskos</div><h1>Escudo do mestre</h1></div><div class="intro-right">'+
-    '<a class="btn pagelink" href="/mestre/arena/" target="_blank" rel="noopener">'+icon('dice')+'Arena</a>'+
-    button('gmrefresh',icon('clock')+' Atualizar','btn')+'</div></div>'+
-    '<div class="gmmesas" id="gmmesas" role="tablist" aria-label="Mesas"></div><div class="gm-layout">'+
-    '<div class="col"><div class="gmselbar" id="gmselbar" hidden></div><p class="sectionhint" id="gmstatus" role="status">Carregando fichas…</p>'+
-    '<section class="panel pad gm-encounter" id="gmcombat" aria-label="Iniciativa e rodadas" hidden></section><div id="gmrelationshippanel" hidden></div><div id="gmgrid"></div></div>'+
-    '<aside class="col gm-tools" id="roller" aria-label="Ferramentas do mestre"><div id="gm-roller"></div>'+
-    '<label class="panel pad gm-share"><input type="checkbox" id="gm-share-roll" disabled> Compartilhar minhas rolagens nesta mesa</label>'+
-    globalThis.tableRollFeed.slot()+'<section class="panel pad"><div class="skilltools"><h2>Ataques do mestre</h2>'+
-    button('gm-attack-new',icon('plus')+'Ataque','add small')+'</div><div id="gm-attacks"></div></section>'+
-    '<section class="panel pad"><h2>Minhas últimas rolagens</h2><div id="gm-local-rolls" class="roll-history-list"></div></section></aside></div>';
+  $('#main').innerHTML=gmDashboardHtml();
   paintMasterRoller();paintMasterAttacks();paintMasterRolls();gmPaint();refreshGM();
 }
 function gmPaintRelationships(a){
@@ -251,27 +195,57 @@ async function gmSubmitRegistrySignature(form){
   }
 }
 
-function gmSoulLossForm(key){
+const gmSoulMaxActions={
+  reduce:['Reduzir máximo','Alma máxima reduzida pelo mestre'],
+  restore:['Devolver pontos retirados','Pontos de alma máxima devolvidos pelo mestre'],
+  increase:['Aumentar máximo','Alma máxima aumentada pelo mestre']
+};
+function gmSoulMaxForm(key){
   if(!permitted||(!gmView&&gmEdit?.key!==key))return;
   const character=gmData.sheets.find(s=>s.key===key);
-  const campaign=gmEdit?.key===key?gmEdit.campaign:gmCampaign(key);
+  const editing=gmEdit?.key===key, campaign=editing?gmEdit.campaign:gmCampaign(key);
   if(!campaign?.house?.lockedSoul)return;
-  openModal('Reduzir alma máxima'+(character?' · '+gmName(character):''),
-    '<form class="form" id="gmsoullossform" data-key="'+esc(key)+'">'+
-    '<p class="sectionhint">Reduz o limite da alma. Se o valor atual ultrapassar o novo limite, ele também baixa até esse limite.</p>'+
-    field('Pontos a reduzir do máximo','amount','','number','required min="1" max="100000" step="1"')+
-    '<p class="attackerror" role="alert"></p><button class="add" type="submit">Reduzir máximo</button></form>');
+  const sheet=editing?c():character,max=editing?liveResources(sheet).soul:character&&gmSoulSummary(character,campaign)?.max;
+  const status=[...(max==null?[]:['Máximo atual '+max]),'Pontos retirados '+(Number(sheet?.soulMaxLoss)||0),
+    'Bônus do mestre '+(Number(sheet?.soulMaxBonus)||0)].join(' · ');
+  openModal('Ajustar alma máxima'+(sheet?' · '+gmName(sheet):''),
+    '<form class="form" id="gmsoulmaxform" data-key="'+esc(key)+'"><p>'+esc(status)+'</p>'+
+    '<div class="fgrid"><label>Ajuste<select name="operation">'+Object.entries(gmSoulMaxActions).map(([value,[label]])=>
+      '<option value="'+value+'">'+label+'</option>').join('')+'</select></label>'+
+    field('Pontos','amount','','number','required min="1" max="100000" step="1"')+'</div>'+
+    '<p class="sectionhint">Devolver repõe pontos retirados. Aumentar concede um bônus ao máximo. A alma atual só muda se ultrapassar o novo limite.</p>'+
+    '<p class="attackerror" role="alert"></p><button class="add" type="submit">Aplicar ajuste</button></form>');
 }
 
-async function gmSubmitSoulLoss(form){
-  const key=form.dataset.key,amount=Number(form.elements.amount.value);
-  if(!permitted||(!gmView&&gmEdit?.key!==key)||form.dataset.saving||!Number.isSafeInteger(amount)||amount<1||amount>100000)return;
+function changeGmSoulMax(a,operation,amount){
+  const r=liveResources(a),loss=Number(a.soulMaxLoss)||0,bonus=Number(a.soulMaxBonus)||0;
+  if(!r.soulBonuses)throw Error('A campanha precisa usar a alma com base fixa.');
+  const limit=100000;
+  const room=limit-fixedSoulLimit(r.soulBonuses,a)+loss;
+  const delta=operation==='reduce'?Math.min(amount,r.soul,limit-loss):
+    operation==='restore'?Math.min(amount,loss,room):Math.min(amount,limit-bonus,room);
+  if(delta<=0)throw Error(operation==='restore'&&!loss?'Não há pontos retirados para devolver.':'A alma já está no limite deste ajuste.');
+  return trackResources(a,gmSoulMaxActions[operation][1],()=>{
+    if(operation==='reduce')a.soulMaxLoss=loss+delta;
+    if(operation==='restore')a.soulMaxLoss=loss-delta;
+    if(operation==='increase')a.soulMaxBonus=bonus+delta;
+    const {max}=soulBounds(a,fixedSoulLimit(r.soulBonuses,a));
+    // A ficha guarda o dano relativo ao máximo. Ajustar o teto conserva a alma atual.
+    a.soulDamage=r.soulStatus.cur>0?Math.max(0,max-r.soulStatus.cur):Math.max(Number(a.soulDamage)||0,max);
+    return max;
+  });
+}
+
+async function gmSubmitSoulMax(form){
+  const key=form.dataset.key,amount=Number(form.elements.amount.value),operation=form.elements.operation.value;
+  if(!permitted||(!gmView&&gmEdit?.key!==key)||form.dataset.saving||
+     !Object.hasOwn(gmSoulMaxActions,operation)||!Number.isSafeInteger(amount)||amount<1||amount>100000)return;
   const generation=gmGeneration,editing=gmEdit?.key===key?gmEdit:null;
-  const current=()=>dialog.open&&$('#gmsoullossform')===form&&gmGeneration===generation;
+  const current=()=>dialog.open&&$('#gmsoulmaxform')===form&&gmGeneration===generation;
   const error=form.querySelector('[role="alert"]'),submit=form.querySelector('[type="submit"]');
   form.dataset.saving='true';submit.disabled=true;error.textContent='';
   try{
-    if(editing&&!await gmFlush(editing))throw Error('Aguarde o salvamento da ficha antes de aplicar o dano.');
+    if(editing&&!await gmFlush(editing))throw Error('Aguarde o salvamento da ficha antes de ajustar o máximo.');
     if(!current())return;
     const response=await apiFetch('/api/master/sheet?key='+encodeURIComponent(key),{cache:'no-store'});
     if(!response.ok)throw Error('Não foi possível carregar a ficha.');
@@ -279,27 +253,18 @@ async function gmSubmitSoulLoss(form){
     if(!current())return;
     if(!rec.campaign?.house?.lockedSoul)throw Error('A campanha precisa usar a alma com base fixa.');
     a[campaignOverride]=rec.campaign;
-    const r=liveResources(a),max=r.soul,value=r.soulStatus.cur,loss=Math.min(amount,max);
-    if(loss<=0)throw Error('A alma já está no limite de redução.');
-    trackResources(a,'Alma máxima reduzida pelo mestre',()=>{
-      a.soulMaxLoss=(Number(a.soulMaxLoss)||0)+loss;
-      // O dano atual é armazenado como a diferença em relação ao máximo.
-      if(value>0)a.soulDamage=Math.max(0,max-loss-value);
-    });
+    const max=changeGmSoulMax(a,operation,amount);
     const portrait=safePortrait(rec.portrait),thumb=portrait?await makeThumb(portrait):null;
     if(!current())return;
-    const snapshot={...summary(a),thumb:thumb||undefined};
-    delete a[campaignOverride];
     gmDataVersion++;
-    const saved=await apiFetch('/api/master/sheet',{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},
-      body:JSON.stringify({key,revision:rec.revision,sheet:a,portrait,summary:snapshot})});
+    const {response:saved,snapshot}=await gmWriteSheet(key,rec.revision,a,portrait,thumb);
+    delete a[campaignOverride];
     if(!saved.ok){
       const result=await saved.json();
-      throw Error(result.error||'Não foi possível aplicar o dano.');
+      throw Error(result.error||'Não foi possível ajustar o máximo da alma.');
     }
     const {revision}=await saved.json();
-    gmDataVersion++;
-    gmData.sheets=gmData.sheets.map(row=>row.key===key?{...row,...snapshot,soulDamage:Number(a.soulDamage)||0,soulMaxLoss:a.soulMaxLoss,revision}:row);
+    gmUpdateSheetSummary(key,revision,a,snapshot);
     if(editing&&gmEdit===editing){
       state={sheets:[a],active:a.id};
       portraitCache.set(a.id,portrait);ensureThumb(a.id,portrait);
@@ -309,9 +274,9 @@ async function gmSubmitSoulLoss(form){
     }
     gmPaint();
     if(current())dialog.close();
-    notify('Alma máxima reduzida em '+loss+'.');
+    notify('Alma máxima ajustada para '+max+'.');
   }catch(err){
-    if(current())error.textContent=err.message||'Não foi possível aplicar o dano.';
+    if(current())error.textContent=err.message||'Não foi possível ajustar o máximo da alma.';
   }finally{
     delete form.dataset.saving;submit.disabled=false;
   }
@@ -442,7 +407,7 @@ async function gmPut(g,body){
   try{
     const {sheet,portrait}=JSON.parse(body);
     const thumb=portrait?await ensureThumb(sheet.id,portrait):null;
-    const r=await apiFetch('/api/master/sheet',{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},body:JSON.stringify({key:g.key,revision:g.revision,sheet,portrait,summary:{...summary(sheet),thumb:thumb||undefined}})});
+    const {response:r,snapshot}=await gmWriteSheet(g.key,g.revision,sheet,portrait,thumb);
     if(r.status===409){
       const fresh=await apiFetch('/api/master/sheet?key='+encodeURIComponent(g.key),{cache:'no-store'});
       if(fresh.status===410){notify('A ficha foi apagada.');gmClose(g);return true}
@@ -459,9 +424,85 @@ async function gmPut(g,body){
     if(r.status===410){notify('A ficha foi apagada.');gmClose(g);return true}
     if(!r.ok)throw Error();
     g.revision=(await r.json()).revision;g.lastBody=body;
+    gmUpdateSheetSummary(g.key,g.revision,sheet,snapshot);
+    if(g.inlineRelations)gmPaint();
     if(gmBody()===body)gmStatus('Salvo na ficha do jogador');
     return true;
   }catch{gmStatus('Falha ao salvar · tentando de novo');return false}
+}
+async function gmWriteSheet(key,revision,sheet,portrait,thumb){
+  const snapshot={...summary(sheet),thumb:thumb||undefined};
+  const response=await apiFetch('/api/master/sheet',{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},
+    body:JSON.stringify({key,revision,sheet,portrait,summary:snapshot})});
+  return {response,snapshot};
+}
+function gmUpdateSheetSummary(key,revision,sheet,snapshot){
+  gmDataVersion++;
+  const entry={...snapshot,history:(Array.isArray(sheet.history)?sheet.history:snapshot.history||[]).filter(Boolean).slice(0,5),soulDamage:Number(sheet.soulDamage)||0,
+    soulMaxLoss:Number(sheet.soulMaxLoss)||0,soulMaxBonus:Number(sheet.soulMaxBonus)||0,revision};
+  gmData.sheets=gmData.sheets.map(row=>row.key===key?{...row,...entry}:row);
+}
+
+const gmQuickPending=new Set();
+const gmResourceActions={pv:['Vida','Aplicar dano','Curar PV'],pe:['Energia','Gastar','Recuperar'],
+  stamina:['Estamina','Gastar','Recuperar'],soul:['Alma','Reduzir','Recuperar']};
+function gmQuickControls(sheet,campaign){
+  return gmCardResources(sheet,campaign).map(([, ,tone])=>{
+    const type={health:'pv',energy:'pe',stamina:gmUsesStamina(sheet)?'pe':'stamina',soul:'soul'}[tone];
+    const [label,sub,add]=tone==='stamina'?gmResourceActions.stamina:gmResourceActions[type];
+    const action=(op,text)=>'<button type="submit" class="btn small" name="operation" value="'+type+':'+op+'" aria-label="'+
+      text+' · '+label+'"'+(op==='temp'?' title="Use 0 para zerar os PV temporários"':'')+'>'+(op==='temp'?'Temporários':text)+'</button>';
+    return '<div class="gm-quick-row '+tone+'"><b>'+label+'</b><div class="gm-quick-buttons">'+action('sub',sub)+action('add',add)+
+      (type==='pv'?action('temp','PV temporários'):'')+'</div></div>';
+  }).join('');
+}
+function gmAdjustQuickResource(sheet,type,op,amount,applyRd){
+  if(type==='stamina'&&liveResources(sheet).stamina==null)throw Error('A estamina está desativada nesta ficha.');
+  const before=sheet.resourceJournal;
+  adjustResource(sheet,type,op==='temp'&&amount===0?'cleartemp':op,amount,{applyRd});
+  return sheet.resourceJournal!==before;
+}
+async function gmSubmitQuick(form,action){
+  const key=form.dataset.gmQuick,status=form.querySelector('output'),input=form.elements.amount;
+  if(!gmView||!permitted||!gmData.sheets.some(s=>s.key===key)||gmQuickPending.has(key))return;
+  const [type,op]=String(action||'').split(':'),amount=Number(input.value);
+  if(!Object.hasOwn(gmResourceActions,type)||!(['sub','add'].includes(op)||type==='pv'&&op==='temp'))return;
+  if(!input.value||!Number.isSafeInteger(amount)||amount<0||amount>99999||!amount&&op!=='temp'){
+    status.textContent='Informe um valor inteiro positivo.';input.focus();return;
+  }
+  const generation=gmGeneration,applyRd=form.elements.applyRd.checked;
+  const current=()=>gmView&&permitted&&gmGeneration===generation;
+  const editInline=()=>{
+    if(gmEdit?.key!==key)return false;
+    const changed=gmAdjustQuickResource(c(),type,op,amount,applyRd);
+    if(changed)gmQueue();
+    status.textContent=changed?'Ajuste incluído nas alterações da ficha.':'O ajuste não alterou o recurso.';
+    return true;
+  };
+  gmQuickPending.add(key);form.setAttribute('aria-busy','true');status.textContent='Aplicando ajuste…';
+  try{
+    if(editInline())return;
+    const fresh=await apiFetch('/api/master/sheet?key='+encodeURIComponent(key),{cache:'no-store'});
+    if(!fresh.ok)throw Error('Não foi possível carregar a ficha.');
+    const rec=await fresh.json(),sheet=rec.sheet;
+    if(!current()||editInline())return;
+    sheet[campaignOverride]=rec.campaign===undefined?gmCampaign(key):rec.campaign;
+    if(!gmAdjustQuickResource(sheet,type,op,amount,applyRd)){status.textContent='O ajuste não alterou o recurso.';return}
+    const portrait=safePortrait(rec.portrait),thumb=portrait?await makeThumb(portrait):null;
+    if(!current()||editInline())return;
+    gmDataVersion++;
+    const {response,snapshot}=await gmWriteSheet(key,rec.revision,sheet,portrait,thumb);
+    if(response.status===409){
+      if(current())refreshGM();
+      throw Error('A ficha mudou durante o ajuste. Confira os valores e tente novamente.');
+    }
+    if(!response.ok)throw Error('Não foi possível salvar o ajuste.');
+    const {revision}=await response.json();
+    if(!current())return;
+    gmUpdateSheetSummary(key,revision,sheet,snapshot);gmPaint();
+    status.textContent='Ajuste salvo na ficha.';
+  }catch(err){if(current())status.textContent=err.message||'Não foi possível salvar o ajuste.'}
+  finally{gmQuickPending.delete(key);form.removeAttribute('aria-busy')}
 }
 function gmClose(g){
   gmCancelTimer(g);
@@ -502,7 +543,7 @@ document.addEventListener('click',e=>{
   if(act==='gmfilter'){gmFilter=v;gmPaint()}
   if(act==='gmhouse')gmHouseForm(v);
   if(act==='gmregistrysign')gmRegistrySignatureForm(v);
-  if(act==='gmsoulloss')gmSoulLossForm(v);
+  if(act==='gmsoulmax')gmSoulMaxForm(v);
   if(act==='gmnpcs')gmNPCs(v);
   if(act==='gmrelationsession'&&gmView&&permitted&&gmData.mesas.tables.some(table=>table.id===v&&table.house?.relationships)){
     const m=gmData.mesas,tables=m.tables.map(table=>table.id===v?{...table,relationSession:uid()}:table);
@@ -526,15 +567,17 @@ document.addEventListener('click',e=>{
   if(act==='gmmesadelconfirm'){const m=gmData.mesas,assign=Object.fromEntries(Object.entries(m.assign).filter(([,id])=>id!==v));dialog.close();gmFilter='all';gmSaveMesas({tables:m.tables.filter(t=>t.id!==v),assign})}
 },true);
 document.addEventListener('change',e=>{
+  if(e.target.id==='gmmesas'&&gmView&&permitted){gmFilter=e.target.value;gmPaint();return}
   const sel=e.target.closest?.('[data-gmsel]');if(sel){if(sel.checked)gmSelected.add(sel.dataset.gmsel);else gmSelected.delete(sel.dataset.gmsel);gmPaint();return}
   const m=e.target.closest?.('[data-gmmesa]');if(m){const assign={...gmData.mesas.assign};if(m.value)assign[m.dataset.gmmesa]=m.value;else delete assign[m.dataset.gmmesa];gmSaveMesas({...gmData.mesas,assign}).then(ok=>{if(ok)notify('Ficha movida')});m.blur();return}
   if(e.target.id==='gmbulkmesa'){const to=e.target.value,assign={...gmData.mesas.assign};for(const k of gmSelected){if(to==='@none')delete assign[k];else assign[k]=to}gmSaveMesas({...gmData.mesas,assign}).then(ok=>{if(ok){notify(gmSelected.size===1?'Ficha movida':gmSelected.size+' fichas movidas');gmSelected.clear();gmPaint()}})}
 });
 document.addEventListener('submit',e=>{
   const f=e.target;
+  if(f.dataset?.gmQuick){e.preventDefault();gmSubmitQuick(f,e.submitter?.value);return}
   if(f.id==='gmhouseform'){e.preventDefault();gmSubmitHouse(f);return}
   if(f.id==='gmregistrysignform'){e.preventDefault();gmSubmitRegistrySignature(f);return}
-  if(f.id==='gmsoullossform'){e.preventDefault();gmSubmitSoulLoss(f);return}
+  if(f.id==='gmsoulmaxform'){e.preventDefault();gmSubmitSoulMax(f);return}
   if(f.id==='gmnpcform'){
     e.preventDefault();gmSubmitNPC(f);
     return;
@@ -549,6 +592,7 @@ document.addEventListener('input',e=>{
   if(form?.id==='gmregistrysignform'&&input.name==='signer')form.querySelector('[data-sign-preview]').textContent=input.value.trim();
 });
 function checkMaster(resume=false){
+  paintGmSync();
   const now=Date.now(),delay=resume?1000:globalThis.combatLive?.sheetsReady?75000:gmEncounter?.combat?6000:15000;
   if(now<gmRetryAt||gmLoading||!canRefreshGmChanges())return;
   if(gmReconcile||now-lastMasterCheck>=delay)refreshGM();
@@ -557,6 +601,7 @@ function checkMaster(resume=false){
 setInterval(checkMaster,3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkMaster(true)});
 globalThis.addEventListener?.('online',()=>checkMaster(true));
+globalThis.addEventListener?.('offline',paintGmSync);
 globalThis.combatLive?.onSheets(changes=>{
   if(!gmView||!permitted)return;
   for(const change of changes){

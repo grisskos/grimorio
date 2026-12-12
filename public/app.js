@@ -57,7 +57,7 @@ function resource(a,r,type,label,ic,kind){
   const state=type==='pv'?lifeState(a,r).key:type==='soul'?r.soulStatus.key:'',open=resEditing===type;
   const mark=fixedSoul?(r.soulBonuses.length?buffMark(a,r.soulBonuses.map(x=>x.name+' '+sign(x.value)).join(', ')):''):
     type==='stamina'?'':bonusMark(a,type==='pv'?'pvmax':type==='pe'?'pemax':'soulmax');
-  const maxControl=fixedSoul&&gmEdit&&permitted&&max>0?button('gmsoulloss','Reduzir alma máxima','linkbtn',gmEdit.key):'';
+  const maxControl=fixedSoul&&gmEdit&&permitted?button('gmsoulmax','Ajustar alma máxima','linkbtn',gmEdit.key):'';
   const value='<span class="number">'+cur+'</span><small>/ '+max+mark+'</small>'+(temp?'<span class="temp" title="'+temp+' temporários">+'+temp+'</span>':'');
   return '<div class="resource '+kind+(state?' is-'+state:'')+(open?' editing':'')+'" data-res="'+type+'"><div class="rtop"><span class="rico">'+icon(ic)+'</span><b class="rname">'+label+'</b>'+
     button('resedit',value,'rvalue',type,'Alterar '+label+' ('+cur+' de '+max+(temp?', '+temp+' temporários':'')+')')+
@@ -118,12 +118,12 @@ const dieShapes={
  20:['M60 5 107 31 113 83 62 113 9 85 13 34Z','M60 5 36 39 13 34m23 5 49-1L60 5m25 33 22-7M36 39 9 85l21-4 32 32 29-33 22 3-28-45M30 81l6-42 49-1 6 42-61 1ZM36 39l25 49 24-50M30 81l31 7 30-8m-30 8 1 25',[60,64,19]],
  100:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,15]]
 };
-function dicePanel(a=c()){
+function dicePanel(a=c(),{beforeRoll='',rollButton=''}={}){
   const s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
   const settings=(advMode==='normal'?'':advMode[0].toUpperCase()+advMode.slice(1)+' · ')+(modifier?'Modificador '+sign(modifier):'Opções de rolagem');
   return panel('<h2>Rolador de dados</h2>'+
     '<div class="diceopts" role="group" aria-label="Dado">'+[4,6,8,10,12,20,100].map(d=>'<button type="button" data-act="dieselect" data-v="'+d+'" class="'+(d===die?'chosen':'')+'" aria-pressed="'+(d===die)+'">d'+d+'</button>').join('')+'</div>'+
-    button('roll',icon('dice')+'Rolar '+(die===20&&advMode!=='normal'?'2d20 com '+advMode:'d'+die)+(modifier?' '+sign(modifier):''),'rollbtn')+
+    beforeRoll+(rollButton||button('roll',icon('dice')+'Rolar '+(die===20&&advMode!=='normal'?'2d20 com '+advMode:'d'+die)+(modifier?' '+sign(modifier):''),'rollbtn'))+
     '<details class="dice-settings"'+(diceOptionsOpen?' open':'')+'><summary>'+esc(settings)+'</summary>'+advToggle('tray')+
     '<div class="dicecontrols"><span>Modificador</span>'+button('mod',icon('minus'),'tiny',-1,'Diminuir modificador')+inl('mod',sign(modifier),'modval')+button('mod',icon('plus'),'tiny',1,'Aumentar modificador')+'</div>'+
     (note?'<p class="dicenote">'+note+'</p>':'')+'</details>','dicecard compact-roller')}
@@ -214,11 +214,6 @@ function customAbilityActions(x,from){
   const key=from+'/'+x.id;
   return button('customedit',icon('edit')+'Editar','btn small',key,'Editar '+x.name)+
     button('customremove','Excluir da lista','btn small quiet',key,'Excluir '+x.name+' da lista de personalizadas');
-}
-function customAbilityCatalog(a){
-  openModal('Habilidades personalizadas',a.custom.map(x=>catalogCard(a,x,'manage')).join('')+
-    (a.custom.length?'':'<p class="empty">Nenhuma habilidade personalizada criada.</p>')+
-    '<div class="entryactions">'+button('catalog','Voltar ao catálogo','btn')+'</div>');
 }
 function customAbilityKinds(a,x){
   const kinds=Object.keys(abilityKinds);

@@ -22,7 +22,7 @@ function legendarySoulEffects(a){
   }
   return effects;
 }
-const fixedSoulLimit=effects=>fixedSoulBase+effects.reduce((sum,effect)=>sum+effect.value,0);
+const fixedSoulLimit=(effects,a)=>fixedSoulBase+effects.reduce((sum,effect)=>sum+effect.value,0)+(Number(a.soulMaxBonus)||0);
 function soulStatus(cur,max){
   const ratio=max?cur/max:1;
   const base={cur,max,penalty:0,cost:0,disadvantage:false,conds:[]};
@@ -128,7 +128,7 @@ function gearSkillMod(a,name){
   return v;
 }
 function skillTotal(a,name){return Rules.skillBonus(eff(a),name)+gearSkillMod(a,name)+skillBuff(a,name)}
-function gmTags(s){
+function gmTags(s,extra=[]){
   const tags=[];
   const soul=s.soul?soulStatus(s.soul.value,s.soul.max):null;
   const life=s.death?'morto':s.pv?lifeKey(s.pv.value,s.pv.max):'';
@@ -137,5 +137,6 @@ function gmTags(s){
   else if(life==='portas')tags.push([soul?.key==='destruida'?'Portas da morte':'Portas da morte · Medicina DT '+deathDC(s.pv.value),'dead']);
   else if(life==='machucado')tags.push(['Machucado','hurt']);
   if(soul?.penalty)tags.push([soul.label,'soul']);
-  return tags.length?'<div class="gmtags">'+tags.map(([t,c])=>'<span class="state '+c+'">'+t+'</span>').join('')+'</div>':'';
+  tags.push(...extra);
+  return tags.length?'<div class="gmtags">'+tags.map(([t,c])=>'<span class="state '+esc(c)+'">'+esc(t)+'</span>').join('')+'</div>':'';
 }

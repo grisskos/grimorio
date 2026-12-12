@@ -22,9 +22,12 @@ function snapshot(s,owner){
   if(isThumbnail(s.thumb))box.thumb=s.thumb;
   return box;
 }
+const soulMaxFields=['soulMaxLoss','soulMaxBonus'];
+const soulMaxChanged=(before,after)=>soulMaxFields.some(field=>Number(before?.[field]||0)!==Number(after?.[field]||0));
+const soulAbilityIds=new Set(['melhoria-de-alma','melhoria-de-alma-2','consciencia-absoluta-da-alma']);
 function sheetMetadata(record){
-  const metadata=owlbearMetadata(record),loss=record.sheet?.soulMaxLoss;
-  if(loss)metadata.soulMaxLoss=String(loss);
+  const metadata=owlbearMetadata(record);
+  for(const field of soulMaxFields)if(record.sheet?.[field])metadata[field]=String(record.sheet[field]);
   return metadata;
 }
 async function readJson(request){
@@ -52,7 +55,7 @@ async function masterSummary(bucket,key){
   if(summary.removed)return null;
   // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
   const primary=sheet?.origin==='Corpo Amaldiçoado Mutante'&&sheet.coreId!=='primary'&&sheet.cores?.primary||sheet;
-  const soulAbilities=primary?.abilities?.filter(id=>id==='consciencia-absoluta-da-alma')||[];
+  const soulAbilities=primary?.abilities?.filter(id=>soulAbilityIds.has(id))||[];
   const rows=Array.isArray(sheet?.history)?sheet.history:Array.isArray(summary.history)?summary.history:[];
   const history=rows.filter(Boolean).slice(0,5).map(h=>({
     name:text(h.name,120),expr:text(h.expr,4096),total:Number(h.total)||0,
@@ -61,7 +64,8 @@ async function masterSummary(bucket,key){
     ...(typeof h.rollId==='string'?{rollId:h.rollId}:{}),...(h.kokusen===true?{kokusen:true}:{}),
     ...(validRollOrigins(h.origins)?{origins:h.origins}:{})
   }));
-  return {...summary,history,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,soulAbilities,
+  return {...summary,history,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
+    soulMaxBonus:Number(sheet?.soulMaxBonus)||0,soulAbilities,
     key,account:decodeURIComponent(key.split('/')[1]||''),revision:row.etag};
 }
 export default {async fetch(request,env,ctx){
@@ -151,9 +155,11 @@ export default {async fetch(request,env,ctx){
     // Ficha apagada pelo mestre não volta, nem com uma revisão antiga.
     const current=await env.BUCKET.head(prefix+sheet.id);
     if(removed(current))return reply({error:'Ficha apagada pelo mestre.',removed:true},410);
-    if(!gm&&(sheet.soulMaxLoss||0)!==Number(current?.customMetadata?.soulMaxLoss||0)){
+    if(soulMaxChanged(current?.customMetadata,sheet)){
       if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
-      return reply({error:'O mestre aplica a perda de integridade máxima da alma.'},403);
+      if(!gm)return reply({error:'Somente o mestre pode ajustar a integridade máxima da alma.'},403);
+      if(!campaignForKey(await readMesas(env.BUCKET),prefix+sheet.id)?.house?.lockedSoul)
+        return reply({error:'A campanha precisa usar a alma com base fixa.'},409);
     }
     const relationships=gm?[]:sheet.relationships||[];
     const npcs=relationships.filter(relation=>relation.kind==='npc');
@@ -223,7 +229,7 @@ export default {async fetch(request,env,ctx){
         if(!validSheet(data)||!KEY.test(data.key||'')||data.key.split('/')[2]!==data.sheet.id||typeof data.revision!=='string')return reply({},400);
         const old=await env.BUCKET.get(data.key);if(!old)return reply({},404);
         const prev=await old.json();if(prev.removed)return reply({},410);
-        if((data.sheet.soulMaxLoss||0)!==(prev.sheet?.soulMaxLoss||0)&&
+        if(soulMaxChanged(prev.sheet,data.sheet)&&
           !campaignForKey(await readMesas(env.BUCKET),data.key)?.house?.lockedSoul)
           return reply({error:'A campanha precisa usar a alma com base fixa.'},409);
         const record={...snapshot(data.summary,prev.owner),sheet:data.sheet,portrait:data.portrait||null};

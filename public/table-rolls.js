@@ -11,21 +11,24 @@ globalThis.tableRollFeed=(()=>{
     if(!table)return null;
     const params=new URLSearchParams({table:table.id});
     if(!master)params.set('id',a.id);
-    return {account,table:table.id,name:table.name,url:(master?'/api/master/rolls?':'/api/table-rolls?')+params};
+    return {account,master,table:table.id,name:table.name,url:(master?'/api/master/rolls?':'/api/table-rolls?')+params};
   };
   const same=(a,b)=>a&&b&&a.account===b.account&&a.url===b.url;
   function paint(){
     const el=$('#table-rolls');
     if(!el)return;
-    el.hidden=!view;
-    if(!view)return;
+    el.hidden=!view&&!gmView;
+    if(!view){
+      if(gmView&&!el.querySelector('.gm-roll-empty'))el.innerHTML='<p class="empty gm-roll-empty">Selecione uma mesa para acompanhar suas rolagens.</p>';
+      return;
+    }
     if(view.host!==el){
       view.host=el;
-      el.innerHTML='<button type="button" class="table-rolls-toggle" data-act="table-rolls-toggle" aria-controls="table-rolls-history">'+
-        icon('dice')+'Rolagens da mesa</button><div id="table-rolls-history" hidden><p class="table-rolls-campaign"></p>'+
+      el.innerHTML=(view.master?'':'<button type="button" class="table-rolls-toggle" data-act="table-rolls-toggle" aria-controls="table-rolls-history">'+
+        icon('dice')+'Rolagens da mesa</button>')+'<div id="table-rolls-history" hidden><p class="table-rolls-campaign"></p>'+
         '<div class="table-rolls-list roll-history-list" role="log" aria-label="Histórico de rolagens da mesa" aria-live="off"></div></div>';
     }
-    el.querySelector('button').setAttribute('aria-expanded',String(view.open));
+    el.querySelector('.table-rolls-toggle')?.setAttribute('aria-expanded',String(view.open));
     el.querySelector('#table-rolls-history').hidden=!view.open;
     if(!view.open)return;
     el.querySelector('.table-rolls-campaign').textContent=view.name;
@@ -36,8 +39,9 @@ globalThis.tableRollFeed=(()=>{
   function schedule(delay){
     clearTimeout(timer);timer=null;
     if(!active()||view.loading)return;
-    timer=setTimeout(read,delay??(globalThis.combatLive?.rollsReady?90000:
-      (gmView?gmEncounter:playerEncounter)?.combat?6000:25000));
+    const interval=globalThis.combatLive?.rollsReady?90000:(gmView?gmEncounter:playerEncounter)?.combat?6000:
+      view.master&&view.host?.getClientRects?.().length===0?60000:25000;
+    timer=setTimeout(read,delay??interval);
   }
   function apply(current,data){
     if(view!==current||!Array.isArray(data?.rolls)||
@@ -69,8 +73,8 @@ globalThis.tableRollFeed=(()=>{
     const next=$('#table-rolls')?context(a):null;
     if(!view&&!next){paint();return}
     if(!same(view,next)){
-      view=next?{...next,open:false}:null;
-      schedule();
+      view=next?{...next,open:next.master}:null;
+      schedule(next?.master?0:undefined);
       globalThis.combatLive?.sync();
     }else view.name=next.name;
     paint();
