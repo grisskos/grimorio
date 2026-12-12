@@ -3,6 +3,7 @@ const masterPage=true;
 let account='',authenticated=false,arenaFrame=null,savedArena=null;
 const arenaKey=()=> 'grimorio-arena-v1:'+account;
 const darkTheme=()=>document.documentElement.dataset.theme==='dark';
+try{if(!localStorage.getItem('grimorio-tema'))applyTheme(true,false)}catch{}
 
 function openArenaError(){
   const status=$('#arena-status');

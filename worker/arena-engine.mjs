@@ -15,6 +15,9 @@ const safePortrait = value => typeof value === 'string' && value.length <= 30000
 const effective = value => value <= 100 ? value : 100 + (value - 100) * 10;
 const fmt = p => (p * 100).toFixed((p > 0 && p < .01) || (p > .99 && p < 1) ? 2 : 1) + '%';
 let fighters, history, last = null, initialized = false;
+let editingSide = null;
+const pencil = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
+const arenaSeal = '<svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 2 5 11 12-3-4 11 10 7-11 4 1 12-9-7-4 11-4-11-9 7 1-12L2 28l10-7-4-11 12 3zM9 26q16-24 32 0-16 24-32 0Z"/><circle cx="25" cy="26" r="6"/></svg>';
 
 function restoreFighter(value) {
   if (!value || typeof value !== 'object') return makeFighter();
@@ -42,22 +45,57 @@ function restore(raw) {
   $('context').value = limitedText(saved?.context, 2000);
 }
 
+function fighterInputs(prefix) {
+  return '<label for="' + prefix + 'name">Nome<input id="' + prefix + 'name" maxlength="100" placeholder="Nome do combatente"></label>' +
+    '<label for="' + prefix + 'rank">Título<input id="' + prefix + 'rank" maxlength="100"></label>' +
+    '<label for="' + prefix + 'power">Poder<input id="' + prefix + 'power" type="number" min="1" max="99999" step="1"></label>' +
+    '<label for="' + prefix + 'bonus">Vantagem estratégica<select id="' + prefix + 'bonus">' +
+    bonuses.map(([key,label]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select></label>' +
+    '<label class="arena-wide" for="' + prefix + 'desc">Habilidades e fraquezas<textarea id="' + prefix +
+    'desc" rows="3" maxlength="2000" placeholder="Técnicas, experiência ou limitações"></textarea></label>';
+}
+
+function portraitInput(prefix) {
+  return '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="' + prefix + 'file" hidden>' +
+    '<p class="arena-hint" role="status" id="' + prefix + 'file-status"></p>';
+}
+
+function setEditor(side = null, focus = true) {
+  editingSide = side;
+  $('editors').hidden = !side;
+  for (const id of sides) {
+    $(id + 'editor').hidden = id !== side;
+    $(id + 'edit').setAttribute?.('aria-expanded', String(id === side));
+  }
+  if (side && focus) {
+    $(side + 'name').focus?.({preventScroll:true});
+    revealAt('editors');
+  }
+}
+
+function revealAt(id) {
+  parent.postMessage({type:'grimorio-arena:report', offset:$(id).offsetTop || 0}, '*');
+}
+
 function bindFighter(side) {
   const entry = fighters[side], at = field => $(side + field);
-  $(side).innerHTML = '<div class="arena-identity"><img id="' + side + 'img" alt="" hidden>' +
-    '<div><p class="arena-side-label">Combatente ' + side + '</p><h2 id="' + side + 'namecard"></h2>' +
-    '<p class="sectionhint" id="' + side + 'rankcard" hidden></p></div></div>' +
-    '<div class="form arena-fighter-fields">' +
-    '<label class="arena-wide" for="' + side + 'name">Nome<input id="' + side + 'name" maxlength="100" placeholder="Nome do combatente"></label>' +
-    '<label for="' + side + 'power">Poder<input id="' + side + 'power" type="number" min="1" max="99999" step="1"></label>' +
-    '<label for="' + side + 'rank">Título<input id="' + side + 'rank" maxlength="100"></label>' +
-    '<label class="arena-wide" for="' + side + 'bonus">Vantagem estratégica<select id="' + side + 'bonus">' +
-    bonuses.map(([key,label]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select></label>' +
-    '<label class="arena-wide" for="' + side + 'desc">Habilidades e fraquezas<textarea id="' + side +
-    'desc" rows="3" maxlength="2000" placeholder="Técnicas, experiência ou limitações"></textarea></label>' +
-    '<label class="arena-wide" for="' + side + 'file">Retrato opcional' +
-    '<input class="arena-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="' + side + 'file"></label>' +
-    '<p class="sectionhint arena-wide" role="status" id="' + side + 'file-status"></p></div>';
+  $(side).innerHTML = '<div class="arena-art"><span class="arena-placeholder">' + arenaSeal + '</span>' +
+    '<img id="' + side + 'img" alt="" hidden><button type="button" id="' + side + 'portrait" class="arena-art-upload arena-admin"' +
+    ' aria-label="Alterar retrato de ' + side + '" title="Alterar retrato"><span>' + pencil + '</span></button></div>' +
+    '<div class="arena-fighter-top"><span class="arena-side-label">Combatente ' + side + '</span><button type="button" id="' + side +
+    'edit" class="arena-edit arena-admin" aria-controls="' + side + 'editor" aria-expanded="false">' + pencil + '<span>Editar</span></button></div>' +
+    '<div class="arena-fighter-bottom"><div class="arena-nameplate"><h2 id="' + side + 'namecard"></h2>' +
+    '<p id="' + side + 'rankcard" hidden></p><p class="arena-strategy" id="' + side + 'strategy"></p></div>' +
+    '<div class="arena-power"><span>Poder</span><strong id="' + side + 'powercard"></strong></div></div>' + portraitInput(side);
+  at('editor').innerHTML = '<section class="arena-surface" data-side="' + side + '"><div class="arena-section-head">' +
+    '<h2>Combatente ' + side + '</h2><button class="arena-quiet" type="button" id="' + side + 'done">Concluir edição</button></div>' +
+    '<div class="arena-fields">' + fighterInputs(side) + '</div><div class="arena-actions arena-editor-actions">' +
+    '<button class="arena-quiet" type="button" id="' + side + 'change">Alterar retrato</button>' +
+    '<button class="arena-quiet" type="button" id="' + side + 'remove">Remover retrato</button></div></section>';
+  at('portrait').onclick = at('change').onclick = () => at('file').click();
+  at('edit').onclick = () => setEditor(editingSide === side ? null : side);
+  at('done').onclick = () => { setEditor(); at('edit').focus?.({preventScroll:true}); revealAt('stage'); };
+  at('remove').onclick = () => { entry.img = ''; update(); };
   for (const field of fighterFields) {
     const input = at(field);
     input.value = entry[field];
@@ -66,7 +104,10 @@ function bindFighter(side) {
       update();
     };
   }
-  at('file').onchange = () => loadPortrait(side, at('file').files[0]);
+  at('file').onchange = () => {
+    loadPortrait(side, at('file').files[0]);
+    at('file').value = '';
+  };
 }
 
 function loadPortrait(side, file) {
@@ -120,11 +161,16 @@ function update(persist = true) {
   for (const side of sides) {
     const entry = fighters[side], image = $(side + 'img'), rank = $(side + 'rankcard');
     $(side + 'namecard').textContent = entry.name.trim() || 'Sem nome';
+    $(side + 'powercard').textContent = entry.power;
+    $(side + 'strategy').textContent = bonuses.find(([key]) => Number(key) === entry.bonus)?.[1] || 'Neutro';
     rank.textContent = entry.rank;
     rank.hidden = !entry.rank.trim();
-    if (entry.img) image.src = entry.img;
+    if (entry.img) {
+      if (image.getAttribute?.('src') !== entry.img) image.src = entry.img;
+    }
     else image.removeAttribute('src');
     image.hidden = !entry.img;
+    $(side + 'remove').disabled = !entry.img;
   }
   const {p, ea, eb} = chances();
   $('an').textContent = fighterName('A');
@@ -135,6 +181,11 @@ function update(persist = true) {
   $('math').textContent = 'Poder equivalente: ' + ea + ' × ' + eb + ' (incluindo vantagens). Diferença de ' +
     Math.abs(ea - eb) + ' pontos. ' + ($('allow').value !== 'both' ?
       'A trava narrativa prevalece.' : 'A sorte mantém uma chance de vitória para ambos.');
+  $('condition-preview').textContent = [
+    $('allow').value === 'both' ? 'Ambos podem vencer' : fighterName($('allow').value) + ' não pode vencer',
+    ['Realista','Narrativo','Caótico'][Number($('luck').value)],
+    $('context').value.trim() ? 'Com contexto' : ''
+  ].filter(Boolean).join(' · ');
   $('batchout').textContent = '';
   if (persist) save();
 }
@@ -180,7 +231,7 @@ function fight() {
   renderResult();
   renderHistory();
   update();
-  parent.postMessage({type:'grimorio-arena:report', offset:$('report').offsetTop}, '*');
+  revealAt('report');
 }
 
 function renderResult() {
@@ -217,6 +268,7 @@ function start(raw) {
     [fighters.A, fighters.B] = [fighters.B, fighters.A];
     if ($('allow').value !== 'both') $('allow').value = $('allow').value === 'A' ? 'B' : 'A';
     sides.forEach(bindFighter);
+    setEditor();
     update();
   };
   $('reset').onclick = () => {
@@ -224,6 +276,7 @@ function start(raw) {
     $('allow').value = 'both';
     $('context').value = '';
     sides.forEach(bindFighter);
+    setEditor();
     update();
   };
   $('clear').onclick = () => {
