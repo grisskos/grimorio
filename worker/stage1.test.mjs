@@ -125,7 +125,11 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
     at(field).value=String(value);at(field).oninput();
   }
   assert.equal(at('ap').textContent,'16.8%');
+  assert.equal(at('Apowerblock').dataset.tier,'limit');
+  assert.equal(at('Bpowerblock').dataset.tier,'rupture');
+  assert.match(at('math').textContent,/100 × 150/);
   at('allow').value='B';at('allow').oninput();
+  assert.match(at('favorite').textContent,/Defensora não pode vencer/);
   at('fight').onclick();
   at('batch').onclick();
   assert.match(at('batchout').textContent,/Atacante: 1000 vitórias/);

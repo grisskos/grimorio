@@ -14,10 +14,18 @@ const safePortrait = value => typeof value === 'string' && value.length <= 30000
   /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value);
 const effective = value => value <= 100 ? value : 100 + (value - 100) * 10;
 const fmt = p => (p * 100).toFixed((p > 0 && p < .01) || (p > .99 && p < 1) ? 2 : 1) + '%';
+function powerTier(value) {
+  if (value > 100) return ['rupture', 'Além do limite'];
+  if (value === 100) return ['limit', 'Limite humano'];
+  if (value > 90) return ['apex', 'Ápice dos feiticeiros'];
+  return ['common', 'Potencial comum'];
+}
 let fighters, history, last = null, initialized = false;
 let editingSide = null;
 const pencil = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
 const arenaSeal = '<svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 2 5 11 12-3-4 11 10 7-11 4 1 12-9-7-4 11-4-11-9 7 1-12L2 28l10-7-4-11 12 3zM9 26q16-24 32 0-16 24-32 0Z"/><circle cx="25" cy="26" r="6"/></svg>';
+const arenaCracks = '<svg class="arena-cracks" viewBox="0 0 90 55" preserveAspectRatio="none" aria-hidden="true">' +
+  '<path d="m0 9 16 5 7-7 11 6-4 12 13 7-3 10 12 13M90 6 71 12l-8 12-14-1-6 9m19-8 6 12 15 3M23 7l-1-7"/></svg>';
 
 function restoreFighter(value) {
   if (!value || typeof value !== 'object') return makeFighter();
@@ -86,7 +94,8 @@ function bindFighter(side) {
     'edit" class="arena-edit arena-admin" aria-controls="' + side + 'editor" aria-expanded="false">' + pencil + '<span>Editar</span></button></div>' +
     '<div class="arena-fighter-bottom"><div class="arena-nameplate"><h2 id="' + side + 'namecard"></h2>' +
     '<p id="' + side + 'rankcard" hidden></p><p class="arena-strategy" id="' + side + 'strategy"></p></div>' +
-    '<div class="arena-power"><span>Poder</span><strong id="' + side + 'powercard"></strong></div></div>' + portraitInput(side);
+    '<div class="arena-power" id="' + side + 'powerblock">' + arenaCracks + '<span>Poder</span><strong id="' + side + 'powercard"></strong>' +
+    '<small id="' + side + 'tier"></small></div></div>' + portraitInput(side);
   at('editor').innerHTML = '<section class="arena-surface" data-side="' + side + '"><div class="arena-section-head">' +
     '<h2>Combatente ' + side + '</h2><button class="arena-quiet" type="button" id="' + side + 'done">Concluir edição</button></div>' +
     '<div class="arena-fields">' + fighterInputs(side) + '</div><div class="arena-actions arena-editor-actions">' +
@@ -160,8 +169,11 @@ const fighterName = side => fighters[side].name.trim() || 'Combatente ' + side;
 function update(persist = true) {
   for (const side of sides) {
     const entry = fighters[side], image = $(side + 'img'), rank = $(side + 'rankcard');
+    const [tier,label] = powerTier(entry.power);
     $(side + 'namecard').textContent = entry.name.trim() || 'Sem nome';
     $(side + 'powercard').textContent = entry.power;
+    $(side + 'powerblock').dataset.tier = tier;
+    $(side + 'tier').textContent = label;
     $(side + 'strategy').textContent = bonuses.find(([key]) => Number(key) === entry.bonus)?.[1] || 'Neutro';
     rank.textContent = entry.rank;
     rank.hidden = !entry.rank.trim();
@@ -178,9 +190,11 @@ function update(persist = true) {
   $('ap').textContent = fmt(p);
   $('bp').textContent = fmt(1 - p);
   $('bar').style.width = (p * 100) + '%';
-  $('math').textContent = 'Poder equivalente: ' + ea + ' × ' + eb + ' (incluindo vantagens). Diferença de ' +
-    Math.abs(ea - eb) + ' pontos. ' + ($('allow').value !== 'both' ?
-      'A trava narrativa prevalece.' : 'A sorte mantém uma chance de vitória para ambos.');
+  const locked=$('allow').value;
+  $('favorite').dataset.side = p === .5 ? '' : p > .5 ? 'A' : 'B';
+  $('favorite').textContent = locked !== 'both' ? 'Trava narrativa · ' + fighterName(locked) + ' não pode vencer' :
+    p === .5 ? 'Confronto equilibrado' : 'Favorito · ' + fighterName(p > .5 ? 'A' : 'B');
+  $('math').textContent = 'Poder equivalente ' + ea + ' × ' + eb + ' · Diferença de ' + Math.abs(ea - eb) + ' pontos';
   $('condition-preview').textContent = [
     $('allow').value === 'both' ? 'Ambos podem vencer' : fighterName($('allow').value) + ' não pode vencer',
     ['Realista','Narrativo','Caótico'][Number($('luck').value)],

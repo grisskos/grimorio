@@ -30,7 +30,9 @@ export const arenaLayout = String.raw`
         <div data-side="B"><span class="arena-side-name" id="bn"></span><b id="bp">—</b></div>
       </div>
       <div class="arena-meter" aria-hidden="true"><i id="bar"></i></div>
-      <p id="math" class="arena-hint"></p>
+      <div class="arena-analysis arena-admin">
+        <p id="favorite" class="arena-favorite"></p><p id="math" class="arena-hint"></p>
+      </div>
       <div class="arena-run arena-actions">
         <button class="arena-primary" type="button" id="fight">Simular confronto</button>
         <button class="arena-quiet arena-admin" type="button" id="batch">Simular 1.000 vezes</button>
