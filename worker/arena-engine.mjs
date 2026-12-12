@@ -21,7 +21,7 @@ function powerTier(value) {
   return ['common', 'Potencial comum'];
 }
 let fighters, history, last = null, initialized = false;
-let editingSide = null;
+let editingSide = null, revealTimer = null, pendingVictory = false, victoryPortrait = '';
 const pencil = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
 const arenaSeal = '<svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 2 5 11 12-3-4 11 10 7-11 4 1 12-9-7-4 11-4-11-9 7 1-12L2 28l10-7-4-11 12 3zM9 26q16-24 32 0-16 24-32 0Z"/><circle cx="25" cy="26" r="6"/></svg>';
 const arenaCracks = '<svg class="arena-cracks" viewBox="0 0 90 55" preserveAspectRatio="none" aria-hidden="true">' +
@@ -37,20 +37,39 @@ function restoreFighter(value) {
   };
 }
 
+function savedSettings(saved) {
+  return {allow:['A','B'].includes(saved?.allow) ? saved.allow : 'both',
+    luck:['0','1','2'].includes(saved?.luck) ? saved.luck : '1',context:limitedText(saved?.context, 2000)};
+}
+function applySettings(saved) {
+  for (const [field,value] of Object.entries(savedSettings(saved))) $(field).value = value;
+}
+function snapshot(includePortraits = false) {
+  const copy = side => ({...fighters[side],img:includePortraits ? fighters[side].img : ''});
+  return {fighters:{A:copy('A'), B:copy('B')},allow:$('allow').value,luck:$('luck').value,context:$('context').value};
+}
+
+function restoreRecord(row) {
+  const known = row.setup?.fighters && sides.includes(row.side) &&
+    Number.isFinite(row.probability) && row.probability > 0 && row.probability <= 1;
+  return {winner:limitedText(row.winner,100), loser:limitedText(row.loser,100), chance:limitedText(row.chance,20),
+    beats:Array.isArray(row.beats) ? row.beats.slice(0,6).filter(line => typeof line === 'string')
+      .map(line => limitedText(line,2200)) : [],
+    ...(known ? {side:row.side,probability:row.probability,
+      at:Number.isSafeInteger(row.at) && row.at > 0 ? row.at : null,
+      setup:{...savedSettings(row.setup),fighters:{A:restoreFighter(row.setup.fighters.A), B:restoreFighter(row.setup.fighters.B)}}} : {})
+  };
+}
+
 function restore(raw) {
   let saved;
   try { saved = typeof raw === 'string' ? JSON.parse(raw) : null; } catch {}
   fighters = {A:restoreFighter(saved?.fighters?.A), B:restoreFighter(saved?.fighters?.B)};
   history = Array.isArray(saved?.history) ? saved.history.slice(0,30).filter(row => typeof row?.winner === 'string' &&
-    typeof row.loser === 'string' && typeof row.chance === 'string').map(row => ({
-      winner:limitedText(row.winner,100), loser:limitedText(row.loser,100), chance:limitedText(row.chance,20),
-      beats:Array.isArray(row.beats) ? row.beats.slice(0,6).filter(line => typeof line === 'string')
-        .map(line => limitedText(line,2200)) : []
-    })) : [];
+    typeof row.loser === 'string' && typeof row.chance === 'string').map(restoreRecord) : [];
   last = history[0] || null;
-  $('allow').value = ['A','B'].includes(saved?.allow) ? saved.allow : 'both';
-  $('luck').value = ['0','1','2'].includes(saved?.luck) ? saved.luck : '1';
-  $('context').value = limitedText(saved?.context, 2000);
+  applySettings(saved);
+  $('animate').checked = saved?.animate !== false;
 }
 
 function fighterInputs(prefix) {
@@ -162,8 +181,8 @@ function chances() {
 }
 
 function save() {
-  parent.postMessage({type:'grimorio-arena:save', state:JSON.stringify({fighters, history,
-    allow:$('allow').value, luck:$('luck').value, context:$('context').value})}, '*');
+  parent.postMessage({type:'grimorio-arena:save', state:JSON.stringify({...snapshot(true), history,
+    animate:$('animate').checked})}, '*');
 }
 const fighterName = side => fighters[side].name.trim() || 'Combatente ' + side;
 function update(persist = true) {
@@ -224,6 +243,8 @@ function renderHistory() {
 }
 
 function fight() {
+  if (pendingVictory) return;
+  setEditor();
   const {p} = chances(), aWins = Math.random() < p;
   const wSide = aWins ? 'A' : 'B', lSide = aWins ? 'B' : 'A';
   const w = {...fighters[wSide], name:fighterName(wSide)}, l = {...fighters[lSide], name:fighterName(lSide)};
@@ -236,41 +257,134 @@ function fight() {
       upset ? w.name + ' encontra uma oportunidade rara: o rival comete um erro no instante decisivo.' :
         w.name + ' aproveita uma brecha e executa seu movimento decisivo.',
     w.name + ' vence o confronto. ' + (upset ? 'O resultado demonstra que poder não é destino.' :
-      'O favorito converte sua vantagem em vitória.')
+      chance === .5 ? 'O equilíbrio se rompe no momento decisivo.' : 'O favorito converte sua vantagem em vitória.')
   ];
   if (w.desc) notes.splice(1,0,'Informações de ' + w.name + ': ' + w.desc);
   if (l.desc) notes.splice(2,0,'Informações de ' + l.name + ': ' + l.desc);
-  last = {winner:w.name, loser:l.name, chance:fmt(chance), beats:notes};
+  last = {winner:w.name, loser:l.name, chance:fmt(chance), beats:notes, probability:chance,
+    side:wSide, at:Date.now(), setup:snapshot()};
+  victoryPortrait = w.img;
   history = [last, ...history].slice(0,30);
-  renderResult();
   renderHistory();
   update();
+  pendingVictory = true;
+  setScreen('clash');
+  if (!$('animate').checked || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== false) {
+    finishFight();
+  } else {
+    revealTimer = setTimeout(finishFight, 1720);
+    $('skip').focus?.({preventScroll:true});
+  }
+}
+
+function victoryClass(p) {
+  if (p === 1) return ['inevitable','Vitória inevitável'];
+  if (p > .6) return ['expected','Vitória esperada'];
+  if (p >= .4) return ['balanced','Vitória equilibrada'];
+  if (p >= .1) return ['upset','Vitória improvável'];
+  if (p > 0) return ['impossible','Vitória extremamente improvável'];
+  return ['expected','Vitória'];
+}
+const recordProbability = row => row.probability ?? Number.parseFloat(row.chance.replace(',', '.')) / 100;
+
+function setScreen(screen) {
+  const clash = screen === 'clash';
+  $('board').dataset.screen = screen;
+  $('match').hidden = screen === 'victory';
+  $('report').hidden = screen !== 'victory';
+  $('editors').inert = $('conditions').inert = $('stage').inert = clash;
+  $('skip').hidden = !clash;
+  for (const id of ['fight','batch','swap','reset','last-result']) $(id).disabled = clash;
+}
+function showVictory() {
+  if (!last) return;
+  renderResult();
+  setScreen('victory');
+  $('arena-report').focus?.({preventScroll:true});
   revealAt('report');
+}
+function finishFight() {
+  if (!pendingVictory) return;
+  pendingVictory = false;
+  if (revealTimer !== null) clearTimeout(revealTimer);
+  revealTimer = null;
+  showVictory();
+}
+function backToSetup() {
+  setScreen('setup');
+  $('fight').focus?.({preventScroll:true});
+  revealAt('match');
 }
 
 function renderResult() {
   $('export').disabled = !last;
+  $('last-result').hidden = !last;
   if (!last) return;
-  const result = $('result'), tag = document.createElement('span'), winner = document.createElement('h3');
-  tag.className = 'tag';
-  tag.textContent = (parseFloat(last.chance) < 50 ? 'Vitória improvável · ' : 'Chance de vitória · ') + last.chance;
-  winner.className = 'arena-winner';
-  winner.textContent = last.winner + ' venceu';
-  const beats = document.createElement('ol');
-  beats.className = 'arena-beats';
-  last.beats.forEach(note => {
+  const [tone,label] = victoryClass(recordProbability(last)),winner = last.setup?.fighters[last.side];
+  const loser = last.setup?.fighters[last.side === 'A' ? 'B' : 'A'];
+  $('report').dataset.victory = tone;
+  $('report').dataset.side = last.side || '';
+  $('victory-class').textContent = label;
+  $('arena-report').textContent = last.winner;
+  $('victory-title').textContent = winner?.rank || '';
+  $('victory-title').hidden = !winner?.rank;
+  $('victory-chance').textContent = last.chance;
+  for (const [id,fighter] of [['winner-power',winner],['loser-power',loser]]) {
+    const field = $(id);
+    field.hidden = !fighter;
+    if (fighter) {
+      const value = field.querySelector?.('dd');
+      if (value) value.textContent = fighter.power;
+    }
+  }
+  const image = $('victory-image'),img = victoryPortrait || winner?.img;
+  image.hidden = !img;
+  if (img) image.src = img;
+  else image.removeAttribute('src');
+  $('result').replaceChildren(...last.beats.map(note => {
     const line = document.createElement('li');
     line.textContent = note;
-    beats.append(line);
-  });
-  result.replaceChildren(winner, tag, beats);
+    return line;
+  }));
+}
+
+function useSetup(setup) {
+  if (!setup) return;
+  fighters = {A:{...setup.fighters.A},B:{...setup.fighters.B}};
+  applySettings(setup);
+  sides.forEach(bindFighter);
+  setEditor();
+  update();
+}
+function downloadArena(name,content,type) {
+  const url = URL.createObjectURL(new Blob([content], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function start(raw) {
   restore(raw);
   sides.forEach(bindFighter);
   for (const field of settingFields) $(field).oninput = () => update();
+  $('animate').onchange = save;
   $('fight').onclick = fight;
+  $('skip').onclick = finishFight;
+  $('last-result').onclick = showVictory;
+  $('back').onclick = backToSetup;
+  $('rematch').onclick = () => {
+    if (last?.setup) {
+      const setup = last.setup;
+      // Enquanto o confronto atual está aberto, a revanche conserva os retratos carregados.
+      const keepPortrait = side => setup.fighters[side].img ||
+        (fighters[side].name === setup.fighters[side].name ? fighters[side].img : '');
+      useSetup({...setup,fighters:{A:{...setup.fighters.A,img:keepPortrait('A')},B:{...setup.fighters.B,img:keepPortrait('B')}}});
+    }
+    backToSetup();
+    fight();
+  };
   $('batch').onclick = () => {
     const {p} = chances();
     let wins = 0;
@@ -301,14 +415,12 @@ function start(raw) {
   };
   $('export').onclick = () => {
     if (!last) { alert('Simule uma luta primeiro.'); return; }
-    const report = last.winner + ' venceu ' + last.loser + ' (' + last.chance + ')\n\n' + last.beats.join('\n\n');
-    const url = URL.createObjectURL(new Blob([report], {type:'text/plain'}));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'arena-relato.txt';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const report = last.winner + ' venceu ' + last.loser + ' (' + last.chance + ')\n' +
+      victoryClass(recordProbability(last))[1] + '\n\n' + last.beats.join('\n\n');
+    downloadArena('arena-relato.txt', report, 'text/plain');
   };
+  $('victory-seal').innerHTML = arenaSeal;
+  setScreen('setup');
   renderHistory();
   renderResult();
   update(false);

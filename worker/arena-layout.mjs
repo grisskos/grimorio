@@ -35,18 +35,36 @@ export const arenaLayout = String.raw`
       </div>
       <div class="arena-run arena-actions">
         <button class="arena-primary" type="button" id="fight">Simular confronto</button>
+        <button class="arena-quiet" type="button" id="skip" hidden>Pular animação</button>
         <button class="arena-quiet arena-admin" type="button" id="batch">Simular 1.000 vezes</button>
+        <button class="arena-quiet arena-admin" type="button" id="last-result" hidden>Ver último resultado</button>
       </div>
       <p id="batchout" role="status" class="arena-hint"></p>
     </div>
   </section>
   <div id="editors" class="arena-admin" hidden><div id="Aeditor" hidden></div><div id="Beditor" hidden></div></div>
-  <section class="arena-surface" id="report" aria-labelledby="arena-report">
-    <div class="arena-section-head">
-      <h2 id="arena-report">Resultado</h2>
-      <button class="arena-quiet" type="button" id="export" disabled>Exportar relato</button>
+  <section class="arena-victory" id="report" aria-labelledby="arena-report" hidden>
+    <div class="arena-victory-stage">
+      <div class="arena-victory-art"><span id="victory-seal" class="arena-placeholder"></span><img id="victory-image" alt="" hidden></div>
+      <div class="arena-victory-info">
+        <p id="victory-class" class="arena-victory-class"></p>
+        <h2 id="arena-report" tabindex="-1"></h2>
+        <p id="victory-title" class="arena-victory-title" hidden></p>
+        <dl class="arena-victory-values">
+          <div id="winner-power" hidden><dt>Poder do vencedor</dt><dd></dd></div>
+          <div id="loser-power" hidden><dt>Poder do adversário</dt><dd></dd></div>
+          <div><dt>Chance inicial</dt><dd id="victory-chance"></dd></div>
+        </dl>
+      </div>
     </div>
-    <div id="result" aria-live="polite"><p class="arena-hint">Simule um confronto para gerar seu relato.</p></div>
+    <div class="arena-victory-body">
+      <h3>Relato do confronto</h3><ol class="arena-beats" id="result"></ol>
+      <div class="arena-actions">
+        <button class="arena-primary" type="button" id="rematch">Revanche</button>
+        <button class="arena-quiet arena-admin" type="button" id="export" disabled>Exportar relato</button>
+        <button class="arena-quiet" type="button" id="back">Voltar à configuração</button>
+      </div>
+    </div>
   </section>
   <details class="arena-surface arena-disclosure arena-admin" id="conditions">
     <summary><span>Condições do confronto<small id="condition-preview"></small></span><span class="arena-plus" aria-hidden="true"></span></summary>
@@ -67,6 +85,7 @@ export const arenaLayout = String.raw`
         <textarea id="context" rows="2" maxlength="2000" placeholder="Cenário, objetivos ou condições da luta"></textarea>
       </label>
     </div>
+    <label class="arena-motion"><input type="checkbox" id="animate" checked> Animação do confronto</label>
     <details class="arena-scale arena-disclosure">
       <summary><span>Escala de poder</span><span class="arena-plus" aria-hidden="true"></span></summary>
       <dl>

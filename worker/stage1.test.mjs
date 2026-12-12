@@ -97,8 +97,9 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
     return {value:'',style:{},dataset:{},children:[],removeAttribute(){delete this.src},
       append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}};
   }
-  function browser(saved=null){
-    const nodes=new Map(),messages=[];
+  function browser(saved=null,reduce=true){
+    const nodes=new Map(),messages=[],timers=new Map();
+    let rolls=0;
     const document={createElement:element,documentElement:element(),getElementById(id){
       if(!nodes.has(id))nodes.set(id,element());
       return nodes.get(id);
@@ -106,14 +107,18 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
     document.getElementById('portraits').content={querySelectorAll:()=>[]};
     const parent={postMessage:message=>messages.push(message)};
     class ResizeObserver{observe(){}}
-    vm.runInNewContext(script,{document,parent,ResizeObserver,window:{addEventListener(_event,load){
+    const math=Object.create(Math);math.random=()=>{rolls++;return .25};
+    vm.runInNewContext(script,{document,parent,ResizeObserver,Math:math,
+      setTimeout(fn,delay){timers.set(delay,fn);return delay},clearTimeout(id){timers.delete(id)},
+      window:{matchMedia:()=>({matches:reduce}),addEventListener(event,load){
+      if(event!=='message')return;
       load({source:{},data:{type:'grimorio-arena:load'}});
       load({source:parent,data:{type:'grimorio-arena:load',state:saved,dark:true}});
       assert.equal(document.documentElement.dataset.theme,'dark');
       load({source:parent,data:{type:'grimorio-arena:theme',dark:false}});
       assert.equal(document.documentElement.dataset.theme,undefined);
     }}});
-    return {at:document.getElementById,messages};
+    return {at:document.getElementById,messages,timers,rolls:()=>rolls};
   }
   const {at,messages}=browser();
   const latest=()=>JSON.parse(messages.findLast(message=>message.type==='grimorio-arena:save').state);
@@ -151,6 +156,17 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   at('reset').onclick();
   assert.equal(latest().fighters.A.name,'');
   assert.equal(latest().history[0].winner,'Atacante');
+  const animated=browser(null,false);
+  animated.at('fight').onclick();
+  animated.at('fight').onclick();
+  assert.equal(animated.rolls(),1);
+  assert.equal(animated.at('board').dataset.screen,'clash');
+  assert.equal(animated.timers.size,1);
+  animated.at('skip').onclick();
+  assert.equal(animated.rolls(),1);
+  assert.equal(animated.at('board').dataset.screen,'victory');
+  assert.equal(animated.at('report').dataset.victory,'balanced');
+  assert.equal(animated.timers.size,0);
 });
 
 test('favoritos usam o mesmo documento revisado da ficha e continuam opcionais nos dados antigos',async t=>{
