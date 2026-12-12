@@ -39,7 +39,8 @@ async function authenticatedFetch(path,options){
   return fetch(path,{...options,headers});
 }
 function loginForm(){
-  $('#accountbar').innerHTML='<section class="panel pad signinpanel"><h1>Minhas fichas</h1><p>Entre com a conta da sua mesa.</p><form id="playerlogin" class="form"><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Senha<input type="password" name="password" autocomplete="current-password" required></label><button type="submit" class="btn">Entrar</button><small role="status"></small></form></section>';
+  const title=document.body.dataset.page==='arena'?'Arena':masterPage?'Escudo do mestre':'Minhas fichas';
+  $('#accountbar').innerHTML='<section class="panel pad signinpanel"><h1>'+title+'</h1><p>Entre com a conta da sua mesa.</p><form id="playerlogin" class="form"><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Senha<input type="password" name="password" autocomplete="current-password" required></label><button type="submit" class="btn">Entrar</button><small role="status"></small></form></section>';
   const form=$('#playerlogin');
   form.onsubmit=async event=>{
     event.preventDefault();

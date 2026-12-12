@@ -57,6 +57,59 @@ function api(t,{realtime,receive}={}){
   };
 }
 
+test('rolagens compartilhadas usam a ficha da sessão, isolam mesas e sobrevivem a gravações simultâneas',async t=>{
+  const a=api(t),peer='escudo/colega/parceiro',outside='escudo/visitante/visitante';
+  const assignments={[ficha]:'mesa',[peer]:'mesa',[outside]:'outra'};
+  a.seed(mesasKey,{tables:[table,{id:'outra',name:'Outra mesa'}],assign:assignments});
+  a.seed(ficha,{sheet:{name:'Sirius'}});
+  a.seed(peer,{sheet:{name:'Colega'}});
+  a.seed(outside,{sheet:{name:'Visitante'}});
+  const player='/api/table-rolls?table=mesa&id=ficha',master='/api/master/rolls?table=mesa';
+  const result={rollId:'primeira',name:'Fortitude',expr:'1d20 [15] + 2',total:17,face:15,sides:20,actor:'Mestre',source:'forjada'};
+  assert.equal((await a.request('/api/table-rolls?table=mesa&id=visitante','GET',undefined,'visitante')).status,403);
+  assert.equal((await a.request(player,'POST',result,'visitante')).status,403);
+  assert.equal((await a.request(master,'POST',result,'jogador')).status,403);
+  assert.equal((await a.request(player,'POST',{...result,total:'17'},'jogador')).status,400);
+  const [one,two]=await Promise.all([a.request(player,'POST',result,'jogador'),
+    a.request(master,'POST',{...result,rollId:'segunda'})]);
+  assert.equal(one.status,200);
+  assert.equal(two.status,200);
+  assert.equal((await a.request(player,'POST',result,'jogador')).status,200);
+  const data=await (await a.request('/api/table-rolls?table=mesa&id=parceiro','GET',undefined,'colega')).json();
+  assert.equal(data.rolls.length,2);
+  assert.deepEqual(data.rolls.map(roll=>roll.actor).sort(),['Mestre','Sirius']);
+  assert.ok(data.rolls.every(roll=>!Object.hasOwn(roll,'source')));
+  a.seed(mesasKey,{tables:[table,{id:'outra',name:'Outra mesa'}],assign:{...assignments,[ficha]:'outra'}});
+  assert.equal((await a.request(player,'GET',undefined,'jogador')).status,403);
+  assert.equal((await (await a.request('/api/table-rolls?table=outra&id=ficha','GET',undefined,'jogador')).json()).rolls.length,0);
+});
+
+test('o feed avisa cada conta da mesa uma vez e só depois da gravação',async t=>{
+  const gm='00000000-0000-4000-8000-000000000001',player='00000000-0000-4000-8000-000000000002';
+  const outside='00000000-0000-4000-8000-000000000003';
+  const key='escudo/'+player+'/heroi',batches=[];
+  const a=api(t,{realtime:{GM_USER_ID:gm,REALTIME_ENABLED:'true',SUPABASE_REALTIME_SECRET:'ficticio'},
+    async receive(body){
+      const row=await a.bucket.get('mestre/rolagens/mesa.json');
+      batches.push({body,revision:row?.etag});
+      return new Response(null,{status:202});
+    }});
+  a.seed(mesasKey,{tables:[table,{id:'outra',name:'Outra'}],assign:{
+    [key]:'mesa',['escudo/'+player+'/outro']:'mesa',['escudo/'+outside+'/heroi']:'outra'
+  }});
+  a.seed(key,{sheet:{name:'Jogador'}});
+  const data={rollId:'teste-idempotente',name:'Dano',expr:'1d6 [4]',total:4};
+  const path='/api/table-rolls?table=mesa&id=heroi';
+  assert.equal((await a.request(path,'POST',data,player)).status,200);
+  assert.equal((await a.request(path,'POST',data,player)).status,200);
+  await Promise.all(a.background);
+  assert.equal(batches.length,1);
+  const {body,revision}=batches[0];
+  assert.deepEqual(body.messages.map(message=>message.topic).sort(),[gm,player].map(id=>'grimorio-v1:user:'+id));
+  assert.ok(body.messages.every(message=>message.private));
+  assert.deepEqual(body.messages[0].payload,{changes:[{kind:'table-rolls',table:'mesa',revision}]});
+});
+
 test('broadcast privado de combate só avisa os participantes e o mestre após confirmar a revisão no R2',async t=>{
   const gm='00000000-0000-4000-8000-000000000001',player='00000000-0000-4000-8000-000000000002';
   const reserve='00000000-0000-4000-8000-000000000003';
@@ -670,7 +723,7 @@ function account(apiFetch){
   const events=[];
   const context=vm.createContext({
     document:{addEventListener(){}},addEventListener(){},window:{addEventListener(){}},initAuth(){},
-    authenticated:true,gmEdit:null,gmView:false,inlineKey:null,dialog:{open:false},
+    authenticated:true,gmEdit:null,gmView:false,masterPage:false,inlineKey:null,dialog:{open:false},
     portraitCache:new Map(),portraitOf:()=>null,ensureThumb:()=>null,
     state:{sheets:[{id:'a',name:'Antigo A'},{id:'b',name:'Antigo B'},{id:'c',name:'Rascunho C'}],active:'a'},
     characterPage:()=>false, apiFetch, render:()=>events.push('render'),notify:message=>events.push(message)
@@ -757,7 +810,7 @@ test('polling descarta resposta de ficha quando o mestre abre outra edição dur
 test('uma leitura antiga do Escudo não substitui mesas gravadas durante a consulta',async()=>{
   const stale=deferred(),events=[];
   const context=vm.createContext({
-    document:{addEventListener(){}},setInterval(){},gmView:true,permitted:true,gmLoading:false,gmGeneration:1,
+    document:{addEventListener(){}},setInterval(){},gmView:true,gmEdit:null,permitted:true,gmLoading:false,gmGeneration:1,
     account:'mestre',dialog:{open:false},$:()=>({}),notify:message=>events.push(message),
     apiFetch:(path,options)=>{
       if(path==='/api/master')return stale.promise;

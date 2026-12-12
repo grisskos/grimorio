@@ -1,10 +1,10 @@
 /* Escudo do mestre: acompanha todas as fichas da mesa, separa por mesas, abre e edita a ficha de um jogador
    e apaga fichas que não serão mais usadas (personagens mortos, testes). Só aparece para a conta do mestre. */
-let gmEdit=null,gmData={sheets:[],mesas:{tables:[],assign:{},revision:null}},gmFilter='all',gmSelected=new Set();
+let gmData={sheets:[],mesas:{tables:[],assign:{},revision:null}},gmFilter='all',gmSelected=new Set();
 let gmMesasSaving=false,gmDataVersion=0,lastMasterCheck=0;
 const gmChanges=new Map();
 let gmMesasChange=null,gmReconcile=null,gmRetryAt=0;
-const gmGridMarkup=new WeakMap();
+const gmCardMarkup=new WeakMap();
 const gmName=s=>s.name||'Sem nome';
 const ownerLabel=s=>s.owner?s.owner.split('@')[0]:(s.account||'').slice(0,8);
 function gmMesaOf(key){return gmData.mesas.assign[key]||''}
@@ -20,7 +20,9 @@ function gmMesaSelect(s){
 }
 function gmCard(s){
   const sel=gmSelected.has(s.key),campaign=gmCampaign(s.key),rules=campaign?.house,locked=rules?.lockedSoul;
-  const soul=locked&&s.soulDamage!=null?soulBounds(s,fixedSoulBase):s.soul;
+  const soul=locked&&s.soulDamage!=null?soulBounds(s,fixedSoulLimit(legendarySoulEffects({
+    level:s.level,abilities:s.soulAbilities,[campaignOverride]:campaign
+  }))):s.soul;
   const restricted=s.energyLabel==='Estamina'||s.cls==='Restringido';
   const bars=[[s.pv,'Vida','health'],[s.pe,restricted?'Estamina':s.energyLabel||'Energia',restricted?'stamina':'energy']];
   if(!restricted&&rules?.stamina&&s.stamina)bars.push([s.stamina,'Estamina','stamina']);
@@ -40,18 +42,34 @@ function gmCard(s){
     (s.history?.length?s.history.map(h=>'<div class="historyrow">'+icon('dice')+'<div><b>'+esc(h.name)+'</b><small>'+esc(h.expr)+'</small></div><em>'+esc(h.total)+'</em></div>').join(''):
       '<p class="empty">Nenhuma rolagem registrada.</p>')+'</details></section>';
 }
-function paintGmCards(grid,html){
-  if(gmGridMarkup.get(grid)===html)return;
-  const expanded=new Map();
-  for(const details of grid.querySelectorAll('details[data-disclosure][open]')){
-    const key=details.closest('.gmcard').dataset.key;
-    if(!expanded.has(key))expanded.set(key,new Set());
-    expanded.get(key).add(details.dataset.disclosure);
+function paintGmCards(grid,list){
+  if(!list.length){
+    const text=gmData.sheets.length?'Nenhuma ficha nesta mesa.':'Nenhum personagem cadastrado ainda.';
+    if(grid.firstElementChild?.textContent!==text)grid.innerHTML='<p class="empty">'+text+'</p>';
+    return;
   }
-  grid.innerHTML=html;gmGridMarkup.set(grid,html);
-  for(const details of grid.querySelectorAll('details[data-disclosure]')){
-    details.open=expanded.get(details.closest('.gmcard').dataset.key)?.has(details.dataset.disclosure)||false;
+  const old=new Map([...grid.children].map(card=>[card.dataset.key,card]));
+  let cursor=grid.firstElementChild;
+  for(const sheet of list){
+    const html=gmCard(sheet),previous=old.get(sheet.key);
+    let card=previous;
+    if(!previous||gmCardMarkup.get(previous)!==html){
+      const template=document.createElement('template');
+      template.innerHTML=html;
+      card=template.content.firstElementChild;
+      if(previous){
+        const open=new Set([...previous.querySelectorAll('details[open]')].map(details=>details.dataset.disclosure));
+        for(const details of card.querySelectorAll('details'))details.open=open.has(details.dataset.disclosure);
+        if(cursor===previous)cursor=card;
+        previous.replaceWith(card);
+      }
+      gmCardMarkup.set(card,html);
+    }
+    if(card!==cursor)grid.insertBefore(card,cursor);
+    cursor=card.nextElementSibling;
+    old.delete(sheet.key);
   }
+  for(const card of old.values())card.remove();
 }
 function gmPaint(){
   if(!gmView||!$('#gmgrid'))return;
@@ -67,9 +85,10 @@ function gmPaint(){
   $('#gmselbar').hidden=!n&&!list.length;
   $('#gmselbar').innerHTML=n?'<b>'+n+(n===1?' ficha selecionada':' fichas selecionadas')+'</b><label>Mover para <select id="gmbulkmesa"><option value="" disabled selected>escolha a mesa</option><option value="@none">Sem mesa</option>'+gmData.mesas.tables.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>'+button('gmbulkdelete',icon('trash')+'Apagar selecionadas','btn small quiet')+button('gmselclear','Limpar seleção','btn small'):
     (list.length?button('gmselall',list.length===1?'Selecionar a ficha desta lista':'Selecionar as '+list.length+' desta lista','btn small'):'');
-  paintGmCards($('#gmgrid'),list.sort((a,b)=>gmName(a).localeCompare(gmName(b),'pt-BR')).map(gmCard).join('')||
-    '<p class="empty">'+(gmData.sheets.length?'Nenhuma ficha nesta mesa.':'Nenhum personagem cadastrado ainda.')+'</p>');
+  paintGmCards($('#gmgrid'),[...list].sort((a,b)=>gmName(a).localeCompare(gmName(b),'pt-BR')));
   trackGmEncounter();
+  trackMasterTools(table?.id??null);
+  globalThis.tableRollFeed?.track();
 }
 async function refreshGM(){
   if(!gmView||!permitted||gmLoading||gmMesasSaving||document.hidden||globalThis.navigator?.onLine===false)return;
@@ -138,9 +157,18 @@ async function refreshGmChanges(){
 }
 function openGM(){
   if(!permitted)return;navMode(true);
-  $('#main').innerHTML='<div class="intro"><div><div class="eyebrow">Controle do mestre · grisskos</div><h1>Escudo do mestre</h1></div><div class="intro-right">'+button('gmrefresh',icon('clock')+' Atualizar','btn')+'</div></div>'+
-    '<div class="gmmesas" id="gmmesas" role="tablist" aria-label="Mesas"></div><div class="gmselbar" id="gmselbar" hidden></div><p class="sectionhint" id="gmstatus" role="status">Carregando fichas…</p><section class="panel pad gm-encounter" id="gmcombat" aria-label="Iniciativa e rodadas" hidden></section><div id="gmrelationshippanel" hidden></div><div id="gmgrid"></div>';
-  gmPaint();refreshGM();
+  $('#main').innerHTML='<div class="intro"><div><div class="eyebrow">Controle do mestre · grisskos</div><h1>Escudo do mestre</h1></div><div class="intro-right">'+
+    '<a class="btn pagelink" href="/mestre/arena/" target="_blank" rel="noopener">'+icon('dice')+'Arena</a>'+
+    button('gmrefresh',icon('clock')+' Atualizar','btn')+'</div></div>'+
+    '<div class="gmmesas" id="gmmesas" role="tablist" aria-label="Mesas"></div><div class="gm-layout">'+
+    '<div class="col"><div class="gmselbar" id="gmselbar" hidden></div><p class="sectionhint" id="gmstatus" role="status">Carregando fichas…</p>'+
+    '<section class="panel pad gm-encounter" id="gmcombat" aria-label="Iniciativa e rodadas" hidden></section><div id="gmrelationshippanel" hidden></div><div id="gmgrid"></div></div>'+
+    '<aside class="col gm-tools" id="roller" aria-label="Ferramentas do mestre"><div id="gm-roller"></div>'+
+    '<label class="panel pad gm-share"><input type="checkbox" id="gm-share-roll" disabled> Compartilhar minhas rolagens nesta mesa</label>'+
+    globalThis.tableRollFeed.slot()+'<section class="panel pad"><div class="skilltools"><h2>Ataques do mestre</h2>'+
+    button('gm-attack-new',icon('plus')+'Ataque','add small')+'</div><div id="gm-attacks"></div></section>'+
+    '<section class="panel pad"><h2>Minhas últimas rolagens</h2><div id="gm-local-rolls"></div></section></aside></div>';
+  paintMasterRoller();paintMasterAttacks();paintMasterRolls();gmPaint();refreshGM();
 }
 function gmPaintRelationships(a){
   const panel=$('#gmrelationshippanel');
@@ -229,13 +257,13 @@ function gmSoulLossForm(key){
   openModal('Reduzir alma máxima'+(character?' · '+gmName(character):''),
     '<form class="form" id="gmsoullossform" data-key="'+esc(key)+'">'+
     '<p class="sectionhint">Reduz o limite da alma. Se o valor atual ultrapassar o novo limite, ele também baixa até esse limite.</p>'+
-    field('Pontos a reduzir do máximo','amount','','number','required min="1" max="'+fixedSoulBase+'" step="1"')+
+    field('Pontos a reduzir do máximo','amount','','number','required min="1" max="100000" step="1"')+
     '<p class="attackerror" role="alert"></p><button class="add" type="submit">Reduzir máximo</button></form>');
 }
 
 async function gmSubmitSoulLoss(form){
   const key=form.dataset.key,amount=Number(form.elements.amount.value);
-  if(!permitted||(!gmView&&gmEdit?.key!==key)||form.dataset.saving||!Number.isSafeInteger(amount)||amount<1||amount>fixedSoulBase)return;
+  if(!permitted||(!gmView&&gmEdit?.key!==key)||form.dataset.saving||!Number.isSafeInteger(amount)||amount<1||amount>100000)return;
   const generation=gmGeneration,editing=gmEdit?.key===key?gmEdit:null;
   const current=()=>dialog.open&&$('#gmsoullossform')===form&&gmGeneration===generation;
   const error=form.querySelector('[role="alert"]'),submit=form.querySelector('[type="submit"]');
@@ -249,7 +277,7 @@ async function gmSubmitSoulLoss(form){
     if(!current())return;
     if(!rec.campaign?.house?.lockedSoul)throw Error('A campanha precisa usar a alma com base fixa.');
     a[campaignOverride]=rec.campaign;
-    const {max,value}=soulBounds(a,fixedSoulBase),loss=Math.min(amount,max);
+    const r=liveResources(a),max=r.soul,value=r.soulStatus.cur,loss=Math.min(amount,max);
     if(loss<=0)throw Error('A alma já está no limite de redução.');
     trackResources(a,'Alma máxima reduzida pelo mestre',()=>{
       a.soulMaxLoss=(Number(a.soulMaxLoss)||0)+loss;
@@ -456,15 +484,17 @@ async function gmExit(){
     if(gmEdit===g)gmClose(g);
   }finally{g.exiting=false}
 }
+globalThis.addEventListener?.('beforeunload',e=>{
+  if(gmEdit&&(gmEdit.saving||gmBody()!==gmEdit.lastBody)){e.preventDefault();e.returnValue=''}
+});
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v;
-  if(gmEdit?.inlineRelations&&['sheet','dice'].includes(act)){
-    e.stopImmediatePropagation();
-    gmExit().then(()=>{if(!gmEdit)document.querySelector('[data-act="'+act+'"]')?.click()});
-    return;
+  const back=e.target.closest('a[data-sheet-link]');
+  if(back&&gmEdit&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+    e.preventDefault();gmExit().then(()=>{if(!gmEdit)location.assign(back.href)});return;
   }
+  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v;
   if(gmEdit&&(act==='new'||act==='switch')){e.stopImmediatePropagation();notify('Volte ao escudo antes de trocar de ficha.');return}
-  if(act==='master'){if(gmEdit)gmExit();else openGM();return}
+  if(act==='master'){e.preventDefault();if(gmEdit)gmExit();return}
   if(act==='gmexit'){gmExit();return}
   if(act==='gmrefresh'){refreshGM();refreshGmEncounter()}
   if(act==='gmfilter'){gmFilter=v;gmPaint()}

@@ -11,6 +11,18 @@ function soulBounds(a,base){
   const max=Math.max(0,base-(Number(a.soulMaxLoss)||0));
   return {max,value:clamp(max-(Number(a.soulDamage)||0),0,max)};
 }
+function legendarySoulEffects(a){
+  const effects=[];
+  for(const id of new Set(a.abilities||[])){
+    const ability=abilityById(id);
+    if(!ability?.legendary||!Rules.eligible(a,ability))continue;
+    for(const effect of ability.fx||[]){
+      if(effect.t==='soulmax'&&Number.isFinite(effect.v))effects.push({id,name:ability.name,value:effect.v});
+    }
+  }
+  return effects;
+}
+const fixedSoulLimit=effects=>fixedSoulBase+effects.reduce((sum,effect)=>sum+effect.value,0);
 function soulStatus(cur,max){
   const ratio=max?cur/max:1;
   const base={cur,max,penalty:0,cost:0,disadvantage:false,conds:[]};
@@ -93,7 +105,7 @@ const movementBonuses={
   'lutador-seja-agua':3,'lutador-corpo-supremo':3,'suporte-mobilidade-avancada':3,
   'tecnicas-de-mobilidade':3,'melhoria-de-movimento':6
 };
-function movement(a,load){
+function rawMovement(a,load){
   const {uniform}=wornGear(a);
   let bonus=buffSum(a,'movement');
   if(a.origin==='Restringido')bonus+=3;
@@ -102,8 +114,9 @@ function movement(a,load){
   for(const id of new Set(a.abilities||[])){
     if(Object.hasOwn(movementBonuses,id)&&Rules.eligible(a,abilityById(id)))bonus+=movementBonuses[id];
   }
-  return Math.max(0,9+bonus-load.movementPenalty);
+  return 9+bonus-load.movementPenalty;
 }
+const movement=(a,load)=>Math.max(0,rawMovement(a,load));
 function gearSkillMod(a,name){
   const s=Rules.skills.find(k=>k.name===name);if(!s)return 0;
   const {uniform,shield}=wornGear(a);let v=0;

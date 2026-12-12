@@ -42,6 +42,15 @@ export function combatPublisher(env,ctx){
   });
 }
 
+export function tableRollPublisher(env,ctx){
+  if(!combatRealtimeEnabled(env)||!ctx?.waitUntil)return;
+  return (table,keys,revision)=>sendChanges(env,ctx,add=>{
+    const owners=new Set(keys.map(key=>key.split('/')[1]));
+    owners.add(env.GM_USER_ID);
+    for(const owner of owners)add(owner,{kind:'table-rolls',table,revision});
+  });
+}
+
 export function announceSheet(env,ctx,key,revision,owlbear=true,mesasRevision=null){
   if(!sheetRealtimeEnabled(env))return;
   const [,owner,id]=key.split('/');

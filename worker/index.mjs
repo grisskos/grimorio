@@ -4,7 +4,9 @@ import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
-import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled} from './realtime.mjs';
+import {masterArena} from './arena.mjs';
+import {tableRolls} from './table-rolls.mjs';
+import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled,tableRollPublisher} from './realtime.mjs';
 
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 const text=(v,max)=>typeof v==='string'?v.slice(0,max):'';
@@ -49,7 +51,9 @@ async function masterSummary(bucket,key){
   const {sheet,portrait,...summary}=await row.json();
   if(summary.removed)return null;
   // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
-  return {...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
+  const primary=sheet?.origin==='Corpo Amaldiçoado Mutante'&&sheet.coreId!=='primary'&&sheet.cores?.primary||sheet;
+  const soulAbilities=primary?.abilities?.filter(id=>id==='consciencia-absoluta-da-alma')||[];
+  return {...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,soulAbilities,
     key,account:decodeURIComponent(key.split('/')[1]||''),revision:row.etag};
 }
 export default {async fetch(request,env,ctx){
@@ -69,8 +73,21 @@ export default {async fetch(request,env,ctx){
   if(typeof user!=='string'||!user)return reply({},401);
   const gm=user===env.GM_USER_ID;
   if(request.method==='GET'&&path==='/api/session')return reply({gm,account:user});
+  if(path==='/api/master/arena'){
+    if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    return request.method==='GET'?masterArena(url.searchParams):reply({},405);
+  }
   const prefix='escudo/'+encodeURIComponent(user)+'/';
   const sameOrigin=()=>request.headers.get('origin')===url.origin&&request.headers.get('X-Grimorio-Account')===user;
+  if(path==='/api/table-rolls'||path==='/api/master/rolls'){
+    const master=path==='/api/master/rolls',table=url.searchParams.get('table'),sheet=url.searchParams.get('id');
+    if(master&&!gm)return reply({},403);
+    if(request.method==='GET')return reply(...await tableRolls(env.BUCKET,prefix,master,table,sheet));
+    if(request.method!=='POST')return reply({},405);
+    if(!sameOrigin())return reply({},403);
+    const [data,fail]=await readJson(request);if(fail)return fail;
+    return reply(...await tableRolls(env.BUCKET,prefix,master,table,sheet,data,tableRollPublisher(env,ctx)));
+  }
   if(path==='/api/combat'||path==='/api/master/combat'){
     const master=path==='/api/master/combat';
     if(master&&!gm)return reply({error:'Área exclusiva do mestre.'},403);

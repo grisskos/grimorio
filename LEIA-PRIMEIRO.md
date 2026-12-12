@@ -39,6 +39,7 @@ Entre com a conta cujo UID você configurou como GM_USER_ID. Abra Escudo do mest
 
 ## 5. Escudo do mestre
 
+- Arena abre em uma aba própria pelo Escudo. O simulador começa com dois combatentes em branco, acompanha o tema do Grimório e guarda os confrontos e o histórico no navegador, por conta do mestre.
 - Mesas: use Nova mesa para separar as campanhas. Cada cartão tem um seletor de mesa; marque vários cartões para mover ou apagar de uma vez.
 - Abrir e editar: abre a ficha do jogador com uma faixa amarela no topo. As mudanças vão direto para a conta do jogador, que recebe a atualização em alguns segundos. Use Voltar ao escudo para sair.
 - Se o jogador mexer na mesma ficha ao mesmo tempo, o escudo carrega a versão mais nova e avisa para refazer a última mudança.

@@ -7,11 +7,13 @@ function applyTheme(dark,animate){
   const b=document.querySelector('.themetoggle');
   if(b){const label=dark?'Modo claro':'Modo escuro';b.setAttribute('aria-pressed',String(dark));b.innerHTML=icon(dark?'sun':'moon');b.title=label;b.setAttribute('aria-label',label)}
   document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#0d0f15':'#1b1e2a');
+  document.dispatchEvent?.(new Event('grimorio-theme-change'));
 }
 applyTheme(document.documentElement.dataset.theme==='dark',false);
 document.addEventListener('click',e=>{
   if(!e.target.closest('[data-act="theme"]'))return;
   const dark=document.documentElement.dataset.theme!=='dark';
   try{localStorage.setItem(THEME_KEY,dark?'escuro':'claro')}catch{}
-  applyTheme(dark,true);notify(dark?'Modo escuro ligado':'Modo claro ligado');
+  applyTheme(dark,true);globalThis.notify?.(dark?'Modo escuro ligado':'Modo claro ligado');
 });
+window.addEventListener('storage',event=>{if(event.key===THEME_KEY)applyTheme(event.newValue==='escuro',false)});

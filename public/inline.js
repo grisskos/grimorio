@@ -18,6 +18,8 @@ const inlineDefs={
   max:{type:'number',label:(a,k)=>k==='pv'?'PV máximos':k==='pe'?liveResources(a).resourceLabel+' máxima':'Integridade máxima',min:()=>0,max:()=>99999,get:(a,k)=>liveResources(a)[k],
     set:(a,v,k)=>{const cur=liveResources(a)[k];a[maxProp[k]]=(Number(a[maxProp[k]])||0)+(v-cur)}},
   defense:{type:'number',label:()=>'Defesa',min:()=>0,max:()=>999,get:a=>liveResources(a).defense,set:(a,v)=>{a.defenseAdjust=(Number(a.defenseAdjust)||0)+(v-liveResources(a).defense)}},
+  movement:{type:'number',label:()=>'Deslocamento (m)',decimal:()=>true,min:()=>0,max:()=>999,get:a=>liveResources(a).movement,
+    set:(a,v)=>extSet(a,'movement',Number((extGet(a,'movement')+v-rawMovement(a,inventory(a))).toFixed(6)))},
   mod:{type:'number',label:()=>'Modificador da rolagem livre',min:()=>-99,max:()=>99,get:()=>modifier,set:(a,v)=>{modifier=v},nosave:true},
   oficio:{type:'text',label:(a,k)=>k==='0'?'Nome do primeiro ofício':'Nome do segundo ofício',get:(a,k)=>(a.oficios||[])[k]||'',set:(a,v,k)=>{const o=[...(a.oficios||['',''])];o[k]=v.trim().slice(0,40);a.oficios=o},max:40,placeholder:'Ex.: Ferreiro'},
   pick:{type:'select',label:(a,k)=>'Escolha de '+(abilityById(k)?.name||''),options:(a,k)=>abilityById(k)?.pick==='attr'?Object.keys(Rules.attrs).map(x=>[x,Rules.attrs[x]]):[['','Escolha uma perícia'],...Rules.skills.map(s=>[s.name,skillLabel(a,s.name)])],

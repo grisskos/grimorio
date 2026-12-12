@@ -64,7 +64,7 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtim
     document:{hidden:false,body:stub,querySelector:()=>null,addEventListener},
     $:selector=>['#combat-initiative','#gmcombat'].includes(selector)?null:stub,
     state:{sheets:[]},key:'grimorio-teste',localStorage:{getItem:()=>null},
-    gmView:master,gmLoading:false,gmGeneration:0,authenticated:false,permitted:false,inlineKey:null,
+    gmView:master,gmEdit:null,gmLoading:false,gmGeneration:0,authenticated:false,permitted:false,inlineKey:null,masterPage:false,
     dialog:{open:false},portraitCache:new Map(),portraitOf:()=>null,ensureThumb:async()=>false,
     c:()=>context.state.sheets[0],sheetCampaign:()=>campaign,render:()=>run('trackPlayerEncounter()'),
     esc:String,button:()=>'',icon:()=>'',initAuth(){},queueMicrotask,URLSearchParams,
@@ -84,7 +84,6 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtim
     }
   });
   const run=code=>vm.runInContext(code,context);
-  if(!master)run('let gmEdit=null');
   load(context,'combat-tracker','live-channel','combat-live','account',...(master?['gm']:[]));
   await run('startAccount()');
   if(master){

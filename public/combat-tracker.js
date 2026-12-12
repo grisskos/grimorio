@@ -214,6 +214,7 @@ async function refreshPlayerEncounter(view=playerEncounter){
 }
 
 function trackPlayerEncounter(a=c()){
+  globalThis.tableRollFeed?.track(a);
   const campaign=a&&!gmEdit&&!gmView&&authenticated&&sheetCampaign(a);
   if(!campaign){playerEncounter=null;paintPlayerEncounter();globalThis.combatLive?.sync();return}
   if(playerEncounter?.sheet!==a.id||playerEncounter.owner!==account||playerEncounter.table!==campaign.id){

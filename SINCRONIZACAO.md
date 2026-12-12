@@ -89,4 +89,16 @@ Use `REALTIME_OWLBEAR_ENABLED="true"` junto dos sinalizadores anteriores para ha
 
 Com um lote de vínculos estáveis e sem eventos, os intervalos correspondem a até 32 ciclos antigos ou 11 com canal saudável por janela de 45 s, após a reconciliação. São até nove conexões com oito abas e uma extensão. O teste local confirma o efeito de Kokusen durante 1 s, somente no token visível correspondente, e a remoção ao trocar de cena. Recompile com `npm run build:owlbear` e confira a reprodução com `npm run build:owlbear -- --check`.
 
-As medições e a integração foram verificadas localmente com serviços simulados. Antes da ativação em produção, use um projeto Supabase com duas contas fictícias para aplicar e verificar as políticas RLS e uma sala Owlbear de teste para conferir a entrega dos efeitos na integração hospedada.
+## Validação no Supabase de teste
+
+As medições de consumo foram feitas localmente com serviços simulados. No projeto Supabase de teste, a validação com duas contas temporárias confirmou as três políticas de RLS e as inscrições privadas. A assinatura do canal da outra conta foi recusada. Os avisos do Worker chegaram por Broadcast real para o jogador e o mestre após as gravações no armazenamento simulado. O teste cobriu edição de ficha, restrição do resumo ao mestre, convite, iniciativa, reconexão, mudança de rodada e encerramento.
+
+A rota do Owlbear devolveu o efeito Kokusen da ficha vinculada no mesmo teste com Supabase hospedado. Os testes locais da extensão confirmaram a exibição apenas no token vinculado e a remoção após 1 s.
+
+Na sala real, a extensão hospedada estava ativa. O Owlbear aceitou o endereço do manifesto da prévia local, mas manteve a extensão desabilitada e não carregou sua página de fundo. A animação da versão de teste ainda precisa ser confirmada numa sala real. As entradas identificadas pelo endereço da prévia e a cena vazia criadas para o teste foram removidas.
+
+## Rolagens da mesa e Escudo do mestre
+
+Na ficha vinculada a uma campanha, o painel **Rolagens da mesa** mostra os 40 resultados compartilhados mais recentes, com personagem, teste, fórmula e total. As novas rolagens entram automaticamente. O histórico pessoal de cada ficha continua disponível. O Escudo abre em `/mestre/` e verifica a conta no servidor antes de carregar as mesas. Os ataques do mestre ficam no navegador, separados por conta. As rolagens do mestre começam privadas e podem ser compartilhadas na mesa selecionada.
+
+O R2 guarda o histórico por mesa. O Worker verifica a associação da ficha à mesa antes de ler ou incluir resultados, e publica o aviso de revisão pelo canal privado existente após a gravação. Cada rolagem compartilhada acrescenta um envio ao Worker. O painel fechado ou em uma aba inativa não consulta o histórico. Com o Realtime ativo, o painel aberto consulta nas mudanças e verifica o histórico a cada 90 s. No fallback, verifica a cada 25 s em repouso e a cada 6 s em combate. O histórico compartilhado não exige outro canal nem uma política nova no Supabase.

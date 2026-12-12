@@ -98,7 +98,7 @@ function renderCharacterPage(a,page){
 }
 window.addEventListener('hashchange',()=>{
   if(gmEdit?.inlineRelations){gmExit();return}
-  if(gmView)navMode(false);
+  if(gmView)return;
   dialog.close();
   const destination=takeSheetDestination(location.hash);
   if(destination){prepareSheetDestination(destination);render();revealSheetEntry(destination.key);return}
@@ -113,14 +113,15 @@ function liveResources(a){
   const primary=primaryCoreSheet(a),primaryEffective=primary===a?e:eff(primary);
   const pool=primary===a?r:Rules.resources(primaryEffective);
   const base=primaryEffective===primary?pool:Rules.resources(primary);
-  const soulBase=house(a,'lockedSoul')?fixedSoulBase:Math.max(1,base.pv+(Number(a.soulAdjust)||0)+buffSum(primary,'soulmax'));
+  const soulBonuses=house(a,'lockedSoul')?legendarySoulEffects(primary):null;
+  const soulBase=soulBonuses?fixedSoulLimit(soulBonuses):Math.max(1,base.pv+(Number(a.soulAdjust)||0)+buffSum(primary,'soulmax'));
   const {max:soul,value:soulCurrent}=soulBounds(a,soulBase);
   const soulCondition=soulStatus(soulCurrent,soul);
   const fragile=soulCondition.conds.includes('Fragilizado'),{shield,uniform}=wornGear(a);
   const shieldRd=fragile||!shield?0:shieldStats(shield).rd;
   const armorRd=fragile||!uniform?0:uniformStats(uniform).rd;
   const rdBonus=fragile?0:buffSum(a,'rd');
-  return {...r,defense:r.defense-load.defensePenalty+armorDefense(a),soul,soulStatus:soulCondition,
+  return {...r,defense:r.defense-load.defensePenalty+armorDefense(a),soul,soulBonuses,soulStatus:soulCondition,
     pv:Math.max(0,pool.pv-(a.soulWound||0)),pe:Math.max(0,pool.pe-(Rules.isRestricted(primary)?0:passiveSpellReduction(primary))),
     resourceLabel:pool.resourceLabel,stamina:pool.stamina,
     rd:shieldRd+armorRd+rdBonus,shieldRd,armorRd,rdBonus,fragile,
@@ -203,15 +204,16 @@ function summary(a){
   const resourceBox=t=>({value:resCurrent(a,t,r),max:r[t],temp:tempOf(a,t)});
   return {id:a.id,name:a.name,kind:a.kind,cls:classLabel(a),level:Number(a.level)||1,ca:r.defense,thumb:thumbOf(a.id)||undefined,
     pv:resourceBox('pv'),pe:resourceBox('pe'),soul:box(r.soulStatus.cur,r.soul),death:a.deathSaves?.dead,
+    ...(r.soulBonuses?{soulAbilities:r.soulBonuses.map(x=>x.id)}:{}),
     ...(r.stamina!=null?{stamina:resourceBox('stamina')}:{}),
     energyLabel:r.resourceLabel,history:a.history.filter(Boolean).slice(0,5).map(h=>({...h,expr:String(h.expr??'').slice(0,150)}))};
 }
-let permitted=false,authenticated=false,gmView=false,gmLoading=false,gmGeneration=0;
-function navMode(master){gmView=master;gmGeneration++;document.querySelector('[data-act="sheet"]').classList.toggle('active',!master);$('#gmnav').classList.toggle('active',master);trackPlayerEncounter();if(!master)trackGmEncounter()}
+const masterPage=document.body?.dataset?.page==='master';
+let permitted=false,authenticated=false,gmView=false,gmLoading=false,gmGeneration=0,gmEdit=null;
+function navMode(master){gmView=master;gmGeneration++;document.querySelector('[data-act="sheet"]')?.classList.toggle('active',!master);$('#gmnav').classList.toggle('active',master||masterPage);trackPlayerEncounter();if(!master)trackGmEncounter()}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
-  if(['sheet','switch','new','dice'].includes(act)&&gmView){navMode(false);render();if(act==='dice')$('#roller .dicecard')?.scrollIntoView({block:'center'})}
-  if(act==='dice'&&characterPage()){location.hash='ficha';requestAnimationFrame(()=>$('#roller .dicecard')?.scrollIntoView({block:'center'}))}
+  if(act==='dice'&&!gmView&&characterPage()){location.hash='ficha';requestAnimationFrame(()=>$('#roller .dicecard')?.scrollIntoView({block:'center'}))}
   if(act==='dismissroll')$('#rollcard').hidden=true;
   if(act==='domainedit')domainForm(c());
   if(act==='entrynew'||act==='entryedit')entryForm(b.dataset.v);

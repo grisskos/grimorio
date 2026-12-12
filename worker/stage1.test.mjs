@@ -59,6 +59,96 @@ function withWorker(t) {
   };
 }
 
+test('Arena fica privada, carrega sem cartas padrão e conserva retratos legados quando solicitados', async t=>{
+  const api=withWorker(t),path='/api/master/arena';
+  for(const [options,status] of [
+    [{authenticated:false},401],[{user:'outra-conta'},403],[{user:'mestre',method:'POST'},405]
+  ]){
+    const response=await api.request(path,options);
+    assert.equal(response.status,status);
+    assert.doesNotMatch(await response.text(),/Simulador de confrontos|data:image/);
+  }
+  const response=await api.request(path,{user:'mestre'});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-type'),/^text\/html/);
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  const html=await response.text(),script=html.match(/<script>([\s\S]+)<\/script>/)[1];
+  assert.match(html,/Simulador de confrontos/);
+  assert.doesNotMatch(html,/data:image\/webp;base64,|Nitro|Perséfone|Lucius/);
+  const legacyPath=path+'?legacyPortrait=persefone&legacyPortrait=desconhecido';
+  assert.equal((await api.request(legacyPath)).status,403);
+  const legacy=await (await api.request(legacyPath,{user:'mestre'})).text();
+  assert.equal((legacy.match(/<img data-legacy-portrait=/g)||[]).length,1);
+  assert.match(legacy,/<img data-legacy-portrait="persefone" src="data:image\/webp;base64,/);
+  assert.equal(api.writes,0);
+  const hash='sha256-'+createHash('sha256').update(script).digest('base64');
+  assert.ok(html.includes(hash));
+  const policies=local('public/_headers').split(/\r?\n/).filter(line=>line.includes('Content-Security-Policy'));
+  assert.equal(policies.filter(line=>line.includes(hash)).length,1);
+  assert.ok(local('public/_headers').split('/mestre/arena/')[1].includes(hash));
+  assert.match(local('public/gm.js'),/href="\/mestre\/arena\/" target="_blank"/);
+  assert.doesNotMatch(local('public/mestre/arena/index.html'),/src="\/(?:account|combat-tracker|gm)\.js"/);
+});
+
+test('Arena preserva as probabilidades, a trava narrativa e o histórico do pacote', async t=>{
+  const api=withWorker(t),response=await api.request('/api/master/arena',{user:'mestre'});
+  const html=await response.text(),script=html.match(/<script>([\s\S]+)<\/script>/)[1];
+  function element(){
+    return {value:'',style:{},dataset:{},children:[],removeAttribute(){delete this.src},
+      append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}};
+  }
+  function browser(saved=null){
+    const nodes=new Map(),messages=[];
+    const document={createElement:element,documentElement:element(),getElementById(id){
+      if(!nodes.has(id))nodes.set(id,element());
+      return nodes.get(id);
+    }};
+    document.getElementById('portraits').content={querySelectorAll:()=>[]};
+    const parent={postMessage:message=>messages.push(message)};
+    class ResizeObserver{observe(){}}
+    vm.runInNewContext(script,{document,parent,ResizeObserver,window:{addEventListener(_event,load){
+      load({source:{},data:{type:'grimorio-arena:load'}});
+      load({source:parent,data:{type:'grimorio-arena:load',state:saved,dark:true}});
+      assert.equal(document.documentElement.dataset.theme,'dark');
+      load({source:parent,data:{type:'grimorio-arena:theme',dark:false}});
+      assert.equal(document.documentElement.dataset.theme,undefined);
+    }}});
+    return {at:document.getElementById,messages};
+  }
+  const {at,messages}=browser();
+  const latest=()=>JSON.parse(messages.findLast(message=>message.type==='grimorio-arena:save').state);
+  assert.equal(at('Anamecard').textContent,'Sem nome');
+  assert.equal(at('Bname').value,'');
+  assert.equal(at('Aimg').hidden,true);
+  assert.equal(at('ap').textContent,'50.0%');
+  for(const [field,value] of [['Aname','Atacante'],['Bname','Defensora'],['Apower',100],['Bpower',105]]){
+    at(field).value=String(value);at(field).oninput();
+  }
+  assert.equal(at('ap').textContent,'16.8%');
+  at('allow').value='B';at('allow').oninput();
+  at('fight').onclick();
+  at('batch').onclick();
+  assert.match(at('batchout').textContent,/Atacante: 1000 vitórias/);
+  let saved=latest();
+  assert.equal(saved.history[0].winner,'Atacante');
+  assert.equal(saved.history[0].chance,'100.0%');
+  at('swap').onclick();
+  saved=latest();
+  assert.equal(saved.allow,'A');
+  assert.equal(saved.fighters.A.name,'Defensora');
+  saved.fighters.A.img='data:image/jpeg;base64,YQ==';
+  const reopened=browser(JSON.stringify(saved));
+  assert.equal(reopened.at('Anamecard').textContent,'Defensora');
+  assert.equal(reopened.at('Aimg').src,'data:image/jpeg;base64,YQ==');
+  assert.equal(reopened.at('history').children[0].children[0].textContent,'Atacante');
+  assert.equal(reopened.at('export').disabled,false);
+  assert.ok(reopened.messages.some(message=>message.type==='grimorio-arena:ready'));
+  assert.ok(reopened.messages.every(message=>message.type!=='grimorio-arena:save'));
+  at('reset').onclick();
+  assert.equal(latest().fighters.A.name,'');
+  assert.equal(latest().history[0].winner,'Atacante');
+});
+
 test('jogador e mestre gravam e leem ficha atual e técnica legada sem alterar os dados', async t=>{
   const api=withWorker(t), current=payload();
   current.sheet.techniques=[{id:'tecnica',name:'Atual',spells:[{id:'feitiço',name:'Feitiço',level:1,attack:{hit:'1d4',damage:'2d6'}}]}];

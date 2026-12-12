@@ -12,7 +12,7 @@ function statusLabel(label){
 }
 function showAccount(){
   $('#accountbar').innerHTML='<span id="syncstatus"></span>'+
-    (hasLegacy()?'<button id="import-old">Importar fichas deste navegador</button>':'')+
+    (!masterPage&&hasLegacy()?'<button id="import-old">Importar fichas deste navegador</button>':'')+
     '<button id="logout">Sair da conta</button>';
   $('#logout').onclick=async()=>{if(drafts.size){await flush();if(drafts.size){notify('Aguarde o envio das alterações antes de sair.');return}}const {error}=await authClient.auth.signOut({scope:'local'});if(error){notify('Falha ao sair. Tente novamente.');return}location.assign('/')};
   $('#import-old')?.addEventListener('click',importLegacy);
@@ -135,7 +135,7 @@ async function flush(){
 }
 // Busca mudanças feitas em outro aparelho ou pelo mestre (fichas sem envio pendente são atualizadas).
 const typing=()=>inlineKey||dialog.open||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
-const pauseRemote=()=>!authenticated||busy||gmEdit||gmView||document.hidden||globalThis.navigator?.onLine===false||typing();
+const pauseRemote=()=>masterPage||!authenticated||busy||gmEdit||gmView||document.hidden||globalThis.navigator?.onLine===false||typing();
 let remoteNeedsRender=false,lastCharacterCheck=0,remoteReconcile=null,characterRetryAt=0;
 const characterChanges=new Map();
 function checkCharacters(resume=false){
@@ -253,11 +253,25 @@ async function startAccount(){
     }
     if(!session.ok)throw Error();
     const info=await session.json();account=info.account;permitted=info.gm===true;
+    if(masterPage){
+      if(!permitted){location.replace('/');return}
+      authenticated=true;$('#gmnav').hidden=false;syncLabel='Conta do mestre';
+      document.body.classList.remove('loading-account');
+      showAccount();openGM();return;
+    }
     const records=await listCharacters();state.sheets=[];characterCampaigns.clear();
     for(const r of records){revisions.set(r.id,r.revision);if(r.removed)removedIds.add(r.id);else if(r.sheet)install(r.sheet,r.portrait,r.campaign)}
     restoreDrafts();
     state.active=state.sheets[0]?.id??null;
     authenticated=true;$('#gmnav').hidden=!permitted;
+    if(permitted)$('#gmnav').onclick=async event=>{
+      if(!drafts.size||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+      const destination=event.currentTarget.href;
+      event.preventDefault();
+      await flush();
+      if(drafts.size)notify('Aguarde o envio das alterações antes de abrir o Escudo.');
+      else location.assign(destination);
+    };
     document.body.classList.remove('loading-account');syncLabel=drafts.size?'Sincronização pendente':records.some(r=>r.sheet)?'Salvo na conta':'Nenhuma ficha salva';
     showAccount();render();if(drafts.size)schedule();
     // Fichas com retrato e sem miniatura no servidor: reenvia uma vez para o escudo do mestre mostrar o rosto.
@@ -269,7 +283,7 @@ async function startAccount(){
 }
 window.addEventListener('online',()=>{schedule(0);checkCharacters(true)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&drafts.size)flush();if(!document.hidden)checkCharacters(true)});
-globalThis.combatLive?.onSheets(changes=>{
+if(!masterPage)globalThis.combatLive?.onSheets(changes=>{
   for(const change of changes){
     if(change?.kind==='reconcile')remoteReconcile={};
     if(!['sheet','campaign'].includes(change?.kind)||typeof change.id!=='string'||!/^[a-z0-9-]{1,64}$/i.test(change.id))continue;

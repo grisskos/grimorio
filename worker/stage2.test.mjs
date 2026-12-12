@@ -18,7 +18,7 @@ function editor(){
   const element={addEventListener(){}};
   const context=vm.createContext({
     document:{querySelector:()=>element,querySelectorAll:()=>[],addEventListener(){}},
-    crypto:globalThis.crypto, location, account:'mestre', gmGeneration:0,
+    crypto:globalThis.crypto, location, account:'mestre', gmGeneration:0, gmEdit:null,
     portraitCache:new Map(), portraitOf:()=>null, summary:sheet=>({name:sheet.name}),
     ensureThumb:async()=>null,
     apiFetch:(path,options)=>{

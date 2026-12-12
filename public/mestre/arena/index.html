@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1b1e2a">
+  <title>Grimório · Arena</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/arena.css">
+  <script>try{if(localStorage.getItem('grimorio-tema')==='escuro')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+  <script defer src="/icons.js"></script>
+  <script defer src="/theme.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="/auth.js"></script>
+  <script defer src="/arena-page.js"></script>
+</head>
+<body class="arena-page loading-account" data-page="arena">
+  <header>
+    <div class="nav">
+      <a class="brand" href="/mestre/">GRIMÓRIO</a>
+      <nav aria-label="Páginas do mestre">
+        <a class="nav-page-link" href="/mestre/">Escudo do mestre</a>
+        <a class="nav-page-link active" href="/mestre/arena/" aria-current="page">Arena</a>
+      </nav>
+      <button class="themetoggle" type="button" data-act="theme" aria-pressed="false" aria-label="Modo escuro"></button>
+    </div>
+  </header>
+  <div id="accountbar" class="accountbar" role="status">Carregando sua conta…</div>
+  <main class="arena-shell">
+    <div class="intro">
+      <div><h1>Arena</h1><p class="subline">Simule confrontos para preparar ou resolver lutas da campanha.</p></div>
+    </div>
+    <p id="arena-status" class="sectionhint" role="status">Carregando Arena…</p>
+  </main>
+</body>
+</html>

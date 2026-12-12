@@ -28,7 +28,7 @@ function app(records=[]){
       querySelectorAll:()=>[],createElement:()=>({setAttribute(){}}),
       addEventListener(event,fn){listeners.set(event,[...listeners.get(event)||[],fn])}},
     localStorage:{getItem:()=>null,setItem(){},removeItem(){}},location:{hash:''},
-    crypto:globalThis.crypto,structuredClone,initAuth(){},addEventListener(){},
+    crypto:globalThis.crypto,structuredClone,URLSearchParams,initAuth(){},addEventListener(){},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:true}),
     FormData:class {constructor(form){const entries=Object.entries(form.data);entries.get=name=>form.data[name]??null;return entries}},
     apiFetch:async (path,options)=>{
@@ -38,7 +38,7 @@ function app(records=[]){
   });
   context.window=context;
   const run=source=>vm.runInContext(source,context);
-  for(const [,file] of read('index.html').matchAll(/<script defer src="([^"]+)"/g)){
+  for(const [,file] of read('mestre/index.html').matchAll(/<script defer src="\/?([^"]+)"/g)){
     if(!file.startsWith('https:')&&file!=='auth.js')vm.runInContext(read(file),context,{filename:file});
   }
   return {run,node,requests,
@@ -51,6 +51,119 @@ function app(records=[]){
     submit(form){for(const listener of listeners.get('submit'))listener({target:form,preventDefault(){}})}
   };
 }
+
+test('Escudo cadastra e edita um ataque privado, e só dobra os dados-base no crítico',()=>{
+  const ui=app(),{run,node,click,submit,requests}=ui;
+  run(`const savedMasterAttacks=new Map();
+    localStorage.getItem=id=>savedMasterAttacks.get(id)||null;
+    localStorage.setItem=(id,value)=>savedMasterAttacks.set(id,value);
+    showRoll=()=>{};rnd=()=>3;gmView=true;permitted=true;authenticated=true`);
+  const form=(id,values)=>({id:'gm-attack-form',dataset:{id},elements:Object.fromEntries(
+    Object.entries(values).map(([key,value])=>[key,{value}])),querySelector:()=>node('.attackerror')});
+  click('gm-attack-new');
+  assert.match(node('#dialogbody').innerHTML,/Dados-base/);
+  const fields={name:'Golpe do NPC',hit:'1d20 + 6',base:'2d6',mods:'+4',extra:'1d4'};
+  submit(form('',fields));
+  assert.match(node('#gm-attacks').innerHTML,/Golpe do NPC/);
+  const id=run('masterAttacks()[0].id');
+  click('gm-attack-critical',id);
+  assert.equal(run('masterRolls[0].total'),19);
+  assert.equal(run('masterRolls[0].visibility'),'Privada');
+  assert.equal(requests.filter(request=>request.options?.method==='POST').length,0);
+  submit(form(id,{...fields,name:'Golpe revisado'}));
+  assert.equal(run('masterAttacks().length'),1);
+  assert.match(node('#gm-attacks').innerHTML,/Golpe revisado/);
+  click('gm-attack-confirm',id);
+  assert.equal(run('masterAttacks().length'),0);
+});
+
+test('personalizadas dos quatro tipos podem ser editadas na ficha e excluídas da lista após retirar',async()=>{
+  const ui=app(),{run,node,click,submit,requests}=ui;
+  run("const actor=fresh();actor.level=22;state={sheets:[actor],active:actor.id};authenticated=true;render()");
+  const form={sheet:run('actor.id'),core:'primary'};
+  node('#catq').value='';
+  for(const kind of ['Especialização','Aptidão','Talento','Lendária']){
+    click('catalog',kind==='Lendária'?'Lendário':kind);
+    click('custom');
+    assert.match(node('#dialogbody').innerHTML,new RegExp('<option value="'+kind+'" selected>'));
+    submit({id:'custom',dataset:{...form,entry:'',from:'catalog'},
+      data:{name:'Poder da mesa',description:'Original',category:kind,level:kind==='Lendária'?'22':'1'}});
+    const id=run('actor.custom[0].id');
+    assert.equal(run('actor.abilities[0]'),id);
+    assert.match(node('#main').innerHTML,new RegExp('data-act="customedit" data-v="sheet/'+id+'"'));
+    click('customedit','sheet/'+id);
+    assert.match(node('#dialogbody').innerHTML,/name="name" value="Poder da mesa"/);
+    assert.match(node('#dialogbody').innerHTML,/>Original<\/textarea>/);
+    submit({id:'custom',dataset:{...form,entry:id,from:'sheet'},
+      data:{name:'Poder revisado',description:'<b>Revisão</b>',category:kind,level:kind==='Lendária'?'22':'2'}});
+    assert.equal(run('actor.custom[0].id'),id);
+    assert.equal(run('actor.abilities[0]'),id);
+    assert.match(node('#main').innerHTML,/&lt;b&gt;Revisão&lt;\/b&gt;/);
+    if(kind==='Lendária')assert.ok(run('actor.custom[0].legendary && !Rules.eligible({...actor,level:21},actor.custom[0])'));
+    run(`actor.abilityUses=[{key:'${id}',max:2,spent:1,rest:'manual'}];actor.sheetPins=['ability:${id}','ability:outra']`);
+    click('forget',id);
+    assert.equal(run('actor.abilities.length'),0);
+    assert.equal(run('actor.custom.length'),1);
+    click('catalog',kind==='Lendária'?'Lendário':kind);
+    assert.match(node('#catlist').innerHTML,new RegExp('data-act="customremove" data-v="catalog/'+id+'"'));
+    click('customremove','catalog/'+id);
+    assert.match(node('#dialogbody').innerHTML,/Excluir <strong>Poder revisado<\/strong>/);
+    assert.equal(run('actor.custom.length'),1);
+    submit({id:'customdelete',dataset:{...form,entry:id,from:'catalog'},data:{}});
+    assert.equal(run('actor.custom.length'),0);
+    assert.equal(run('actor.abilityUses.length'),0);
+    assert.equal(run('actor.sheetPins.join()'),'ability:outra');
+    assert.doesNotMatch(node('#catlist').innerHTML,/Poder revisado/);
+  }
+  click('catalog','Talento');click('custom');
+  submit({id:'custom',dataset:{...form,entry:'',from:'catalog'},
+    data:{name:'Talento para guardar',description:'Válido.',category:'Talento',level:'1'}});
+  await run('flush()');
+  const payload=JSON.parse(requests.find(call=>call.options?.method==='PUT').options.body);
+  assert.equal(validSheet(payload),true);
+  const reopened=app([{...payload,id:payload.sheet.id,revision:'1'}]);
+  await reopened.run('startAccount()');
+  assert.equal(reopened.run('c().custom.map(x=>x.name).join()'),'Talento para guardar');
+});
+
+test('gerenciar personalizadas alcança registros bloqueados e legados e respeita o núcleo ativo',()=>{
+  const ui=app(),{run,node,click,submit}=ui;
+  run(`const actor=fresh();actor.origin=mutantOrigin;actor.custom=[
+    {id:'legado',name:'Poder legado',category:'Personalizada',description:'Antigo.'},
+    {id:'futuro',name:'Poder futuro',category:'Especialização',level:20,description:'Bloqueado.'},
+    {id:'eterno',name:'Poder eterno',category:'Lendária',level:22,description:'Guardado.',legendary:true}
+  ];state={sheets:[actor],active:actor.id};render()`);
+  const form={sheet:run('actor.id'),core:'primary',from:'manage'};
+  node('#catq').value='';
+  node('#locked').checked=false;
+  click('catalog','Especialização');
+  assert.match(node('#dialogbody').innerHTML,/Gerenciar personalizadas/);
+  assert.doesNotMatch(node('#catlist').innerHTML,/Poder futuro|Poder eterno/);
+  click('custommanage');
+  assert.match(node('#dialogbody').innerHTML,/Poder legado[\s\S]+Poder futuro[\s\S]+Poder eterno/);
+  click('customedit','manage/futuro');
+  submit({id:'custom',dataset:{...form,entry:'futuro'},
+    data:{name:'Aptidão arquivada',description:'Descrição nova',category:'Aptidão',level:'1'}});
+  assert.equal(run('actor.custom[1].category'),'Aptidão');
+  assert.equal(run('actor.abilities.length'),0);
+  click('customremove','manage/legado');
+  click('customback','manage');
+  assert.match(node('#dialogbody').innerHTML,/Poder legado/);
+  click('customremove','manage/eterno');
+  run("activateCore(actor,'second',{...fresh(),className:'Suporte'})");
+  const deleteForm={id:'customdelete',dataset:{...form,entry:'eterno'},data:{}};
+  submit(deleteForm);
+  assert.equal(run('actor.cores.primary.custom.length'),3);
+  run("activateCore(actor,'primary')");
+  submit(deleteForm);
+  assert.deepEqual(Array.from(run('actor.custom.map(x=>x.id)')),['legado','futuro']);
+  assert.doesNotMatch(node('#dialogbody').innerHTML,/Poder eterno/);
+  run("actor.abilities=['legado'];actor.picks={legado:'FOR'};actor.choices={legado:['Opção']};render()");
+  click('customremove','sheet/legado');
+  submit({id:'customdelete',dataset:{...form,from:'sheet',entry:'legado'},data:{}});
+  assert.equal(run("actor.abilities.length || actor.picks.legado || actor.choices.legado || actor.custom.some(x=>x.id==='legado')"),false);
+  assert.doesNotMatch(node('#main').innerHTML,/Poder legado/);
+});
 
 test('relações mostram três pontos, escapam nomes e acompanham a troca de núcleo',()=>{
   const a=app();
@@ -1357,6 +1470,29 @@ test('regras por campanha prevalecem sobre preferências antigas e integram PE e
   assert.equal(a.run('actor.soulMaxLoss'),10);
 });
 
+test('a regra de alma mantém 100 de base, aplica a habilidade lendária e deixa o jogador ajustar a integridade atual',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh(),awakening='consciencia-absoluta-da-alma';
+    const mesa={id:'mesa',house:{lockedSoul:true,legendary:true}};
+    state={sheets:[actor],active:actor.id};characterCampaigns.set(actor.id,mesa);
+    actor.level=21;actor.abilities=[awakening,awakening];actor.soulAdjust=99;
+  `);
+  assert.equal(a.run('liveResources(actor).soul'),100);
+  a.run('actor.level=22;render()');
+  assert.equal(a.run('liveResources(actor).soul'),125);
+  assert.match(a.node('#main').innerHTML,/Consciência Absoluta da Alma \+25/);
+  a.click('resource','soul:-1');
+  assert.equal(a.run('resCurrent(actor,"soul")'),124);
+  a.run("actor.soulMaxLoss=10;applyRes(actor,'soul','set',80);render()");
+  assert.equal(a.run('resCurrent(actor,"soul")'),80);
+  assert.equal(a.run('liveResources(actor).soul'),115);
+  assert.match(a.node('#main').innerHTML,/data-pct="69\.57"/);
+  const card=a.run(`gmData.mesas={tables:[mesa],assign:{chave:'mesa'}};
+    gmCard({...summary(actor),key:'chave',soulDamage:35,soulMaxLoss:10})`);
+  assert.match(card,/>80 <small>\/ 115<\/small>/);
+});
+
 test('Estamina segue a especialização de cada nível e os marcos de crescimento lendário',()=>{
   const a=app();
   a.run(`
@@ -1488,7 +1624,17 @@ test('Combate exibe Atenção baseada em Percepção e o deslocamento com sobrec
   `);
   assert.equal(a.run("liveResources(actor).attention"),a.run("10+skillTotal(actor,'Percepção')+2"));
   assert.match(a.node('#main').innerHTML,new RegExp('Atenção</span><b>'+a.run('liveResources(actor).attention')+'</b>'));
-  assert.match(a.node('#main').innerHTML,/Deslocamento<\/span><b>4,5 m<\/b>/);
+  assert.match(a.node('#main').innerHTML,/data-v="movement"[^>]*>4,5 m/);
+  a.run("inlineKey='movement';render()");
+  assert.match(a.node('#main').innerHTML,/data-inline="movement" type="text" inputmode="decimal"/);
+  const edit=value=>a.run(`commitInline({dataset:{inline:'movement'},value:${JSON.stringify(value)}},false)`);
+  edit('1,5');
+  assert.equal(a.run('liveResources(actor).movement'),1.5);
+  a.run("extSet(actor,'movement',-9)");
+  assert.equal(a.run('liveResources(actor).movement'),0);
+  edit('12');
+  assert.equal(a.run('liveResources(actor).movement'),12);
+  assert.equal(a.run("extGet(actor,'movement')"),7.5);
 });
 
 test('ficha de sessão mostra identidade e rolagens, com treinos e ajustes em seus modos de edição',()=>{
@@ -1572,7 +1718,7 @@ test('Buffs mostra os ajustes gerais após Criar buff e Deslocamento aceita valo
   a.run("commitInline({dataset:{inline:'ext:movement'},value:'+4,5'},false);render()");
   assert.equal(a.run('actor.ext.movement'),4.5);
   assert.equal(a.run('liveResources(actor).movement'),a.run('base+4.5'));
-  assert.match(a.node('#main').innerHTML,/Deslocamento<\/span><b>13,5 m<\/b>/);
+  assert.match(a.node('#main').innerHTML,/data-v="movement"[^>]*>13,5 m/);
   a.run("commitInline({dataset:{inline:'ext:movement'},value:'0'},false)");
   assert.equal(a.run('actor.ext.movement'),undefined);
   assert.equal(a.run('liveResources(actor).movement'),a.run('base'));

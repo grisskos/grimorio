@@ -1,11 +1,11 @@
 /* O mesmo canal atende à ficha e ao Escudo dentro da aba. */
 globalThis.combatLive=(()=>{
-  let client=null,combat=false,sheets=false,suspended=false;
+  let client=null,combat=false,sheets=false,suspended=false,rolls=null;
   const listeners=new Set(),recoveries=new Set();
   const view=()=>gmView?gmEncounter:playerEncounter;
   const connection=globalThis.grimorioPrivateChannel({
     identity(){
-      if(!client||!authenticated||(!sheets&&!(combat&&view()))||document.hidden||suspended||globalThis.navigator?.onLine===false)return;
+      if(!client||!authenticated||(!sheets&&!(combat&&(view()||rolls?.active())))||document.hidden||suspended||globalThis.navigator?.onLine===false)return;
       return {client,owner:account};
     },
     onChanges(changes){
@@ -16,10 +16,12 @@ globalThis.combatLive=(()=>{
         if(change)requestEncounterRead(current,change.revision);
       }
       if(sheets)for(const listener of listeners)listener(changes);
+      if(combat)rolls?.changes(changes);
     },
     onReady(){
       if(combat)requestEncounterRead(view());
       if(sheets)for(const recover of recoveries)recover();
+      if(combat)rolls?.ready();
     }
   });
   function sync(){connection.sync()}
@@ -33,6 +35,8 @@ globalThis.combatLive=(()=>{
       client=source;combat=!!source&&flags.combat;sheets=!!source&&flags.sheets;sync();
     },
     onSheets(listener,recover){listeners.add(listener);recoveries.add(recover)},
-    sync,get ready(){return combat&&connection.ready},get sheetsReady(){return sheets&&connection.ready}
+    onRolls(listener){rolls=listener},
+    sync,get ready(){return combat&&connection.ready},get sheetsReady(){return sheets&&connection.ready},
+    get rollsReady(){return combat&&connection.ready}
   };
 })();

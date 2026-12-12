@@ -6,7 +6,7 @@ const houseRules=[
   ['kokusen','Kokusen no 20 natural','Ataques com dados-base: d12 até o nível 15, d10 a partir do 16. Um resultado menor que o treinamento concede dados extras no crítico.'],
   ['legendary','Níveis 21 a 30','Libera a progressão lendária do Guia do Narrador.'],
   ['doublePE','Dobro de PE por nível','Dobra a energia concedida pela especialização desde o 1º nível.'],
-  ['lockedSoul','Alma com base fixa de 100 pontos','A alma começa com máximo de 100 pontos e a barra acompanha a porcentagem restante. O jogador ajusta a alma atual na ficha e o mestre pode reduzir o máximo.'],
+  ['lockedSoul','Alma com base fixa de 100 pontos','Bônus de habilidades lendárias somam aos 100 pontos. A barra mostra a porcentagem restante. O jogador ajusta a alma atual e o mestre pode reduzir o máximo.'],
   ['stamina','Pontos de Estamina','Acrescenta Estamina às demais especializações. O Restringido sempre usa sua própria Estamina. Nos níveis lendários, a Estamina segue os mesmos marcos de PV e PE.'],
   ['relationships','Relações','Libera vínculos, pontos de relação e NPCs para as fichas desta campanha.']
 ];

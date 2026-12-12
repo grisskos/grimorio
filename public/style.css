@@ -71,6 +71,8 @@ header{background:var(--uniform);color:#eef0f6;border-bottom:3px solid var(--blo
 .system{font:italic 15px var(--rules);color:#aeb3c4}
 .nav nav{display:flex;gap:22px;align-self:stretch;margin-left:auto}
 .nav nav button{border:0;border-radius:0;color:#aab0c2;font-size:14px;font-weight:500;position:relative;padding:0 2px}
+.nav .nav-page-link{display:inline-flex;align-items:center;color:#aab0c2;font-size:14px;font-weight:500;position:relative;padding:0 2px;text-decoration:none}
+.nav .nav-page-link[hidden]{display:none}
 .nav nav .active{color:#fff}
 .nav nav .active:after{content:'';position:absolute;height:3px;background:#e2545b;bottom:0;left:0;right:0}
 .nav button:hover{background:var(--uniform-2)}
@@ -620,6 +622,22 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 
 /* Escudo do mestre */
 #gmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;align-items:start}
+.gm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,360px);gap:16px;align-items:start}
+.gm-layout .col,.gm-tools{min-width:0}
+.gm-tools .panel h2{margin:0 0 10px}
+.gm-tools .skilltools h2{margin:0}
+.gm-share{display:flex;align-items:center;gap:8px}
+.gm-share input{flex:none}
+.gm-attack{padding-block:12px;border-top:1px solid var(--line)}
+.gm-attack:last-child{padding-bottom:0}
+.gm-attack h3{margin:0;font-size:15px;overflow-wrap:anywhere}
+.gm-attack p{margin:4px 0 8px;color:var(--muted);overflow-wrap:anywhere}
+.table-rolls-toggle{display:flex;gap:8px;align-items:center;background:transparent;border:0;padding:0;font:inherit;font-weight:700;width:100%;text-align:left}
+.table-rolls-toggle .ico{color:var(--gold)}
+.table-rolls-campaign{font-size:13px;color:var(--muted);margin:7px 0}
+.table-rolls-list{max-height:24rem;overflow:auto;overscroll-behavior:contain}
+.table-rolls-list .historyrow>div,.gm-tools .historyrow>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:900px){.gm-layout{grid-template-columns:minmax(0,1fr)}}
 .gmcard{max-width:560px}
 .gmcard h2{font-size:24px}
 .gmcard .resource{padding-top:10px}

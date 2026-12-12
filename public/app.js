@@ -1,6 +1,5 @@
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-function icon(k){return '<svg aria-hidden="true" class="ico" viewBox="0 0 24 24">'+(ICONS[k]||ICONS.scroll)+'</svg>'}
 const seal='<svg aria-hidden="true" viewBox="0 0 50 50" fill="none" stroke="#d98374" stroke-width="1.7"><path d="m25 2 5 11 12-3-4 12 10 6-13 4 1 12-11-6-10 8-1-13-12-4 10-8-4-11 13 3z"/><path d="M7 26q18-25 36-2-16 23-36 2z"/><circle cx="25" cy="25" r="7"/><circle cx="25" cy="25" r="2.6" fill="#d98374"/></svg>';
 $('#brandseal').innerHTML=seal;document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 const uid=()=>crypto.randomUUID(),key='grimorio-sheets-2';
@@ -56,7 +55,8 @@ function resource(a,r,type,label,ic,kind){
   const max=r[type],cur=resCurrent(a,type,r),temp=tempOf(a,type),pct=max?Math.max(0,cur)/max*100:0,tpct=max?Math.min(100,temp/max*100):0,tleft=Math.max(0,Math.min(pct,100-tpct));
   const fixedSoul=type==='soul'&&house(a,'lockedSoul');
   const state=type==='pv'?lifeState(a,r).key:type==='soul'?r.soulStatus.key:'',open=resEditing===type;
-  const mark=type==='stamina'||fixedSoul?'':bonusMark(a,type==='pv'?'pvmax':type==='pe'?'pemax':'soulmax');
+  const mark=fixedSoul?(r.soulBonuses.length?buffMark(a,r.soulBonuses.map(x=>x.name+' '+sign(x.value)).join(', ')):''):
+    type==='stamina'?'':bonusMark(a,type==='pv'?'pvmax':type==='pe'?'pemax':'soulmax');
   const maxControl=fixedSoul&&gmEdit&&permitted&&max>0?button('gmsoulloss','Reduzir alma máxima','linkbtn',gmEdit.key):'';
   const value='<span class="number">'+cur+'</span><small>/ '+max+mark+'</small>'+(temp?'<span class="temp" title="'+temp+' temporários">+'+temp+'</span>':'');
   return '<div class="resource '+kind+(state?' is-'+state:'')+(open?' editing':'')+'" data-res="'+type+'"><div class="rtop"><span class="rico">'+icon(ic)+'</span><b class="rname">'+label+'</b>'+
@@ -75,7 +75,7 @@ const abilityKinds={'Especialização':['Habilidades de especialização','Espec
 const legendCats=['Melhoria','Lendária','Ápice'],legendGroups=['Melhorias superiores','Habilidades lendárias','Habilidades ápice'];
 function catalogKinds(a){return legendaryActive(a)?{...abilityKinds,'Lendário':['Níveis lendários','Lendárias','crown']}:abilityKinds}
 function abilityMeta(x){const lv=x.level||1,mc=x.className&&Rules.isMulti(c());if(x.category==='Base')return (mc?'Base de '+x.className:'Base')+' · Nível '+lv;if(x.category==='Origem')return x.originCustom?'Origem personalizada'+(lv>1?' · Nível '+lv:''):'Origem';if(x.category==='Personalizada')return 'Personalizada · Nível '+lv;
- if(legendCats.includes(x.category))return x.group+' · Nível '+lv;
+ if(legendCats.includes(x.category))return (x.group||legendGroups[legendCats.indexOf(x.category)])+' · Nível '+lv+(x.custom?' · personalizada':'');
  if(x.category==='Especialização')return (mc?x.className:'Especialização')+' · '+lv+'º nível'+(x.custom?' · personalizada':'');return x.category+' · '+(x.custom?'personalizada':x.group||'')+(lv>1?' · Nível '+lv:'')}
 function bookRef(x){return x.page?' <small class="bookref">'+(x.src?esc(x.src)+', ':'')+'p. '+esc(x.page)+'</small>':''}
 // Texto da habilidade: o integral do livro quando o PDF foi carregado; senão, o resumo.
@@ -88,7 +88,8 @@ function ability(a,x){
   const uses=counter?'<span class="ability-use-count">'+availableAbilityUses(counter)+'/'+counter.max+' usos</span>':'';
   return '<details class="ability'+(need>0?' needchoice':'')+'" data-key="'+esc(ck)+'"'+sheetEntryAttr('ability',ck)+open+'><summary><span class="iconbox">'+icon(ic)+'</span><span><span class="micro">'+esc(abilityMeta(x))+'</span><strong>'+esc(x.name)+'</strong></span>'+uses+(need>0?'<span class="abpend">'+(need===1?'1 escolha':need+' escolhas')+'</span>':'')+'</summary><div class="detail">'+abilityText(x,full)+pick+choiceBlock(a,x)+(x.pre&&!full?'<p class="prereq">Pré-requisito: '+esc(x.pre)+'</p>':'')+(req.length?'<p class="unmet">Falta: '+esc(req.join(', '))+'</p>':'')+
     abilityUseControls(ck,counter)+
-    '<div class="detailacts">'+button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name)+(x.originCustom?button('cotraitedit',icon('edit')+'Editar','btn small',x.tid)+button('cotraitremove','Remover','btn small quiet',x.tid):'')+(!['Base','Origem'].includes(x.category)?button('forget','Retirar da ficha','btn small quiet',x.id):'')+'</div></div></details>'}
+    '<div class="detailacts">'+button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name)+(x.originCustom?button('cotraitedit',icon('edit')+'Editar','btn small',x.tid)+button('cotraitremove','Remover','btn small quiet',x.tid):'')+(!['Base','Origem'].includes(x.category)?button('forget','Retirar da ficha','btn small quiet',x.id):'')+
+    (a.custom.includes(x)?customAbilityActions(x,'sheet'):'')+'</div></div></details>'}
 function abilitiesBody(a){
   const list=known(a),restricted=a.className==='Restringido',progress=abilityProgress(a);
   const group=(title,items,kind,empty,cls)=>'<section class="abgroup '+(cls||({'Especialização':'ab-spec','Aptidão':'ab-apt','Talento':'ab-tal','Lendário':'ab-legend'}[kind]||'ab-base'))+'"><div class="abgroup-head"><h3>'+title+' <small>'+items.length+'</small></h3>'+(kind?button('catalog',icon('plus'),'tiny addto',kind,'Adicionar em '+title.toLowerCase()):'')+'</div>'+(items.length?items.map(x=>ability(a,x)).join(''):'<p class="empty">'+empty+'</p>')+'</section>';
@@ -148,8 +149,8 @@ function resultDie(sides,face){
   const [outer,inner,[x,y,fs]]=dieShapes[sides]||dieShapes[20];
   return '<svg class="dieshape" viewBox="0 0 120 120" aria-hidden="true"><path class="die-body" d="'+outer+'"/><path class="die-edges" d="'+inner+'"/><text class="die-face" x="'+x+'" y="'+y+'" font-size="'+fs+'" text-anchor="middle" dominant-baseline="middle">'+esc(face)+'</text></svg>';
 }
-function dicePanel(){
-  const a=c(),s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
+function dicePanel(a=c()){
+  const s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
   const settings=(advMode==='normal'?'':advMode[0].toUpperCase()+advMode.slice(1)+' · ')+(modifier?'Modificador '+sign(modifier):'Opções de rolagem');
   return panel('<h2>Rolador de dados</h2>'+
     '<div class="diceopts" role="group" aria-label="Dado">'+[4,6,8,10,12,20,100].map(d=>'<button type="button" data-act="dieselect" data-v="'+d+'" class="'+(d===die?'chosen':'')+'" aria-pressed="'+(d===die)+'">d'+d+'</button>').join('')+'</div>'+
@@ -160,7 +161,8 @@ function dicePanel(){
 function rollHistory(a){return panel(title('clock','Últimas rolagens')+(a.history.length?a.history.filter(Boolean).slice(0,5).map(x=>{const tone=rollTone(x);return '<div class="historyrow'+(tone?' '+tone:'')+'"><span class="hface"'+(x.face?' title="Dado natural: '+esc(x.face)+'"':'')+'>'+(x.face?esc(x.face):icon('dice'))+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(x.expr)+'</small></div><em>'+esc(x.total)+'</em></div>'}).join(''):'<p class="empty">Role um dado ou faça um teste para registrar o primeiro resultado.</p>'),'historypanel')}
 function render({keepBuffForm=false}={}){
   const page=characterPage(),a=c();
-  if(gmEdit?.inlineRelations){gmPaintRelationships(a);trackPlayerEncounter(a);return}
+  if(gmEdit?.inlineRelations){gmPaintRelationships(a);paintMasterRoller();trackPlayerEncounter(a);return}
+  if(gmView){paintMasterRoller();return}
   if(!a){
     trackRelationshipDirectory(null);
     $('#main').innerHTML='<div class="layout"><div class="col main">'+panel('<h1>Minhas fichas</h1><p class="empty">Você ainda não tem fichas.</p>'+button('new',icon('plus')+'Nova ficha','add'),'emptystate')+'</div><div class="col tools" id="roller">'+dicePanel()+'</div></div>';
@@ -179,7 +181,7 @@ function render({keepBuffForm=false}={}){
   const combat=panel('<h2>Combate</h2><p id="combat-turn" class="combat-turn" role="status" hidden></p>'+deathCombatPanel(a,r)+combatLine('Defesa (CA)',String(r.defense)+bonusMark(a,'defense',undefined,dex))+
     '<div id="combat-initiative" class="statline combat-initiative"><div role="status"><span class="initiative-label">Iniciativa</span><small class="initiative-error" hidden></small></div>'+
     button('initiative',icon('dice')+'<span class="initiative-modifier"><span class="initiative-value">'+initiative+'</span>'+bonusMark(a,'initiative',undefined,dex)+'</span><span class="initiative-action" hidden>Rolar iniciativa</span>','statroll','','Rolar iniciativa '+initiative)+'</div>'+
-    combatLine('Deslocamento',fmt(r.movement)+' m')+combatLine('Atenção',String(r.attention))+
+    combatLine('Deslocamento',inl('movement',fmt(r.movement)+' m'))+combatLine('Atenção',String(r.attention))+
     ((r.rd||r.fragile)?combatLine('Redução de dano',r.rd+(rdSources.length?buffMark(a,rdSources.join('; ')):'')):'')+
     combatLine('Treinamento',sign(Rules.training(a.level)))+
     '<div class="session-saves-shortcuts"><h3>Testes de resistência</h3>'+saveChips(a)+'</div>'+
@@ -198,7 +200,7 @@ function render({keepBuffForm=false}={}){
     '<button type="button" class="sheet-find" data-act="sheetfind" data-v="" aria-label="Buscar na ficha" title="Buscar na ficha (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">'+icon('search')+'</button></div><div class="pad tabbody">'+tabBody(a)+'</div></section>';
   const toolbar='<div class="sheet-toolbar"><span class="saved">'+icon('check')+esc(gmEdit?gmEdit.status:syncLabel)+'</span><nav class="sheet-pages" aria-label="Páginas do personagem">'+pageLinks(a)+'</nav><div class="sheet-rests" role="group" aria-label="Descansos">'+
     button('rest','Descanso curto','btn sheet-rest','short')+button('rest','Descanso longo','btn sheet-rest','long')+'</div>'+button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+'</div>';
-  $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+rollHistory(a)+'</div></div></div>';
+  $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+(globalThis.tableRollFeed?.slot()||'')+rollHistory(a)+'</div></div></div>';
   trackPlayerEncounter(a);
   if(tabScroll) $('.session-sheet .tabbar').scrollLeft=tabScroll;
   if(buffForm)$('#main #buffform')?.replaceWith(buffForm);
@@ -233,10 +235,29 @@ function sheets(){openModal('Minhas fichas',state.sheets.map(a=>button('switch',
 let catTab='Especialização';
 const catOrder={'Aptidão':['Aura','Controle e Leitura','Domínio','Barreira','Energia Reversa','Especiais'],'Talento':['Gerais','De origem','Guia do Narrador'],'Lendário':legendGroups};
 const fold=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLocaleLowerCase();
-function catalog(kind){const a=c(),kinds=catalogKinds(a);if(kinds[kind])catTab=kind;if(!kinds[catTab])catTab='Especialização';openModal('Adicionar habilidade','<div class="cattabs'+(kinds['Lendário']?' four':'')+'" role="tablist" aria-label="Tipo de habilidade">'+Object.entries(kinds).map(([k,v])=>'<button type="button" role="tab" class="cattab" data-act="cattab" data-v="'+k+'" aria-selected="'+(k===catTab)+'">'+v[1]+' <span class="count" data-count="'+k+'"></span></button>').join('')+'</div><div class="filters"><input id="catq" placeholder="Buscar habilidade" aria-label="Buscar habilidade" autocomplete="off"></div><div class="skilltools"><label class="lockedtoggle"><input id="locked" type="checkbox"> Ver bloqueadas</label>'+button('custom',icon('plus')+'Personalizada','btn')+'</div><div id="catlist" role="tabpanel"></div>');catalogList()}
+function catalog(kind){
+  const a=c(),kinds=catalogKinds(a);
+  if(kinds[kind])catTab=kind;
+  if(!kinds[catTab])catTab='Especialização';
+  openModal('Adicionar habilidade','<div class="cattabs'+(kinds['Lendário']?' four':'')+'" role="tablist" aria-label="Tipo de habilidade">'+
+    Object.entries(kinds).map(([k,v])=>'<button type="button" role="tab" class="cattab" data-act="cattab" data-v="'+k+'" aria-selected="'+(k===catTab)+'">'+v[1]+' <span class="count" data-count="'+k+'"></span></button>').join('')+
+    '</div><div class="filters"><input id="catq" placeholder="Buscar habilidade" aria-label="Buscar habilidade" autocomplete="off"></div>'+
+    '<div class="skilltools"><label class="lockedtoggle"><input id="locked" type="checkbox"> Ver bloqueadas</label>'+
+    (a.custom.length?button('custommanage','Gerenciar personalizadas','btn'):'')+
+    button('custom',icon('plus')+'Personalizada','btn')+'</div><div id="catlist" role="tabpanel"></div>');
+  catalogList();
+}
 function catalogPool(a,kind){const cats=kind==='Lendário'?legendCats:[kind];return [...Rules.abilities,...a.custom].filter(x=>cats.includes(x.category)&&(!x.className||Rules.classLevel(a,x.className)>0)&&!a.abilities.includes(x.id))}
-function catalogCard(a,x){const req=Rules.requirements(a,x),full=bookFull(x),meta=[catTab!=='Especialização'&&x.level>1?'Nível '+x.level:'',x.custom?'Personalizada':'',x.page?(x.src?x.src+', ':'')+'p. '+x.page:''].filter(Boolean).join(' · ');
- return '<div class="catalog'+(req.length?' locked':'')+'">'+(meta?micro(esc(meta)):'')+'<h3>'+esc(x.name)+'</h3>'+(full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>')+(x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+(req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':button('learn','Adicionar à ficha','btn',x.id))+'</div>'}
+function catalogCard(a,x,from='catalog'){
+  const custom=a.custom.includes(x),req=Rules.requirements(a,x),full=bookFull(x),managing=from==='manage';
+  const meta=managing?abilityMeta(x):[catTab!=='Especialização'&&x.level>1?'Nível '+x.level:'',custom?'Personalizada':'',x.page?(x.src?x.src+', ':'')+'p. '+x.page:''].filter(Boolean).join(' · ');
+  const learn=!managing&&!req.length?button('learn','Adicionar à ficha','btn',x.id):'';
+  const actions=custom?'<div class="detailacts">'+learn+customAbilityActions(x,from)+'</div>':learn;
+  return '<div class="catalog'+(req.length?' locked':'')+'">'+(meta?micro(esc(meta)):'')+'<h3>'+esc(x.name)+'</h3>'+
+    (full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>')+(x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+
+    (managing?'<small>'+(a.abilities.includes(x.id)?'Na ficha':'Fora da ficha')+'</small>':'')+
+    (req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':'')+actions+'</div>';
+}
 function catalogList(){
   const a=c(),kinds=catalogKinds(a),q=fold($('#catq').value.trim()),locked=$('#locked').checked,match=x=>fold(x.name).includes(q);
   document.querySelectorAll('.cattab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===catTab)));
@@ -249,14 +270,100 @@ function catalogList(){
     html='<p class="empty">'+(q?'Nenhum resultado em '+kinds[catTab][1].toLowerCase()+'.':catTab==='Aptidão'&&a.className==='Restringido'?'Restringidos não recebem aptidões amaldiçoadas.':catTab==='Lendário'&&a.level<21?'As melhorias superiores começam no 21º nível.':'Nenhuma habilidade disponível agora.')+(locked||(catTab==='Aptidão'&&a.className==='Restringido')?'':' Marque “Ver bloqueadas” para ver as que ainda têm requisitos.')+'</p>'+(other.length?'<div class="entryactions">'+other.map(([k,n])=>button('cattab',kinds[k][1]+' ('+n+')','',k)).join('')+'</div>':'')}
   $('#catlist').innerHTML=html;
 }
-function customForm(){openModal('Habilidade personalizada','<form class="form" id="custom">'+field('Nome','name','','text','required maxlength="90"')+select('Tipo','category',Object.keys(abilityKinds),abilityKinds[catTab]?catTab:'Especialização')+'<label>Descrição<textarea name="description" required maxlength="4000"></textarea></label>'+field('Nível mínimo','level',1,'number','required min="1" max="30"')+'<button class="add">Salvar habilidade</button></form>')}
+function customAbilityActions(x,from){
+  const key=from+'/'+x.id;
+  return button('customedit',icon('edit')+'Editar','btn small',key,'Editar '+x.name)+
+    button('customremove','Excluir da lista','btn small quiet',key,'Excluir '+x.name+' da lista de personalizadas');
+}
+function customAbilityCatalog(a){
+  openModal('Habilidades personalizadas',a.custom.map(x=>catalogCard(a,x,'manage')).join('')+
+    (a.custom.length?'':'<p class="empty">Nenhuma habilidade personalizada criada.</p>')+
+    '<div class="entryactions">'+button('catalog','Voltar ao catálogo','btn')+'</div>');
+}
+function customAbilityKinds(a,x){
+  const kinds=Object.keys(abilityKinds);
+  if(legendaryActive(a))kinds.push('Lendária');
+  if(x?.category&&!kinds.includes(x.category))kinds.push(x.category);
+  return kinds;
+}
+const customAbilityMin=kind=>kind==='Lendária'?22:1;
+function customAbilityScope(a,x,from){
+  return ' data-sheet="'+esc(a.id)+'" data-core="'+esc(activeCoreId(a))+'" data-entry="'+esc(x?.id)+'" data-from="'+from+'"';
+}
+function returnFromCustom(a,from){
+  if(from==='manage')customAbilityCatalog(a);
+  else if(from==='catalog')catalog();
+  else dialog.close();
+}
+function customForm(a,x=null,from='catalog'){
+  const kind=x?.category||(catTab==='Lendário'?'Lendária':catTab),min=customAbilityMin(kind);
+  openModal(x?'Editar habilidade personalizada':'Habilidade personalizada',
+    '<form class="form" id="custom"'+customAbilityScope(a,x,from)+'>'+
+    field('Nome','name',x?.name,'text','required maxlength="90"')+
+    select('Tipo','category',customAbilityKinds(a,x),kind)+
+    '<label>Descrição<textarea name="description" required maxlength="4000">'+esc(x?.description)+'</textarea></label>'+
+    field('Nível mínimo','level',x?.level??min,'number','required min="'+min+'" max="30"')+
+    '<p class="attackerror" role="alert"></p><div class="entryactions">'+button('customback','Cancelar','btn',from)+
+    '<button type="submit" class="add">Salvar habilidade</button></div></form>');
+}
+function customDeleteForm(a,x,from){
+  openModal('Excluir habilidade personalizada','<form class="form" id="customdelete"'+customAbilityScope(a,x,from)+'>'+
+    '<p>Excluir <strong>'+esc(x.name)+'</strong> da lista de personalizadas? Se estiver na ficha, ela também será retirada. Esta exclusão não pode ser desfeita.</p>'+
+    '<div class="entryactions">'+button('customback','Cancelar','btn',from)+
+    '<button type="submit" class="add">Excluir habilidade</button></div></form>');
+}
+function submitCustomAbility(a,f,d){
+  const {sheet,core,entry,from}=f.dataset;
+  if(!a||a.id!==sheet||activeCoreId(a)!==core)return;
+  const index=entry?a.custom.findIndex(x=>x.id===entry):-1,previous=a.custom[index];
+  if(entry&&!previous)return;
+  if(f.id==='customdelete'){
+    if(!previous)return;
+    a.custom.splice(index,1);
+    a.abilities=a.abilities.filter(id=>id!==entry);
+    if(a.picks)delete a.picks[entry];
+    if(a.choices)delete a.choices[entry];
+    if(a.abilityUses)a.abilityUses=a.abilityUses.filter(x=>x.key!==entry);
+    if(a.sheetPins)a.sheetPins=a.sheetPins.filter(pin=>pin!=='ability:'+entry);
+    reconcile(a);save();render();returnFromCustom(a,from);
+    notify('Habilidade excluída da lista de personalizadas.');
+    return;
+  }
+  const name=d.name?.trim(),description=d.description?.trim(),category=d.category,level=Number(d.level);
+  const error=message=>{f.querySelector('[role="alert"]').textContent=message};
+  if(!name||name.length>90||!description||description.length>4000)return error('Preencha o nome e a descrição da habilidade.');
+  if(!customAbilityKinds(a,previous).includes(category))return error('Escolha um tipo de habilidade disponível.');
+  const min=customAbilityMin(category);
+  if(!Number.isInteger(level)||level<min||level>30)return error('Informe um nível inteiro de '+min+' a 30.');
+  const x={...previous,id:previous?.id||uid(),name,description,category,level,custom:true};
+  const legend=legendCats.indexOf(category);
+  if(legend>=0){
+    x.legendary=true;
+    if(previous?.category!==category||!x.group)x.group=legendGroups[legend];
+  }else if(legendCats.includes(previous?.category)){
+    delete x.legendary;
+    delete x.group;
+  }
+  const learned=!previous&&Rules.eligible(a,x);
+  if(previous)a.custom[index]=x;
+  else a.custom.push(x);
+  if(learned)a.abilities.push(x.id);
+  if(from==='catalog')catTab=legend>=0?'Lendário':abilityKinds[category]?category:catTab;
+  if(from==='sheet')keepOpen=x.id;
+  reconcile(a);save();render();returnFromCustom(a,from);
+  if(from==='catalog'&&!Rules.eligible(a,x)){
+    $('#locked').checked=true;
+    catalogList();
+  }
+  notify(previous?'Habilidade atualizada.':learned?'Habilidade adicionada à ficha.':'Habilidade salva para a progressão futura.');
+}
 function rnd(n){const v=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(v)}while(v[0]>=limit);return v[0]%n+1}
 // Rolagem livre: no d20, vantagem e desvantagem valem também (p. 282).
 function roll(name,sides,bonus){
   if(sides===20&&advMode!=='normal'){const f1=rnd(20),f2=rnd(20),face=advMode==='vantagem'?Math.max(f1,f2):Math.min(f1,f2);recordRoll({name:name+' com '+advMode,total:face+bonus,expr:'2d20 com '+advMode+' ['+f1+', '+f2+']'+(bonus?' '+sign(bonus):''),face,sides,free:true});return}
   const face=rnd(sides),total=face+bonus;recordRoll({name,total,expr:'1d'+sides+' ['+face+']'+(bonus?' '+sign(bonus):''),face,sides,free:true})}
-function storeRollFor(a,result){a.history.unshift(result);a.history=a.history.slice(0,50);save()}
-function recordRoll(result){const a=c();lastRoll=result;if(a)storeRollFor(a,result);render();showRoll(a,lastRoll)}
+function storeRollFor(a,result){a.history.unshift(result);a.history=a.history.slice(0,50);save();globalThis.tableRollFeed?.player(a,result)}
+function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c();lastRoll=result;if(a)storeRollFor(a,result);render();showRoll(a,lastRoll)}
 function reconcile(a){
   if(a.multi?.length)a.multi=Rules.normalizeMulti(a);
   const r=liveResources(a);
@@ -280,13 +387,30 @@ case 'level':{const top=maxLevel(a),level=Number(a.level)||1,next=clamp(level+Nu
 case 'resource':{const [type,value]=v.split(':'),delta=Number(value),res=adjustResource(a,type,delta<0?'sub':'add',Math.abs(delta));resFlash={id:a.id,t:type,delta:res.after.cur-res.before.cur,temp:res.after.temp-res.before.temp};save();render();break}
 case 'tab':if(v!=='Perícias'||tab!==v)skillTrainingFor=null;tab=v;render();break;
 case 'trainings':skillTrainingFor=skillTrainingFor===a.id?null:a.id;render();break;
-case 'catalog':catalog(v);break;case 'cattab':if(catalogKinds(a)[v]){catTab=v;catalogList()}break;case 'custom':customForm();break;
+case 'catalog':catalog(v);break;case 'cattab':if(catalogKinds(a)[v]){catTab=v;catalogList()}break;
+case 'custom':customForm(a);break;
+case 'custommanage':customAbilityCatalog(a);break;
+case 'customback':returnFromCustom(a,v);break;
+case 'customedit':
+case 'customremove':{
+  const split=v.indexOf('/'),from=v.slice(0,split),id=v.slice(split+1);
+  const x=a?.custom.find(x=>x.id===id);
+  if(!x||!['sheet','catalog','manage'].includes(from))break;
+  if(b.dataset.act==='customedit')customForm(a,x,from);
+  else customDeleteForm(a,x,from);
+  break;
+}
 case 'learn':{const x=[...Rules.abilities,...a.custom].find(i=>i.id===v);if(x&&Rules.eligible(a,x)&&!a.abilities.includes(v))a.abilities.push(v);reconcile(a);save();render();catalogList();notify('Habilidade adicionada'+(x?.pick?': escolha '+(x.pick==='attr'?'o atributo':'a perícia')+' na habilidade':''));break}
 case 'forget':a.abilities=a.abilities.filter(i=>i!==v);if(a.picks)delete a.picks[v];reconcile(a);save();render();notify('Habilidade retirada da ficha');break;
 }});
 document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList();if(e.target.id==='skillsearch'){search=e.target.value;$('#skillrows').innerHTML=skillRows(c())}if(e.target.id==='notes'){c().notes=e.target.value;save()}});
 document.addEventListener('change',e=>{
   if(e.target.id==='locked')catalogList();
+  if(e.target.form?.id==='custom'&&e.target.name==='category'){
+    const input=e.target.form.elements.level,min=customAbilityMin(e.target.value);
+    input.min=String(min);
+    if(Number(input.value)<min)input.value=String(min);
+  }
   if(e.target.dataset.skill){c().trained[e.target.dataset.skill]=Number(e.target.value);save();render()}
 });
 document.addEventListener('toggle',e=>{if(e.target.classList?.contains('dice-settings'))diceOptionsOpen=e.target.open},true);
@@ -331,8 +455,13 @@ function submitCharacterEditor(f,d){
   if(isNew){location.hash='ficha';state.sheets.push(a);state.active=a.id;lastRoll=null;tab='Habilidades'}
   reconcile(a);save();dialog.close();render();notify('Ficha salva');
 }
-document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
+document.addEventListener('submit',e=>{
+  const f=e.target;
+  if(!['editor','custom','customdelete'].includes(f.id))return;
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(f));
   if(f.id==='editor')submitCharacterEditor(f,d);
-  if(f.id==='custom'){const a=c(),kind=abilityKinds[d.category]?d.category:'Personalizada',x={id:uid(),name:d.name.trim(),description:d.description.trim(),level:Number(d.level),category:kind,custom:true};if(abilityKinds[kind])catTab=kind;if(!x.name||!x.description)return;a.custom.push(x);const eligible=Rules.eligible(a,x);if(eligible)a.abilities.push(x.id);save();render();catalog();if(!eligible){$('#locked').checked=true;catalogList()}notify(eligible?'Habilidade adicionada à ficha':'Habilidade salva para a progressão futura')}});
+  if(f.id==='custom'||f.id==='customdelete')submitCustomAbility(c(),f,d);
+});
 dialog.addEventListener('cancel',e=>{if(dialog.dataset.creation==='true')e.preventDefault()});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&dialog.dataset.creation!=='true'){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
