@@ -6,8 +6,11 @@ async function initAuth(){
     if(!response.ok)throw Error();
     const config=await response.json();
     authClient=window.supabase.createClient(config.url,config.key);
+    globalThis.combatLive?.enable(config.combatRealtime===true?authClient:null);
     authClient.auth.onAuthStateChange((event,session)=>{
-      if(authenticated&&(!session||session.user.id!==account)){pendingReads.clear();location.replace('/')}
+      if(authenticated&&(!session||session.user.id!==account)){
+        globalThis.combatLive?.enable(null);pendingReads.clear();location.replace('/');
+      }
     });
     await startAccount();
   }catch{$('#accountbar').textContent='Confira a configuração do Supabase e recarregue a página.'}

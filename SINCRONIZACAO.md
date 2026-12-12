@@ -25,10 +25,56 @@ Simulação de 45 s após a carga inicial, com uma página de resultados, rede s
 
 Use `npm test` para testar a cadência, a retomada, a deduplicação, a separação por conta e as regressões de fichas, permissões, revisões e Owlbear. Nesta etapa, o consumo adicional no Supabase Realtime é de 0 mensagens e 0 conexões.
 
+## Etapa 2 · Iniciativa e turnos por eventos
+
+O Worker publica um lote de avisos privados depois que o R2 confirma a revisão de uma mudança de combate. Cada conta recebe apenas os identificadores relevantes e a revisão. A ficha e o Escudo usam as rotas HTTPS autorizadas para ler o estado, no máximo uma vez por ciclo local de 750 ms para avisos acumulados. Em uma reconexão, o cliente volta a consultar o R2 pelo Worker.
+
+Com o canal saudável, há uma verificação de segurança a cada 30 s em combate e a cada 60 s em repouso. Com o canal indisponível ou desabilitado, voltam os intervalos da etapa 1. Uma aba em segundo plano, offline ou sem combate de mesa para acompanhar fecha o canal. A lista do Escudo e o índice da conta mantêm os intervalos da etapa 1. O Owlbear mantém seus próprios vínculos e a integração de Kokusen.
+
+| Leituras em 45 s | Etapa 1 | Etapa 2 |
+| --- | ---: | ---: |
+| Ficha de mesa em repouso | 4 | 2 |
+| Ficha em combate, entre ações | 32 | 4 |
+| Escudo em repouso, com mesa selecionada | 6 | 4 |
+| Escudo em combate, entre ações | 37 | 9 |
+
+Medição local com canal simulado e uma reconciliação ao inscrever. Cada mudança externa vista na tela pode gerar uma leitura adicional. Um lote por gravação confirmada é enviado do Worker para o Supabase. Com oito contas em oito abas visíveis, são até oito conexões e, por mudança que afeta as oito contas, até 16 mensagens contabilizadas entre envios e entregas. Cem mudanças desse tipo gerariam até 1.600 mensagens. Os limites publicados do plano Free são 2 milhões de mensagens por mês e 200 conexões simultâneas. [Mensagens do Supabase Realtime](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages) · [Limites do Supabase Realtime](https://supabase.com/docs/guides/realtime/limits)
+
+### Habilitação em um ambiente de teste
+
+1. Use um projeto Supabase e contas fictícias. Configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `GM_USER_ID` conforme o [guia de instalação](LEIA-PRIMEIRO.md). Use UID real das contas do projeto de teste.
+2. Aplique as políticas abaixo no projeto de teste. Em um projeto dedicado, desative **Allow public access** no Realtime. Cada sessão pode receber Broadcast no tópico `grimorio-v1:user:<UID>` da própria conta. Apenas o Worker publica nesses tópicos.
+3. Defina `REALTIME_ENABLED="true"` e configure `SUPABASE_REALTIME_SECRET` como segredo de servidor do ambiente de teste. Em desenvolvimento, use `.dev.vars` fora do Git. Em um Worker de teste remoto, use um segredo do Wrangler. A configuração pública expõe somente a chave pública normal e um indicador de ativação.
+4. Abra duas contas de teste e tente inscrever a segunda no canal da primeira. Confira convite, iniciativa, troca de turno, encerramento e recuperação depois de cortar a conexão. Rode também `npm test`. Sem o sinalizador ou sem o segredo, o Worker mantém as consultas da etapa 1.
+
+```sql
+create policy grimorio_own_broadcast on realtime.messages
+  for select to authenticated
+  using (
+    extension = 'broadcast'
+    and (select realtime.topic()) = 'grimorio-v1:user:' || (select auth.uid())::text
+  );
+
+create policy grimorio_restrict_reads on realtime.messages as restrictive
+  for select to anon, authenticated
+  using (
+    coalesce((select realtime.topic()), '') not like 'grimorio-v1:user:%'
+    or (
+      extension = 'broadcast'
+      and (select realtime.topic()) = 'grimorio-v1:user:' || (select auth.uid())::text
+    )
+  );
+
+create policy grimorio_restrict_writes on realtime.messages as restrictive
+  for insert to anon, authenticated
+  with check (coalesce((select realtime.topic()), '') not like 'grimorio-v1:user:%');
+```
+
+[Autorização do Supabase Realtime](https://supabase.com/docs/guides/realtime/authorization) · [API de Broadcast](https://supabase.com/docs/guides/realtime/broadcast)
+
 ## Checkpoints para retomar
 
-1. **Combate por eventos.** Ativar o Broadcast privado apenas em ambiente de teste. Usar o UID autenticado para autorizar a leitura do próprio canal. O Worker determina os destinatários pelas permissões da campanha e publica um aviso mínimo após a gravação condicional no R2. Na inscrição inicial e na reconexão, reconciliar pelo Worker. Manter a consulta adaptativa quando o canal falhar.
-2. **Alterações no Escudo e nas fichas.** Publicar avisos com a revisão dos registros alterados. Consultar apenas os registros afetados com as permissões atuais e recorrer à paginação completa após uma lacuna ou alteração de acesso. Verificar a convergência em duas sessões antes de reduzir o fallback.
-3. **Owlbear.** Habilitar em separado. Validar vínculo, expiração e deduplicação do Kokusen em sala de teste, inclusive ao reconectar, trocar de cena ou desvincular um token. Medir o consumo com até oito usuários e uma extensão ativa.
+1. **Alterações no Escudo e nas fichas.** Publicar avisos com a revisão dos registros alterados. Consultar apenas os registros afetados com as permissões atuais e recorrer à paginação completa após uma lacuna ou alteração de acesso. Verificar a convergência em duas sessões antes de reduzir o fallback.
+2. **Owlbear.** Habilitar em separado. Validar vínculo, expiração e deduplicação do Kokusen em sala de teste, inclusive ao reconectar, trocar de cena ou desvincular um token. Medir o consumo com até oito usuários e uma extensão ativa.
 
-O rascunho local `wip/realtime-privado` (`67da2e6`) contém a proposta de RLS para `realtime.messages`, o formato dos canais e a configuração das variáveis. Consulte com `git show wip/realtime-privado:SINCRONIZACAO.md`. Antes de ativar, valide as políticas com contas diferentes, em um projeto de teste, e mantenha `SUPABASE_REALTIME_SECRET` como segredo exclusivo do Worker. O rascunho ainda precisa de regressões e de recompilação da extensão.
+O rascunho local `wip/realtime-privado` (`67da2e6`) contém experimentos para as etapas restantes. O rascunho ainda precisa de regressões e de recompilação da extensão.

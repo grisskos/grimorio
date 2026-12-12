@@ -46,7 +46,7 @@ test('leituras simultâneas compartilham a requisição e permitem consumir as d
   await Promise.all([originalAccount,otherAccount]);
 });
 
-async function simulate({combatAt=()=>null,master=false,hasCampaign=true}={}){
+async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtime=false,revisionAt=()=>null}={}){
   const start=100000, timers=[],calls=[],events=new Map();
   let now=start;
   class Clock extends Date{static now(){return now}}
@@ -66,8 +66,10 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true}={}){
     gmView:master,gmLoading:false,gmGeneration:0,authenticated:false,permitted:false,inlineKey:null,
     dialog:{open:false},portraitCache:new Map(),portraitOf:()=>null,ensureThumb:async()=>false,
     c:()=>context.state.sheets[0],sheetCampaign:()=>campaign,render:()=>run('trackPlayerEncounter()'),
-    esc:String,button:()=>'',icon:()=>'',initAuth(){},setTimeout(){},clearTimeout(){},
-    setInterval(callback,period){timers.push({callback,period,next:now+period});return timers.length},
+    esc:String,button:()=>'',icon:()=>'',initAuth(){},
+    setTimeout(callback,delay){const timer={callback,next:now+delay};timers.push(timer);return timer},
+    clearTimeout(timer){if(timer)timer.next=Infinity},
+    setInterval(callback,period){const timer={callback,period,next:now+period};timers.push(timer);return timer},
     async apiFetch(path){
       if(now>start)calls.push(path);
       const account='jogador';
@@ -76,25 +78,39 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true}={}){
       if(path==='/api/characters?index=1')return {ok:true,json:async()=>({account,index:[record]})};
       if(path==='/api/master')return {ok:true,json:async()=>({sheets:[]})};
       const phase=combatAt(now-start);
-      return {ok:true,json:async()=>({combat:phase?{id:'combate',phase,mine:{id:'eu',roll:null}}:null})};
+      return {ok:true,json:async()=>({revision:revisionAt(now-start),combat:phase?{id:'combate',phase,mine:{id:'eu',roll:null}}:null})};
     }
   });
   const run=code=>vm.runInContext(code,context);
   if(!master)run('let gmEdit=null');
-  load(context,'combat-tracker','account',...(master?['gm']:[]));
+  load(context,'combat-tracker','combat-live','account',...(master?['gm']:[]));
   await run('startAccount()');
   if(master){
     run("gmData.mesas.tables=[{id:'mesa'}];gmFilter='mesa';gmPaint=trackGmEncounter");
     await run('refreshGM()');
   }
   const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const channels=[];
+  if(realtime){
+    context.client={
+      channel(topic,options){
+        const channel={topic,options,
+          on(kind,event,receive){channel.receive=receive},
+          subscribe(status){channel.status=status;status('SUBSCRIBED')}
+        };
+        channels.push(channel);return channel;
+      },
+      async removeChannel(channel){channel.removed=true;channel.status('CLOSED')}
+    };
+    run('combatLive.enable(client)');
+  }
   await settle();
   return {
-    calls,run,context,
+    calls,run,context,channels,
     async advance(time){
       for(const end=now+time;now<end;){
         now+=250;
-        for(const timer of timers)if(now===timer.next){timer.next+=timer.period;timer.callback()}
+        for(const timer of timers)if(now>=timer.next){timer.next=timer.period?timer.next+timer.period:Infinity;timer.callback()}
         await settle();
       }
     },
@@ -147,4 +163,51 @@ test('Escudo não consulta o índice pessoal e conserva a cadência da lista em 
     await advance(45000);
     assert.equal(calls.length,beforeHidden);
   }
+});
+
+test('com canal saudável, leituras em 45 s são reduzidas em repouso e durante o combate',async()=>{
+  for(const [master,phase,expected] of [[false,null,2],[false,'active',4],[true,null,4],[true,'active',9]]){
+    const {advance,calls,channels}=await simulate({realtime:true,master,combatAt:()=>phase});
+    await advance(45000);
+    assert.equal(calls.length,expected);
+    assert.equal(channels.length,1);
+    assert.equal(channels[0].topic,'grimorio-v1:user:jogador');
+    assert.equal(channels[0].options.config.private,true);
+  }
+});
+
+test('avisos de combate coalescem pela revisão e o canal reconcilia após falha e volta à aba',async()=>{
+  let phase=null,revision=null;
+  const {calls,channels,advance,fire,context,run}=await simulate({realtime:true,combatAt:()=>phase,revisionAt:()=>revision});
+  const combatReads=()=>count(calls,'/api/combat?');
+  const notice=(id,rev)=>({payload:{changes:[{kind:'combat',id,revision:rev}]}});
+  await advance(750);
+  const first=channels[0];
+  first.receive(notice('outra','r1'));
+  await advance(750);
+  assert.equal(combatReads(),1);
+  phase='initiative';revision='r1';
+  first.receive(notice('ficticia',revision));first.receive(notice('ficticia',revision));
+  await advance(750);
+  assert.equal(run('playerEncounter.combat.phase'),'initiative');
+  assert.equal(combatReads(),2);
+  first.receive(notice('ficticia',revision));
+  await advance(750);
+  assert.equal(combatReads(),2);
+  first.status('CHANNEL_ERROR');
+  revision='r2';
+  await advance(1500);
+  assert.equal(first.removed,true);
+  assert.equal(channels.length,2);
+  assert.equal(run('playerEncounter.revision'),'r2');
+  context.document.hidden=true;await fire('visibilitychange');
+  assert.equal(channels[1].removed,true);
+  const hidden=combatReads();
+  await advance(45000);
+  assert.equal(combatReads(),hidden);
+  revision='r3';context.document.hidden=false;await fire('visibilitychange');
+  await advance(750);
+  assert.equal(run('playerEncounter.revision'),'r3');
+  assert.equal(channels.length,3);
+  assert.equal(channels.filter(channel=>!channel.removed).length,1);
 });

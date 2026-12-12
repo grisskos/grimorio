@@ -16,7 +16,7 @@ const deferred=()=>{
   return {promise,resolve};
 };
 
-function api(t){
+function api(t,{realtime,receive}={}){
   const objects=new Map(),origin='https://grimorio.test';
   const stored=(key,body,customMetadata)=>{
     const row={key,etag:createHash('sha256').update(body).digest('hex'),customMetadata,json:async()=>JSON.parse(body)};
@@ -39,19 +39,77 @@ function api(t){
       return {objects:matching.slice(start,start+size),truncated:matching.length>start+size,cursor:String(start+size)};
     }
   };
-  t.mock.method(globalThis,'fetch',async(_url,{headers})=>Response.json({id:headers.authorization.slice(7)}));
-  const env={BUCKET:bucket,SUPABASE_URL:'https://auth.test',SUPABASE_PUBLISHABLE_KEY:'simulado',GM_USER_ID:'mestre'};
+  t.mock.method(globalThis,'fetch',async(url,{headers,body})=>{
+    if(url.pathname==='/realtime/v1/api/broadcast')return receive(JSON.parse(body),headers);
+    return Response.json({id:headers.authorization.slice(7)});
+  });
+  const env={BUCKET:bucket,SUPABASE_URL:'https://auth.test',SUPABASE_PUBLISHABLE_KEY:'simulado',GM_USER_ID:'mestre',...realtime};
+  const background=[];
   function request(path,method='GET',data,user='mestre'){
     const headers={Authorization:'Bearer '+user,Origin:origin,'X-Grimorio-Account':user,'Content-Type':'application/json'};
-    return worker.fetch(new Request(origin+path,{method,headers,body:data&&JSON.stringify(data)}),env);
+    return worker.fetch(new Request(origin+path,{method,headers,body:data&&JSON.stringify(data)}),env,{waitUntil:promise=>background.push(promise)});
   }
   return {
-    bucket,seed:(key,data,metadata)=>stored(key,JSON.stringify(data),metadata),request,
+    bucket,background,seed:(key,data,metadata)=>stored(key,JSON.stringify(data),metadata),request,
     getMesas:async()=> (await request('/api/master/mesas')).json(),
     putMesas:data=>request('/api/master/mesas','PUT',data),
     remove:key=>request('/api/master/sheet?key='+encodeURIComponent(key),'DELETE')
   };
 }
+
+test('broadcast privado de combate só avisa os participantes e o mestre após confirmar a revisão no R2',async t=>{
+  const gm='00000000-0000-4000-8000-000000000001',player='00000000-0000-4000-8000-000000000002';
+  const reserve='00000000-0000-4000-8000-000000000003';
+  const key='escudo/'+player+'/heroi',reserveKey='escudo/'+reserve+'/reserva',path='/api/master/combat?table=mesa';
+  const storedCombat='mestre/combates/mesa.json',batches=[];
+  const a=api(t,{realtime:{GM_USER_ID:gm,REALTIME_ENABLED:'true',SUPABASE_REALTIME_SECRET:'segredo-ficticio'},
+    async receive(body,headers){
+      const durable=await a.bucket.get(storedCombat);
+      batches.push({body,secret:headers.apikey,revision:durable?.etag});
+      return new Response(null,{status:202});
+    }});
+  const check=async revision=>{
+    await Promise.all(a.background);
+    const {body,secret,revision:inR2}=batches.at(-1);
+    assert.equal(secret,'segredo-ficticio');
+    assert.equal(inR2,revision);
+    assert.deepEqual(body.messages.map(message=>message.topic).sort(),[gm,player].map(id=>'grimorio-v1:user:'+id));
+    for(const notice of body.messages){
+      assert.equal(notice.private,true);
+      assert.equal(notice.event,'changed');
+      assert.equal(notice.payload.changes[0].revision,revision);
+      assert.doesNotMatch(JSON.stringify(notice.payload),/Nome privado|segredo-ficticio|escudo\//);
+    }
+  };
+  a.seed(key,{name:'Nome privado'});a.seed(reserveKey,{name:'Reserva'});
+  a.seed(mesasKey,{tables:[table],assign:{[key]:'mesa',[reserveKey]:'mesa'}});
+  const config=await a.request('/api/config','GET',null,player);
+  const publicConfig=await config.json();
+  assert.equal(publicConfig.combatRealtime,true);
+  assert.notEqual(Object.values(publicConfig).includes('segredo-ficticio'),true);
+  const gate=deferred(),entered=deferred();
+  a.bucket.beforePut=(path)=>{if(path===storedCombat){entered.resolve();return gate.promise}};
+  const pending=a.request(path,'POST',{action:'start',revision:null,keys:[key]},gm);
+  await entered.promise;
+  assert.equal(batches.length,0);
+  gate.resolve();
+  const first=await pending;
+  assert.equal(first.status,200);
+  const {combat,revision}=await first.json();
+  await check(revision);
+  assert.equal((await a.request('/api/combat?id=reserva','GET',null,reserve).then(r=>r.json())).revision,null);
+  const conflict=await a.request(path,'POST',{action:'end',revision:null,combat:combat.id},gm);
+  assert.equal(conflict.status,409);
+  assert.equal(batches.length,1);
+  const submitted=await a.request('/api/combat','POST',{id:'heroi',combat:combat.id,roll:{face:10,total:13,dex:3,expr:'1d20 [10] +3'}},player);
+  assert.equal(submitted.status,200);
+  const rolled=await submitted.json();
+  await check(rolled.revision);
+  const removed=await a.request(path,'POST',{action:'remove',revision:rolled.revision,combat:combat.id,participant:combat.entries[0].id},gm);
+  assert.equal(removed.status,200);
+  await check((await removed.json()).revision);
+  assert.equal(batches.length,3);
+});
 
 test('combate coleta iniciativas concorrentes só das fichas convocadas e registra um resultado por ficha',async t=>{
   const a=api(t),path='/api/master/combat?table=mesa',other='escudo/aliado/ficha',outside='escudo/fora/ficha',reserve='escudo/jogador/reserva';

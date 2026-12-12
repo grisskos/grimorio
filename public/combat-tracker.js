@@ -77,7 +77,7 @@ function paintGmEncounter(){
 
 async function refreshGmEncounter(view=gmEncounter){
   if(!view||view.loading||view.saving||!gmView||document.hidden||globalThis.navigator?.onLine===false)return;
-  view.loading=true;view.polledAt=Date.now();const version=view.version;
+  view.loading=true;view.pendingRead=null;view.polledAt=Date.now();const version=view.version;
   try{
     const response=await apiFetch('/api/master/combat?table='+encodeURIComponent(view.table),{cache:'no-store'});
     if(!response.ok)throw Error();
@@ -90,10 +90,11 @@ async function refreshGmEncounter(view=gmEncounter){
 
 function trackGmEncounter(){
   const table=gmView&&permitted&&gmData.mesas.tables.find(t=>t.id===gmFilter);
-  if(!table){gmEncounter=null;paintGmEncounter();return}
+  if(!table){gmEncounter=null;paintGmEncounter();globalThis.combatLive?.sync();return}
   if(gmEncounter?.table!==table.id||gmEncounter.owner!==account){
     gmEncounter={table:table.id,owner:account,loaded:false};paintGmEncounter();refreshGmEncounter();
   }else paintGmEncounter();
+  globalThis.combatLive?.sync();
 }
 
 async function saveGmEncounter(action,values={},form=null){
@@ -202,7 +203,7 @@ function rememberEncounterInitiative(view,animate=false){
 
 async function refreshPlayerEncounter(view=playerEncounter){
   if(!playerEncounterMatches(view)||view.loading||view.sending||document.hidden||globalThis.navigator?.onLine===false)return;
-  view.loading=true;view.polledAt=Date.now();const version=view.version;
+  view.loading=true;view.pendingRead=null;view.polledAt=Date.now();const version=view.version;
   try{
     const response=await apiFetch('/api/combat?id='+encodeURIComponent(view.sheet),{cache:'no-store'});
     if(!response.ok)return;
@@ -214,10 +215,11 @@ async function refreshPlayerEncounter(view=playerEncounter){
 
 function trackPlayerEncounter(a=c()){
   const campaign=a&&!gmEdit&&!gmView&&authenticated&&sheetCampaign(a);
-  if(!campaign){playerEncounter=null;paintPlayerEncounter();return}
+  if(!campaign){playerEncounter=null;paintPlayerEncounter();globalThis.combatLive?.sync();return}
   if(playerEncounter?.sheet!==a.id||playerEncounter.owner!==account||playerEncounter.table!==campaign.id){
     playerEncounter={sheet:a.id,owner:account,table:campaign.id,combat:null};paintPlayerEncounter();refreshPlayerEncounter();
   }else paintPlayerEncounter();
+  globalThis.combatLive?.sync();
 }
 
 function rollEncounterInitiative(a){
@@ -268,10 +270,16 @@ document.addEventListener('submit',e=>{
   saveGmEncounter(action,data,form);
 });
 
+function requestEncounterRead(view,revision=null){
+  if(view&&(revision===null||revision!==view.revision))view.pendingRead={revision};
+}
 function checkEncounter(resume=false){
   const view=gmView?gmEncounter:playerEncounter;
-  const delay=resume?1000:view?.combat?1500:12000;
-  if(view&&(view.polledAt==null||Date.now()-view.polledAt>=delay)){
+  if(!view)return;
+  if(view.pendingRead?.revision&&view.pendingRead.revision===view.revision)view.pendingRead=null;
+  const connected=globalThis.combatLive?.ready;
+  const delay=resume?1000:connected?(view.combat?30000:60000):(view.combat?1500:12000);
+  if(view.pendingRead||view.polledAt==null||Date.now()-view.polledAt>=delay){
     if(gmView)refreshGmEncounter(view);else refreshPlayerEncounter(view);
   }
 }

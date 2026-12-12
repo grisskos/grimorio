@@ -38,9 +38,9 @@ function orderCombat(entries){
 }
 
 function combatView(record,revision,own=null){
-  if(!record||record.phase==='ended')return [{combat:null,...(own?{}:{revision}),serverNow:Date.now()}];
-  const mine=own?record.entries.find(e=>e.key===own):null;
+  const mine=own?record?.entries.find(e=>e.key===own):null;
   if(own&&!mine)return noCombat();
+  if(!record||record.phase==='ended')return [{combat:null,revision,serverNow:Date.now()}];
   const entries=record.phase==='active'?record.entries:orderCombat(record.entries);
   const {id,phase,round,turn,startsAt}=record,active=phase==='active'?entries[turn]:null;
   const state={id,phase,round,turn,startsAt,current:active?{id:active.id,name:active.name}:null,
@@ -50,7 +50,7 @@ function combatView(record,revision,own=null){
     const ties=tieParticipants(entries);
     state.entries=entries.map(({id,key,name,roll,tie})=>({id,name,npc:!key,roll:roll||null,tie:tie??null,tiePending:ties.has(id)}));
   }
-  return [{combat:state,...(own?{}:{revision}),serverNow:Date.now()}];
+  return [{combat:state,revision,serverNow:Date.now()}];
 }
 
 async function readCombat(bucket,table){
@@ -77,7 +77,7 @@ async function participants(bucket,keys){
   return entries;
 }
 
-export async function masterCombat(bucket,table,action){
+export async function masterCombat(bucket,table,action,announce){
   if(typeof table!=='string'||!idPattern.test(table))return failure('Mesa inválida.',400);
   const mesas=await readMesas(bucket);
   if(!mesas.tables.some(t=>t.id===table))return failure('Mesa indisponível.',404);
@@ -86,6 +86,7 @@ export async function masterCombat(bucket,table,action){
   if(!isRecord(action))return failure('Ação inválida.',400);
   const conflict=()=>failure('O combate foi atualizado. Confira o painel e tente novamente.',409);
   if(action.revision!==revision)return conflict();
+  const previous=announce&&record?record.entries.map(entry=>entry.key):[];
   let next=record;
   if(action.action==='start'){
     if(record&&record.phase!=='ended')return conflict();
@@ -135,10 +136,11 @@ export async function masterCombat(bucket,table,action){
     }else return failure('A ação só está disponível ao coletar iniciativa.');
   }
   const saved=await putCombat(bucket,table,next,row);
+  if(saved&&announce)announce(table,[...previous,...next.entries.map(entry=>entry.key)].filter(key=>mesas.assign[key]===table),saved.etag);
   return saved?combatView(next,saved.etag):conflict();
 }
 
-export async function playerCombat(bucket,prefix,id,action){
+export async function playerCombat(bucket,prefix,id,action,announce){
   if(typeof id!=='string'||!idPattern.test(id))return failure('Ficha inválida.',400);
   const source=prefix+id,{assign}=await readMesas(bucket),table=assign[source];
   if(!table)return noCombat();
@@ -159,7 +161,10 @@ export async function playerCombat(bucket,prefix,id,action){
     participant.roll=roll;
     for(const other of record.entries){if(other.roll?.total===roll.total&&other.roll.dex===roll.dex)delete other.tie}
     const saved=await putCombat(bucket,table,record,row);
-    if(saved)return combatView(record,saved.etag,source);
+    if(saved){
+      if(announce)announce(table,record.entries.map(entry=>entry.key).filter(key=>assign[key]===table),saved.etag);
+      return combatView(record,saved.etag,source);
+    }
   }
   return failure('A mesa continua recebendo iniciativas. Tente enviar novamente.',409);
 }

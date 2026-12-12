@@ -4,6 +4,7 @@ import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
+import {combatPublisher,combatRealtimeEnabled} from './realtime.mjs';
 
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 const text=(v,max)=>typeof v==='string'?v.slice(0,max):'';
@@ -45,7 +46,7 @@ const removed=obj=>obj?.customMetadata?.removed==='1';
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
   if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
-  if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY});
+  if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY,combatRealtime:combatRealtimeEnabled(env)});
   const authorization=request.headers.get('Authorization');
   if(!authorization?.startsWith('Bearer '))return reply({},401);
   let identity;
@@ -63,8 +64,9 @@ export default {async fetch(request,env,ctx){
   if(path==='/api/combat'||path==='/api/master/combat'){
     const master=path==='/api/master/combat';
     if(master&&!gm)return reply({error:'Área exclusiva do mestre.'},403);
-    const handle=data=>master?masterCombat(env.BUCKET,url.searchParams.get('table'),data):
-      playerCombat(env.BUCKET,prefix,request.method==='GET'?url.searchParams.get('id'):data?.id,data);
+    const announce=request.method==='POST'?combatPublisher(env,ctx):undefined;
+    const handle=data=>master?masterCombat(env.BUCKET,url.searchParams.get('table'),data,announce):
+      playerCombat(env.BUCKET,prefix,request.method==='GET'?url.searchParams.get('id'):data?.id,data,announce);
     if(request.method==='GET')return reply(...await handle());
     if(request.method!=='POST')return reply({},405);
     if(!sameOrigin())return reply({},403);
