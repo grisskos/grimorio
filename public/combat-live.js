@@ -1,60 +1,38 @@
-/* O canal privado só invalida o combate visível. O estado continua vindo do Worker. */
+/* O mesmo canal atende à ficha e ao Escudo dentro da aba. */
 globalThis.combatLive=(()=>{
-  let client=null,subscription=null,transition=null,retry=null,failures=0,ready=false,suspended=false;
+  let client=null,combat=false,sheets=false,suspended=false;
+  const listeners=new Set(),recoveries=new Set();
   const view=()=>gmView?gmEncounter:playerEncounter;
-  const wanted=()=>Boolean(client&&view()&&!document.hidden&&!suspended&&globalThis.navigator?.onLine!==false);
-
-  function close(){
-    ready=false;
-    if(!subscription)return;
-    const {source,channel}=subscription;
-    subscription=null;
-    const stopped=Promise.resolve().then(()=>source.removeChannel(channel)).catch(()=>{});
-    transition=stopped;
-    stopped.finally(()=>{if(transition===stopped)transition=null;sync()});
-  }
-  function retryLater(){
-    if(!wanted()||retry!==null)return;
-    const delay=Math.min(30000,1000*2**Math.min(5,failures++));
-    retry=setTimeout(()=>{retry=null;sync()},delay);
-    close();
-  }
-  function sync(){
-    if(!wanted()){
-      if(retry!==null)clearTimeout(retry);
-      retry=null;close();return;
+  const connection=globalThis.grimorioPrivateChannel({
+    identity(){
+      if(!client||!authenticated||(!sheets&&!(combat&&view()))||document.hidden||suspended||globalThis.navigator?.onLine===false)return;
+      return {client,owner:account};
+    },
+    onChanges(changes){
+      const current=view();
+      if(combat&&current){
+        const change=changes.find(x=>typeof x?.revision==='string'&&
+          (gmView?x.kind==='master-combat'&&x.table===current.table:x.kind==='combat'&&x.id===current.sheet));
+        if(change)requestEncounterRead(current,change.revision);
+      }
+      if(sheets)for(const listener of listeners)listener(changes);
+    },
+    onReady(){
+      if(combat)requestEncounterRead(view());
+      if(sheets)for(const recover of recoveries)recover();
     }
-    if(subscription&&(subscription.owner!==account||subscription.source!==client)){close();return}
-    if(subscription||transition||retry!==null)return;
-    const source=client,owner=account;
-    const connecting=Promise.resolve().then(()=>source.realtime?.setAuth()).then(()=>{
-      if(!wanted()||client!==source||account!==owner)return;
-      const channel=source.channel('grimorio-v1:user:'+owner.toLowerCase(),{config:{private:true}});
-      subscription={source,owner,channel};
-      channel.on('broadcast',{event:'changed'},({payload}={})=>{
-        if(!ready||!wanted()||subscription?.channel!==channel||!Array.isArray(payload?.changes))return;
-        const active=view();
-        const change=payload.changes.find(x=>typeof x?.revision==='string'&&
-          (gmView?x.kind==='master-combat'&&x.table===active.table:x.kind==='combat'&&x.id===active.sheet));
-        if(change)requestEncounterRead(active,change.revision);
-      });
-      channel.subscribe(state=>{
-        if(subscription?.channel!==channel||!wanted())return;
-        if(state==='SUBSCRIBED'&&!ready){
-          ready=true;failures=0;requestEncounterRead(view());
-        }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(state))retryLater();
-      });
-    }).catch(retryLater);
-    transition=connecting;
-    connecting.finally(()=>{if(transition===connecting)transition=null;sync()});
-  }
+  });
+  function sync(){connection.sync()}
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('online',sync);
   window.addEventListener('offline',sync);
   window.addEventListener('pagehide',()=>{suspended=true;sync()});
   window.addEventListener('pageshow',()=>{suspended=false;sync()});
   return {
-    enable(source){if(client===source)return;client=source;sync()},
-    sync,get ready(){return ready}
+    enable(source,flags={combat:true}){
+      client=source;combat=!!source&&flags.combat;sheets=!!source&&flags.sheets;sync();
+    },
+    onSheets(listener,recover){listeners.add(listener);recoveries.add(recover)},
+    sync,get ready(){return combat&&connection.ready},get sheetsReady(){return sheets&&connection.ready}
   };
 })();

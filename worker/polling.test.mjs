@@ -46,7 +46,8 @@ test('leituras simultâneas compartilham a requisição e permitem consumir as d
   await Promise.all([originalAccount,otherAccount]);
 });
 
-async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtime=false,revisionAt=()=>null}={}){
+async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtime=false,sheetRealtime=false,revisionAt=()=>null,
+  account=master&&sheetRealtime?'mestre':'jogador'}={}){
   const start=100000, timers=[],calls=[],events=new Map();
   let now=start;
   class Clock extends Date{static now(){return now}}
@@ -66,13 +67,14 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtim
     gmView:master,gmLoading:false,gmGeneration:0,authenticated:false,permitted:false,inlineKey:null,
     dialog:{open:false},portraitCache:new Map(),portraitOf:()=>null,ensureThumb:async()=>false,
     c:()=>context.state.sheets[0],sheetCampaign:()=>campaign,render:()=>run('trackPlayerEncounter()'),
-    esc:String,button:()=>'',icon:()=>'',initAuth(){},
+    esc:String,button:()=>'',icon:()=>'',initAuth(){},queueMicrotask,URLSearchParams,
     setTimeout(callback,delay){const timer={callback,next:now+delay};timers.push(timer);return timer},
     clearTimeout(timer){if(timer)timer.next=Infinity},
     setInterval(callback,period){const timer={callback,period,next:now+period};timers.push(timer);return timer},
     async apiFetch(path){
       if(now>start)calls.push(path);
-      const account='jogador';
+      const data=context.feed?.(path);
+      if(data)return {ok:true,json:async()=>data};
       if(path==='/api/session')return {ok:true,json:async()=>({account,gm:master})};
       if(path==='/api/characters')return {ok:true,json:async()=>({account,records:[record]})};
       if(path==='/api/characters?index=1')return {ok:true,json:async()=>({account,index:[record]})};
@@ -83,7 +85,7 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtim
   });
   const run=code=>vm.runInContext(code,context);
   if(!master)run('let gmEdit=null');
-  load(context,'combat-tracker','combat-live','account',...(master?['gm']:[]));
+  load(context,'combat-tracker','live-channel','combat-live','account',...(master?['gm']:[]));
   await run('startAccount()');
   if(master){
     run("gmData.mesas.tables=[{id:'mesa'}];gmFilter='mesa';gmPaint=trackGmEncounter");
@@ -102,11 +104,12 @@ async function simulate({combatAt=()=>null,master=false,hasCampaign=true,realtim
       },
       async removeChannel(channel){channel.removed=true;channel.status('CLOSED')}
     };
-    run('combatLive.enable(client)');
+    context.sheetRealtime=sheetRealtime;
+    run('combatLive.enable(client,{combat:true,sheets:sheetRealtime})');
   }
   await settle();
   return {
-    calls,run,context,channels,
+    calls,run,context,channels,settle,
     async advance(time){
       for(const end=now+time;now<end;){
         now+=250;
@@ -210,4 +213,33 @@ test('avisos de combate coalescem pela revisão e o canal reconcilia após falha
   assert.equal(run('playerEncounter.revision'),'r3');
   assert.equal(channels.length,3);
   assert.equal(channels.filter(channel=>!channel.removed).length,1);
+});
+
+test('duas sessões consomem apenas a ficha e o resumo sinalizados, com uma inscrição por aba',async()=>{
+  const player=await simulate({realtime:true,sheetRealtime:true});
+  const gm=await simulate({master:true,realtime:true,sheetRealtime:true});
+  await Promise.all([player.advance(45000),gm.advance(45000)]);
+  assert.equal(count(player.calls,'/api/characters?index'),0);
+  assert.equal(count(gm.calls,'/api/master')-count(gm.calls,'/api/master/combat'),0);
+  assert.equal(player.channels[0].topic,'grimorio-v1:user:jogador');
+  assert.equal(gm.channels[0].topic,'grimorio-v1:user:mestre');
+  const key='escudo/jogador/ficticia',untouched='escudo/outro/reserva',revision='2';
+  gm.run(`gmData.sheets=[{key:'${key}',revision:'1'},{key:'${untouched}',revision:'só-este'}]`);
+  player.context.notify=()=>{};
+  player.context.feed=path=>path==='/api/characters?id=ficticia'?{account:'jogador',record:{id:'ficticia',revision,
+    sheet:{id:'ficticia',name:'Ficha revisada',history:[]}}}:null;
+  const summary={key,revision,name:'Ficha revisada'};
+  gm.context.feed=path=>path.startsWith('/api/master?key=')?{sheets:[summary],missing:[]}:null;
+  const playerMessage={payload:{changes:[{kind:'sheet',id:'ficticia',revision}]}};
+  const gmMessage={payload:{changes:[{kind:'master-sheet',key,revision}]}};
+  player.channels[0].receive(playerMessage);
+  gm.channels[0].receive(gmMessage);gm.channels[0].receive(gmMessage);
+  await Promise.all([player.settle(),gm.settle()]);
+  assert.equal(player.run('c().name'),'Ficha revisada');
+  assert.equal(gm.run('gmData.sheets[0].name'),'Ficha revisada');
+  assert.equal(gm.run('gmData.sheets[1].revision'),'só-este');
+  assert.equal(count(player.calls,'/api/characters?id='),1);
+  assert.deepEqual(gm.calls.filter(path=>path.startsWith('/api/master?key=')),['/api/master?key='+encodeURIComponent(key)]);
+  assert.equal(player.channels.length,1);
+  assert.equal(gm.channels.length,1);
 });

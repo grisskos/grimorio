@@ -4,7 +4,7 @@ import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
-import {combatPublisher,combatRealtimeEnabled} from './realtime.mjs';
+import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,sheetRealtimeEnabled} from './realtime.mjs';
 
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 const text=(v,max)=>typeof v==='string'?v.slice(0,max):'';
@@ -43,10 +43,20 @@ async function readJson(request){
   finally{reader.releaseLock()}
 }
 const removed=obj=>obj?.customMetadata?.removed==='1';
+async function masterSummary(bucket,key){
+  const row=await bucket.get(key);
+  if(!row||removed(row))return null;
+  const {sheet,portrait,...summary}=await row.json();
+  if(summary.removed)return null;
+  // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
+  return {...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
+    key,account:decodeURIComponent(key.split('/')[1]||''),revision:row.etag};
+}
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
   if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
-  if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY,combatRealtime:combatRealtimeEnabled(env)});
+  if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY,
+    combatRealtime:combatRealtimeEnabled(env),sheetRealtime:sheetRealtimeEnabled(env)});
   const authorization=request.headers.get('Authorization');
   if(!authorization?.startsWith('Bearer '))return reply({},401);
   let identity;
@@ -142,7 +152,9 @@ export default {async fetch(request,env,ctx){
       if(!await allowedNPCLinks(env.BUCKET,prefix+sheet.id,previous,linked))return reply({error:'Selecione um NPC cadastrado pelo mestre na sua mesa.'},403);
     }
     const record={...snapshot(summary,identity.email),sheet,portrait:portrait||null};
-    const result=await env.BUCKET.put(prefix+sheet.id,JSON.stringify(record),{onlyIf:revision?{etagMatches:revision}:{etagDoesNotMatch:'*'},customMetadata:sheetMetadata(record)});
+    const metadata=sheetMetadata(record);
+    const result=await env.BUCKET.put(prefix+sheet.id,JSON.stringify(record),{onlyIf:revision?{etagMatches:revision}:{etagDoesNotMatch:'*'},customMetadata:metadata});
+    if(result)announceSheet(env,ctx,prefix+sheet.id,result.etag,current?.customMetadata?.owlbear!==metadata.owlbear);
     return result?reply({revision:result.etag}):reply({error:'Ficha alterada em outro aparelho.'},409);
   }
   if(path==='/api/master'||path.startsWith('/api/master/')){
@@ -157,17 +169,18 @@ export default {async fetch(request,env,ctx){
       }
     }
     if(path==='/api/master'&&request.method==='GET'){
+      const keys=[...new Set(url.searchParams.getAll('key'))];
+      if(keys.length){
+        if(keys.length>16||keys.some(key=>!KEY.test(key)))return reply({},400);
+        const records=await Promise.all(keys.map(key=>masterSummary(env.BUCKET,key)));
+        return reply({sheets:records.filter(Boolean),missing:keys.filter((_,index)=>!records[index])});
+      }
       const page=await env.BUCKET.list({prefix:'escudo/',limit:16,cursor:url.searchParams.get('cursor')||undefined,include:['customMetadata']});
       const sheets=[];
       for(const item of page.objects){
         if(removed(item))continue;
-        const row=await env.BUCKET.get(item.key);
-        if(!row)continue;
-        const {sheet,portrait,...summary}=await row.json();
-        if(summary.removed)continue;
-        // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
-        sheets.push({...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
-          key:item.key,account:decodeURIComponent(item.key.split('/')[1]||''),revision:row.etag});
+        const summary=await masterSummary(env.BUCKET,item.key);
+        if(summary)sheets.push(summary);
       }
       return reply({sheets,cursor:page.truncated?page.cursor:null,...(url.searchParams.get('cursor')?{}:{mesas:await readMesas(env.BUCKET)})});
     }
@@ -189,17 +202,22 @@ export default {async fetch(request,env,ctx){
           !campaignForKey(await readMesas(env.BUCKET),data.key)?.house?.lockedSoul)
           return reply({error:'A campanha precisa usar a alma com base fixa.'},409);
         const record={...snapshot(data.summary,prev.owner),sheet:data.sheet,portrait:data.portrait||null};
-        const result=await env.BUCKET.put(data.key,JSON.stringify(record),{onlyIf:{etagMatches:data.revision},customMetadata:sheetMetadata(record)});
+        const metadata=sheetMetadata(record);
+        const result=await env.BUCKET.put(data.key,JSON.stringify(record),{onlyIf:{etagMatches:data.revision},customMetadata:metadata});
+        if(result)announceSheet(env,ctx,data.key,result.etag,old.customMetadata?.owlbear!==metadata.owlbear);
         return result?reply({revision:result.etag}):reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
       }
       if(request.method==='DELETE'){
         if(!KEY.test(key||''))return reply({},400);
         const id=key.split('/')[2];
         // Fica só um marcador pequeno: o retrato e a ficha saem do armazenamento.
-        await env.BUCKET.put(key,JSON.stringify({id,removed:true,at:Date.now()}),{customMetadata:{removed:'1'}});
+        const result=await env.BUCKET.put(key,JSON.stringify({id,removed:true,at:Date.now()}),{customMetadata:{removed:'1'}});
         let detached=false;
         try{detached=await detachDeletedSheet(env.BUCKET,key)}catch{}
-        if(!detached&&ctx)ctx.waitUntil(detachDeletedSheet(env.BUCKET,key).catch(()=>false));
+        if(result)announceSheet(env,ctx,key,result.etag,true,detached?.revision);
+        if(!detached&&ctx)ctx.waitUntil(detachDeletedSheet(env.BUCKET,key).then(saved=>{
+          if(saved)announceMesasRevision(env,ctx,saved.revision);
+        }).catch(()=>false));
         return reply({ok:true,...(!detached?{mesasPending:true}:{})});
       }
     }
@@ -215,6 +233,7 @@ export default {async fetch(request,env,ctx){
         if(revision!==current.revision)return conflict();
         if(!await assignmentsExist(env.BUCKET,current.assign,next.assign))return reply({error:'Uma das fichas já não está disponível.'},409);
         const saved=await putMesas(env.BUCKET,next,revision);
+        if(saved)announceCampaigns(env,ctx,current,saved);
         return saved?reply(saved):conflict();
       }
     }

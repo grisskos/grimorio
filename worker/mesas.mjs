@@ -112,7 +112,7 @@ export async function detachDeletedSheet(bucket,key){
     const mesas=await readMesas(bucket);
     delete mesas.assign[key];
     const saved=await putMesas(bucket,{tables:mesas.tables,assign:mesas.assign},mesas.revision);
-    if(saved)return true;
+    if(saved)return saved;
   }
   return false;
 }

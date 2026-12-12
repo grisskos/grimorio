@@ -136,39 +136,74 @@ async function flush(){
 // Busca mudanças feitas em outro aparelho ou pelo mestre (fichas sem envio pendente são atualizadas).
 const typing=()=>inlineKey||dialog.open||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
 const pauseRemote=()=>!authenticated||busy||gmEdit||gmView||document.hidden||globalThis.navigator?.onLine===false||typing();
-let remoteNeedsRender=false,lastCharacterCheck=0;
+let remoteNeedsRender=false,lastCharacterCheck=0,remoteReconcile=null,characterRetryAt=0;
+const characterChanges=new Map();
 function checkCharacters(resume=false){
-  const delay=resume?1000:playerEncounter?.combat?20000:30000;
-  if(Date.now()-lastCharacterCheck>=delay)pollRemote();
+  const now=Date.now(),delay=resume?1000:globalThis.combatLive?.sheetsReady?75000:playerEncounter?.combat?20000:30000;
+  if(now<characterRetryAt||polling||pauseRemote())return;
+  if(remoteReconcile||now-lastCharacterCheck>=delay)syncCharacters(true);
+  else if(characterChanges.size)syncCharacters(false);
 }
-async function pollRemote(){
+async function syncCharacters(full){
+  const queued=[...characterChanges],reconcile=remoteReconcile;
+  const result=await pollRemote(full?null:queued.map(([,change])=>change));
+  if(!result){characterRetryAt=Date.now()+3000;return}
+  if(full&&reconcile===remoteReconcile)remoteReconcile=null;
+  for(const [id,change] of queued)if(characterChanges.get(id)===change)characterChanges.delete(id);
+}
+function applyRemoteCampaign(id,campaign,revision){
+  const previous=characterCampaigns.get(id);
+  if(!updateCharacterCampaign(id,campaign))return false;
+  if(revisions.get(id)===revision&&JSON.stringify(previous?.house??null)!==JSON.stringify(campaign?.house??null))forceSync(id);
+  return true;
+}
+function acceptRemoteSheet(rec,names){
+  const had=state.sheets.some(x=>x.id===rec.id);
+  if(rec.removed){
+    if(had)dropSheet(rec.id);else removedIds.add(rec.id);
+    return had;
+  }
+  if(!rec.sheet||drafts.has(rec.id)||revisions.get(rec.id)===rec.revision)return false;
+  revisions.set(rec.id,rec.revision);install(rec.sheet,rec.portrait,rec.campaign);
+  if(had)names.push(rec.sheet.name);
+  return true;
+}
+async function pollRemote(changes=null){
   if(polling||pauseRemote())return;
-  polling=true;lastCharacterCheck=Date.now();
+  polling=true;if(!changes)lastCharacterCheck=Date.now();
   const owner=account,names=[];
+  const current=()=>account===owner&&!pauseRemote();
   let changed=false,cursor='';
   try{
+    if(changes){
+      for(const entry of changes){
+        const before=revisions.get(entry.id);
+        if(entry.kind==='sheet'&&before===entry.revision)continue;
+        const rec=await fetchRecord(entry.id);
+        if(!current())return;
+        if(!rec||revisions.get(entry.id)!==before)continue;
+        if(!rec.removed)changed=applyRemoteCampaign(rec.id,rec.campaign,rec.revision)||changed;
+        changed=acceptRemoteSheet(rec,names)||changed;
+      }
+      return true;
+    }
     do{
       const path='/api/characters?index=1'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
       const r=await apiFetch(path,{cache:'no-store'});if(!r.ok)return;
-      const page=await r.json();if(page.account!==owner||account!==owner||pauseRemote())return;
+      const page=await r.json();if(page.account!==owner||!current())return;
       for(const e of page.index){
-        if(e.removed){if(state.sheets.some(x=>x.id===e.id)){dropSheet(e.id);changed=true}else removedIds.add(e.id);continue}
-        const previous=characterCampaigns.get(e.id);
-        if(updateCharacterCampaign(e.id,e.campaign)){
-          changed=true;
-          const rulesChanged=JSON.stringify(previous?.house??null)!==JSON.stringify(e.campaign?.house??null);
-          if(rulesChanged&&revisions.get(e.id)===e.revision)forceSync(e.id);
-        }
+        if(e.removed){changed=acceptRemoteSheet(e,names)||changed;continue}
+        changed=applyRemoteCampaign(e.id,e.campaign,e.revision)||changed;
         if(drafts.has(e.id)||revisions.get(e.id)===e.revision)continue;
+        const before=revisions.get(e.id);
         const rec=await fetchRecord(e.id);
-        if(account!==owner||pauseRemote())return;
-        if(!rec)continue;
-        if(rec.removed){dropSheet(e.id);changed=true;continue}
-        if(!rec.sheet||drafts.has(e.id))continue;
-        const had=state.sheets.some(x=>x.id===e.id);revisions.set(e.id,rec.revision);install(rec.sheet,rec.portrait,rec.campaign);changed=true;if(had)names.push(rec.sheet.name);
+        if(!current())return;
+        if(!rec||revisions.get(e.id)!==before)continue;
+        changed=acceptRemoteSheet(rec,names)||changed;
       }
       cursor=page.cursor;
     }while(cursor);
+    return true;
   }catch{}finally{
     polling=false;
     if(changed&&account===owner&&!gmEdit){
@@ -229,8 +264,18 @@ async function startAccount(){
     for(const r of records)if(r.sheet&&r.portrait&&!r.thumb)ensureThumb(r.id,r.portrait).then(t=>{if(t)forceSync(r.id)});
     lastCharacterCheck=Date.now();
     if(!startAccount.polling)startAccount.polling=setInterval(checkCharacters,5000);
+    globalThis.combatLive?.sync();
   }catch{$('#accountbar').innerHTML='Não foi possível carregar a conta. <a href="/">Tentar novamente</a>'}
 }
 window.addEventListener('online',()=>{schedule(0);checkCharacters(true)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&drafts.size)flush();if(!document.hidden)checkCharacters(true)});
+globalThis.combatLive?.onSheets(changes=>{
+  for(const change of changes){
+    if(change?.kind==='reconcile')remoteReconcile={};
+    if(!['sheet','campaign'].includes(change?.kind)||typeof change.id!=='string'||!/^[a-z0-9-]{1,64}$/i.test(change.id))continue;
+    if(change.kind==='sheet'&&revisions.get(change.id)===change.revision)continue;
+    characterChanges.set(change.id,change);
+  }
+  if(remoteReconcile||characterChanges.size)queueMicrotask(()=>checkCharacters());
+},()=>{remoteReconcile={};queueMicrotask(()=>checkCharacters())});
 initAuth();

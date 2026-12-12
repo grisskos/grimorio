@@ -2,6 +2,8 @@
    e apaga fichas que não serão mais usadas (personagens mortos, testes). Só aparece para a conta do mestre. */
 let gmEdit=null,gmData={sheets:[],mesas:{tables:[],assign:{},revision:null}},gmFilter='all',gmSelected=new Set();
 let gmMesasSaving=false,gmDataVersion=0,lastMasterCheck=0;
+const gmChanges=new Map();
+let gmMesasChange=null,gmReconcile=null,gmRetryAt=0;
 const gmGridMarkup=new WeakMap();
 const gmName=s=>s.name||'Sem nome';
 const ownerLabel=s=>s.owner?s.owner.split('@')[0]:(s.account||'').slice(0,8);
@@ -72,6 +74,7 @@ function gmPaint(){
 async function refreshGM(){
   if(!gmView||!permitted||gmLoading||gmMesasSaving||document.hidden||globalThis.navigator?.onLine===false)return;
   gmLoading=true;lastMasterCheck=Date.now();const generation=gmGeneration,version=gmDataVersion;
+  const queued=[...gmChanges],mesasChange=gmMesasChange,reconcile=gmReconcile;
   try{
     let cursor='',mesas=null;
     const records=[];
@@ -86,11 +89,52 @@ async function refreshGM(){
     }while(cursor);
     if(!gmView||gmGeneration!==generation||version!==gmDataVersion||gmMesasSaving||
        document.activeElement?.closest?.('#gmgrid select,#gmselbar select')||dialog.open)return;
-    gmData={sheets:records,mesas:mesas||gmData.mesas};
-    if(gmEdit?.inlineRelations){gmEdit.campaign=gmCampaign(gmEdit.key);if(!relationshipsEnabled(c()))gmPaintRelationships(c())}
-    gmPaint();
-    $('#gmstatus').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR');
+    applyGmState(records,mesas||gmData.mesas);
+    discardGmChanges(queued,mesasChange);
+    if(gmReconcile===reconcile)gmReconcile=null;
   }catch{if(gmView)$('#gmstatus').textContent='Falha ao atualizar. Tente novamente.'}finally{gmLoading=false}
+}
+function applyGmState(sheets,mesas){
+  gmData={sheets,mesas};
+  if(gmEdit?.inlineRelations){gmEdit.campaign=gmCampaign(gmEdit.key);if(!relationshipsEnabled(c()))gmPaintRelationships(c())}
+  gmPaint();
+  $('#gmstatus').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR');
+}
+function discardGmChanges(queued,mesas){
+  for(const [key,value] of queued)if(gmChanges.get(key)===value)gmChanges.delete(key);
+  if(gmMesasChange===mesas)gmMesasChange=null;
+}
+function canRefreshGmChanges(){
+  return gmView&&permitted&&!gmMesasSaving&&!document.hidden&&globalThis.navigator?.onLine!==false&&!dialog.open&&
+    !document.activeElement?.closest?.('#gmgrid select,#gmselbar select');
+}
+async function refreshGmChanges(){
+  const queued=[...gmChanges],mesasChange=gmMesasChange,generation=gmGeneration,version=gmDataVersion;
+  const current=()=>canRefreshGmChanges()&&gmGeneration===generation&&gmDataVersion===version;
+  const next=new Map(gmData.sheets.map(sheet=>[sheet.key,sheet]));
+  const keys=queued.filter(([key,event])=>next.get(key)?.revision!==event.revision).map(([key])=>key);
+  let mesas=gmData.mesas;
+  gmLoading=true;
+  try{
+    if(mesasChange&&mesasChange.revision!==mesas.revision){
+      const response=await apiFetch('/api/master/mesas',{cache:'no-store'});
+      if(!response.ok)throw Error();
+      mesas=await response.json();
+    }
+    for(let offset=0;offset<keys.length;offset+=16){
+      if(!current())return;
+      const params=new URLSearchParams(keys.slice(offset,offset+16).map(key=>['key',key]));
+      const response=await apiFetch('/api/master?'+params,{cache:'no-store'});
+      if(!response.ok)throw Error();
+      const {sheets,missing}=await response.json();
+      for(const key of missing)next.delete(key);
+      for(const sheet of sheets)next.set(sheet.key,sheet);
+    }
+    if(!current())return;
+    if(keys.length||mesas!==gmData.mesas)applyGmState([...next.values()],mesas);
+    discardGmChanges(queued,mesasChange);
+  }catch{gmRetryAt=Date.now()+3000}
+  finally{gmLoading=false}
 }
 function openGM(){
   if(!permitted)return;navMode(true);
@@ -473,9 +517,24 @@ document.addEventListener('input',e=>{
   if(form?.id==='gmregistrysignform'&&input.name==='signer')form.querySelector('[data-sign-preview]').textContent=input.value.trim();
 });
 function checkMaster(resume=false){
-  const delay=resume?1000:gmEncounter?.combat?6000:15000;
-  if(gmView&&!dialog.open&&!document.activeElement?.closest?.('#gmgrid select,#gmselbar select')&&Date.now()-lastMasterCheck>=delay)refreshGM();
+  const now=Date.now(),delay=resume?1000:globalThis.combatLive?.sheetsReady?75000:gmEncounter?.combat?6000:15000;
+  if(now<gmRetryAt||gmLoading||!canRefreshGmChanges())return;
+  if(gmReconcile||now-lastMasterCheck>=delay)refreshGM();
+  else if(gmChanges.size||gmMesasChange)refreshGmChanges();
 }
 setInterval(checkMaster,3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkMaster(true)});
 globalThis.addEventListener?.('online',()=>checkMaster(true));
+globalThis.combatLive?.onSheets(changes=>{
+  if(!gmView||!permitted)return;
+  for(const change of changes){
+    if(change?.kind==='reconcile')gmReconcile={};
+    if(change?.kind==='mesas'&&change.revision!==gmData.mesas.revision)gmMesasChange=change;
+    if(change?.kind==='master-sheet'&&typeof change.revision==='string'&&typeof change.key==='string'&&
+      /^escudo\/[^/]{1,200}\/[a-z0-9-]{1,64}$/i.test(change.key))gmChanges.set(change.key,change);
+  }
+  if(gmReconcile||gmChanges.size||gmMesasChange)queueMicrotask(()=>checkMaster());
+},()=>{
+  if(!gmView)return;
+  gmReconcile={};queueMicrotask(()=>checkMaster());
+});

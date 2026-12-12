@@ -111,6 +111,52 @@ test('broadcast privado de combate só avisa os participantes e o mestre após c
   assert.equal(batches.length,3);
 });
 
+test('fichas publicam avisos privados para titular e mestre, e o resumo pontual respeita as permissões',async t=>{
+  const gm='00000000-0000-4000-8000-100000000001',player='00000000-0000-4000-8000-100000000002';
+  const other='00000000-0000-4000-8000-100000000003',key='escudo/'+player+'/ficha',batches=[];
+  const a=api(t,{realtime:{GM_USER_ID:gm,REALTIME_ENABLED:'true',REALTIME_SHEETS_ENABLED:'true',SUPABASE_REALTIME_SECRET:'simulado'},
+    async receive(body){
+      batches.push({body,stored:(await a.bucket.get(key))?.etag});
+      return new Response(null,{status:202});
+    }});
+  const sheet={id:'ficha',name:'Ficha privada',attrs:{},history:[],abilities:[],custom:[]};
+  const payload={sheet,summary:{id:'ficha',name:sheet.name,pv:{value:10,max:10}},revision:null};
+  const put=data=>a.request('/api/characters','PUT',data,player);
+  const saved=await put(payload);
+  assert.equal(saved.status,200);
+  const {revision}=await saved.json();
+  await Promise.all(a.background);
+  assert.equal(batches[0].stored,revision);
+  const [owner,master]=batches[0].body.messages;
+  assert.equal(owner.topic,'grimorio-v1:user:'+player);
+  assert.deepEqual(owner.payload.changes,[{kind:'sheet',id:'ficha',revision}]);
+  assert.equal(master.topic,'grimorio-v1:user:'+gm);
+  assert.deepEqual(master.payload.changes,[{kind:'master-sheet',key,revision,owlbear:true}]);
+  assert.equal((await put(payload)).status,409);
+  assert.equal(batches.length,1);
+  const summaryPath='/api/master?key='+encodeURIComponent(key);
+  assert.equal((await a.request(summaryPath,'GET',null,player)).status,403);
+  assert.equal((await a.request(summaryPath,'GET',null,other)).status,403);
+  const summaries=await (await a.request(summaryPath,'GET',null,gm)).json();
+  assert.deepEqual(summaries.missing,[]);
+  assert.deepEqual(summaries.sheets.map(row=>[row.name,row.revision]),[[sheet.name,revision]]);
+  assert.equal(summaries.sheets[0].sheet,undefined);
+  assert.equal(summaries.sheets[0].portrait,undefined);
+  const note=await put({...payload,revision,sheet:{...sheet,notes:'alteração sem métricas'}});
+  assert.equal(note.status,200);
+  await Promise.all(a.background);
+  assert.equal(batches[1].body.messages[1].payload.changes[0].owlbear,false);
+  assert.equal((await a.request('/api/master/sheet?key='+encodeURIComponent(key),'DELETE',null,gm)).status,200);
+  await Promise.all(a.background);
+  assert.equal(batches[2].body.messages[1].payload.changes[0].owlbear,true);
+  const mesas=await a.request('/api/master/mesas','GET',null,gm).then(r=>r.json());
+  assert.deepEqual(batches[2].body.messages[1].payload.changes[1],{kind:'mesas',revision:mesas.revision});
+  assert.deepEqual(await (await a.request(summaryPath,'GET',null,gm)).json(),{sheets:[],missing:[key]});
+  await a.request('/api/master/mesas','PUT',{...mesas,tables:[table]},gm);
+  await Promise.all(a.background);
+  assert.deepEqual(batches[3].body.messages.map(message=>message.topic),['grimorio-v1:user:'+gm]);
+});
+
 test('combate coleta iniciativas concorrentes só das fichas convocadas e registra um resultado por ficha',async t=>{
   const a=api(t),path='/api/master/combat?table=mesa',other='escudo/aliado/ficha',outside='escudo/fora/ficha',reserve='escudo/jogador/reserva';
   for(const [key,name] of [[ficha,'Aiko'],[other,'Nara'],[outside,'Fora'],[reserve,'Reserva']])a.seed(key,{name});

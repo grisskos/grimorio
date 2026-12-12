@@ -72,9 +72,13 @@ create policy grimorio_restrict_writes on realtime.messages as restrictive
 
 [Autorização do Supabase Realtime](https://supabase.com/docs/guides/realtime/authorization) · [API de Broadcast](https://supabase.com/docs/guides/realtime/broadcast)
 
-## Checkpoints para retomar
+## Etapa 3 · Fichas e Escudo atualizados por revisão
 
-1. **Alterações no Escudo e nas fichas.** Publicar avisos com a revisão dos registros alterados. Consultar apenas os registros afetados com as permissões atuais e recorrer à paginação completa após uma lacuna ou alteração de acesso. Verificar a convergência em duas sessões antes de reduzir o fallback.
-2. **Owlbear.** Habilitar em separado. Validar vínculo, expiração e deduplicação do Kokusen em sala de teste, inclusive ao reconectar, trocar de cena ou desvincular um token. Medir o consumo com até oito usuários e uma extensão ativa.
+Com `REALTIME_ENABLED` e `REALTIME_SHEETS_ENABLED="true"`, gravações confirmadas avisam o titular e o mestre. A ficha busca apenas os registros sinalizados pela revisão. O Escudo consulta até 16 resumos afetados por chamada autenticada e busca as mesas quando suas alterações são sinalizadas. A reconciliação paginada ocorre na inscrição, na reconexão e a cada 75 s de canal saudável. Quando o canal cai, voltam os intervalos das etapas anteriores.
 
-O rascunho local `wip/realtime-privado` (`67da2e6`) contém experimentos para as etapas restantes. O rascunho ainda precisa de regressões e de recompilação da extensão.
+| Leituras periódicas de lista em 45 s após inscrever | Etapa 2 | Etapa 3 |
+| --- | ---: | ---: |
+| Índice da ficha em repouso / combate | 1 / 2 | 0 / 0 |
+| Lista do Escudo em repouso / combate | 3 / 7 | 0 / 0 |
+
+Uma edição foi simulada em duas sessões isoladas. O titular fez uma consulta por ID, o mestre fez uma consulta pontual de resumo e a revisão da segunda ficha ficou intacta. Uma alteração de ficha entre duas contas gera até cinco mensagens de Broadcast quando o mestre também tem a extensão inscrita.
