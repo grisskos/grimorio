@@ -1,4 +1,4 @@
-import {isThumbnail, validSheet} from './sheet-validation.mjs';
+import {isThumbnail, validRollOrigins, validSheet} from './sheet-validation.mjs';
 import {assignmentsExist, campaignForKey, characterKey as KEY, cleanMesas, detachDeletedSheet, putMesas, readMesas} from './mesas.mjs';
 import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
@@ -53,7 +53,15 @@ async function masterSummary(bucket,key){
   // O Escudo pode mostrar a alma com base fixa mesmo antes de a ficha reenviar um resumo antigo.
   const primary=sheet?.origin==='Corpo Amaldiçoado Mutante'&&sheet.coreId!=='primary'&&sheet.cores?.primary||sheet;
   const soulAbilities=primary?.abilities?.filter(id=>id==='consciencia-absoluta-da-alma')||[];
-  return {...summary,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,soulAbilities,
+  const rows=Array.isArray(sheet?.history)?sheet.history:Array.isArray(summary.history)?summary.history:[];
+  const history=rows.filter(Boolean).slice(0,5).map(h=>({
+    name:text(h.name,120),expr:text(h.expr,4096),total:Number(h.total)||0,
+    ...(Number(h.face)>0?{face:Number(h.face)}:{}),...(Number(h.sides)>0?{sides:Number(h.sides)}:{}),
+    ...(Number(h.critFrom)>0?{critFrom:Number(h.critFrom)}:{}),...(Number(h.at)>0?{at:Number(h.at)}:{}),
+    ...(typeof h.rollId==='string'?{rollId:h.rollId}:{}),...(h.kokusen===true?{kokusen:true}:{}),
+    ...(validRollOrigins(h.origins)?{origins:h.origins}:{})
+  }));
+  return {...summary,history,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,soulAbilities,
     key,account:decodeURIComponent(key.split('/')[1]||''),revision:row.etag};
 }
 export default {async fetch(request,env,ctx){

@@ -14,28 +14,24 @@ globalThis.tableRollFeed=(()=>{
     return {account,table:table.id,name:table.name,url:(master?'/api/master/rolls?':'/api/table-rolls?')+params};
   };
   const same=(a,b)=>a&&b&&a.account===b.account&&a.url===b.url;
-  const stamp=at=>new Date(at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   function paint(){
     const el=$('#table-rolls');
     if(!el)return;
     el.hidden=!view;
     if(!view)return;
     if(view.host!==el){
-      view.host=el;view.html=null;
+      view.host=el;
       el.innerHTML='<button type="button" class="table-rolls-toggle" data-act="table-rolls-toggle" aria-controls="table-rolls-history">'+
         icon('dice')+'Rolagens da mesa</button><div id="table-rolls-history" hidden><p class="table-rolls-campaign"></p>'+
-        '<div class="table-rolls-list" role="log" aria-label="Histórico de rolagens da mesa" aria-live="off"></div></div>';
+        '<div class="table-rolls-list roll-history-list" role="log" aria-label="Histórico de rolagens da mesa" aria-live="off"></div></div>';
     }
     el.querySelector('button').setAttribute('aria-expanded',String(view.open));
     el.querySelector('#table-rolls-history').hidden=!view.open;
     if(!view.open)return;
     el.querySelector('.table-rolls-campaign').textContent=view.name;
-    const html=view.error?'<p class="empty">Não foi possível atualizar. '+button('table-rolls-refresh','Tentar novamente','linkbtn')+'</p>':
-      view.rolls?.length?view.rolls.map(roll=>'<div class="historyrow'+(rollTone(roll)?' '+rollTone(roll):'')+'">'+
-        '<span class="hface">'+(roll.face?esc(roll.face):icon('dice'))+'</span><div><b>'+esc(roll.actor)+' · '+esc(roll.name)+'</b>'+
-        '<small>'+esc(roll.expr)+'</small><small>'+esc(stamp(roll.at))+(roll.kokusen?' · Kokusen':'')+'</small></div><em>'+esc(roll.total)+'</em></div>').join(''):
+    const empty=view.error?'<p class="empty">Não foi possível atualizar. '+button('table-rolls-refresh','Tentar novamente','linkbtn')+'</p>':
       '<p class="empty">'+(view.rolls?'Nenhuma rolagem compartilhada.':'Carregando rolagens…')+'</p>';
-    if(html!==view.html){el.querySelector('.table-rolls-list').innerHTML=html;view.html=html}
+    paintRollHistory(el.querySelector('.table-rolls-list'),view.rolls||[],'',empty);
   }
   function schedule(delay){
     clearTimeout(timer);timer=null;
@@ -80,7 +76,7 @@ globalThis.tableRollFeed=(()=>{
     paint();
   }
   async function send(target,result){
-    const rollId=result.combatInitiative?'initiative-'+result.combatInitiative:crypto.randomUUID();
+    const rollId=result.combatInitiative?'initiative-'+result.combatInitiative:result.rollId||crypto.randomUUID();
     const body=JSON.stringify({...result,rollId});
     for(let attempt=0;attempt<2;attempt++){
       if(target.account!==account)return false;

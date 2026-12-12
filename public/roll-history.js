@@ -1,0 +1,290 @@
+/* O detalhamento interpreta o registro já calculado. O total exibido vem da rolagem salva. */
+const diceLog=/(?<![\p{L}\d])([+−-])?\s*(\d*)d(\d+)(?: com (vantagem|desvantagem))?\s*\[([^\]]*)\](?:\s*\+\s*explosão\s*\[([^\]]*)\])?/giu;
+const activationLog=/^Kokusen:\s*d(10|12)\s*\[(\d+)\]\s*<\s*(\d+)$/i;
+const costLog=/^Gasto de (\d+)\s+(PE|de estamina|Estamina)$/i;
+const rollSign=n=>n<0?'−'+Math.abs(n):'+'+n;
+const faceValue=h=>Number.isInteger(Number(h?.face))&&Number(h.face)>0?Number(h.face):null;
+const rollSides=h=>Number(h?.sides)||(!h?.sides&&/^\s*\d+d20(?:\s+com (?:vantagem|desvantagem))?\s*\[/i.test(h?.expr||'')?20:0);
+function rollTone(h){
+  const face=faceValue(h);
+  if(!face||rollSides(h)!==20)return '';
+  if(face===20)return h.kokusen===true?'kokusen':'crit';
+  if(face===1)return 'fumble';
+  if(h.critFrom&&face>=h.critFrom)return 'critrange';
+  return '';
+}
+const rollToneText={crit:'Acerto crítico',fumble:'Falha crítica',critrange:'Margem de crítico',kokusen:'KOKUSEN'};
+function identifyRoll(result){
+  return result.rollId&&result.at?result:{...result,rollId:result.rollId||uid(),at:result.at||Date.now()};
+}
+
+function recordedFaces(list,sides){
+  const values=list.split(',').map(raw=>{
+    const match=/^(\d+)(?:\s*→\s*(\d+))?$/.exec(raw.trim());
+    if(!match)return null;
+    const before=Number(match[1]),value=match[2]?Number(match[2]):before;
+    return before>=1&&before<=sides&&value>=1&&value<=sides?{value,from:match[2]?before:null}:null;
+  });
+  return values.every(Boolean)?values:null;
+}
+
+function makeDiceGroup(match,origin){
+  const [,sign,count,sides,mode,list,explosions]=match;
+  const faces=recordedFaces(list,Number(sides)),extra=explosions?recordedFaces(explosions,Number(sides)):[];
+  if(!faces||!extra||faces.length!==Number(count||1)||!Number(sides))return null;
+  const direction=sign==='−'||sign==='-'?-1:1;
+  const choose=mode==='vantagem'?Math.max:Math.min;
+  const selected=mode?faces.reduce((value,face)=>choose(value,face.value),faces[0].value):null;
+  // No empate, os valores são conhecidos, mas o registro não identifica uma posição descartada.
+  const tied=mode&&faces.filter(d=>d.value===selected).length>1;
+  const subtotal=(mode?selected:faces.reduce((sum,d)=>sum+d.value,0))+extra.reduce((sum,d)=>sum+d.value,0);
+  return {sides:Number(sides),mode,origin,direction,faces,extra,selected,tied,subtotal:direction*subtotal};
+}
+
+function readRollRemainder(text,details){
+  let value=text.trim();
+  const note=/^(\([^()]+\))\s*(.*)$/.exec(value);
+  if(note){details.notes.push(note[1]);value=note[2]}
+  if(!value)return;
+  const terms=value.split(/\s+(?=[+\-−]\s*\d)/).map(part=>{
+    const match=/^([+\-−])?\s*(\d+)(?:\s+([\p{L}][^()[\]<>→]*))?$/u.exec(part);
+    if(!match||!match[1]&&match[3])return null;
+    const [,sign,num,label='']=match;
+    return {value:Number(num)*(sign==='-'||sign==='−'?-1:1),label:label.trim()};
+  });
+  if(terms.every(Boolean))details.mods.push(...terms);
+  else details.notes.push(value);
+}
+
+function groupRecordedDice(dice,h){
+  const grouped=[],byType=new Map(),primary=dice[0];
+  if(primary&&primary.sides===rollSides(h)&&!primary.activation&&
+     (primary.mode||primary.faces.length===1)&&primary.faces.some(d=>d.value===faceValue(h)))primary.primary=true;
+  for(const group of dice){
+    if(group.primary||group.mode||group.activation){grouped.push(group);continue}
+    const key=JSON.stringify([group.sides,group.origin,group.direction]),existing=byType.get(key);
+    if(existing){
+      existing.faces=existing.faces.concat(group.faces);
+      existing.extra=existing.extra.concat(group.extra);
+      existing.subtotal+=group.subtotal;
+    }else{byType.set(key,group);grouped.push(group)}
+  }
+  return grouped;
+}
+
+function rollBreakdown(h){
+  const details={dice:[],mods:[],costs:[],notes:[]};
+  let groupIndex=0;
+  for(const text of String(h?.expr??'').split(/\s+·\s+/)){
+    const section=text.trim(),cost=costLog.exec(section),activation=activationLog.exec(section);
+    if(!section)continue;
+    if(cost){details.costs.push({amount:Number(cost[1]),unit:cost[2]});continue}
+    if(activation){
+      const [,sides,face,threshold]=activation.map(Number);
+      const faces=recordedFaces(String(face),sides);
+      if(faces)details.dice.push({sides,origin:'Teste de Kokusen',direction:1,faces,extra:[],subtotal:null,
+        threshold,activation:true,kokusen:rollTone(h)==='kokusen'&&face<threshold});
+      else details.notes.push(section);
+      continue;
+    }
+    const matches=[...section.matchAll(diceLog)];
+    if(!matches.length){readRollRemainder(section,details);continue}
+    let end=0,origin='';
+    for(const match of matches){
+      const before=section.slice(end,match.index).trim();
+      if(end===0&&/^[^\d+\-−[\]<(].*$/.test(before))origin=before.replace(/:\s*$/,'');
+      else readRollRemainder(before,details);
+      const group=makeDiceGroup(match,h.origins?.[groupIndex++]||origin);
+      if(group)details.dice.push(group);
+      else details.notes.push(match[0].trim());
+      end=match.index+match[0].length;
+    }
+    readRollRemainder(section.slice(end),details);
+  }
+  details.dice=groupRecordedDice(details.dice,h);
+  return details;
+}
+
+function compactRollText(details){
+  const {dice,mods,costs,notes}=details,group=dice[0];
+  if(dice.length===1&&!group.mode&&!group.threshold&&!group.origin&&!group.extra.length&&
+     group.faces.every(d=>d.from===null)&&group.faces.length<=2&&
+     !costs.length&&!notes.length&&mods.length<=1){
+    const mod=mods[0];
+    return (group.direction<0?'−':'')+group.faces.length+'d'+group.sides+
+      (mod?.value?' '+(mod.value<0?'−':'+')+' '+Math.abs(mod.value):'');
+  }
+  const count=dice.reduce((sum,g)=>sum+g.faces.length+g.extra.length,0);
+  return [count?count+(count===1?' dado':' dados'):'',mods.length?mods.length+(mods.length===1?' modificador':' modificadores'):'',
+    ...costs.map(cost=>cost.amount+' '+cost.unit)].filter(Boolean).join(' · ');
+}
+
+const rollCracks='<path class="die-cracks" d="M59 6l6 14-13 8 7 13-8 11m14-32 13 6 8-4M9 67l18-7 11 9-1 11 12 4-3 18m-9-22-11 1-5 8m90-26-15 7-7-7-8 5m15 2 4 13-4 6"/>';
+const flashBolts='M4 17l13 8-4 12 19 9-4 13 22 10M134 9l-16 16 6 9-15 16 5 10-16 14M6 104l22-7 9 10 18-8 9 11 17-9m65-6-20-2-5-12-18 3';
+const rollLightning='<svg class="roll-lightning" viewBox="0 0 148 122" aria-hidden="true"><path class="bolt-edge" d="'+flashBolts+'"/><path class="bolt-ink" d="'+flashBolts+'"/></svg>';
+
+function rollFace(h,details,tone){
+  const activation=details.dice.find(group=>group.kokusen);
+  if(tone==='kokusen'&&activation)return {sides:activation.sides,face:activation.faces[0].value};
+  return {sides:rollSides(h),face:faceValue(h)};
+}
+function rollDie(sides,face,tone,large=false){
+  const [outer,inner,[x,y,fs]]=dieShapes[sides]||dieShapes[20];
+  const textY=sides===4?86:y,textSize=sides===4?(large?22:26):Math.max(fs,large?24:31);
+  const gradient=tone==='kokusen'?'storm':tone==='crit'?'gold':'';
+  // Prefixado e único por SVG, inclusive quando a mesma rolagem aparece em dois históricos.
+  const paint=gradient?'roll-die-'+(++rollDieSequence):'';
+  const colors=gradient==='storm'?['#FF5365','#ED1834','#9B0019']:['#FFE5A0','#D4AA50','#A97A24'];
+  const fill=paint?' style="fill:url(#'+paint+')"':'';
+  const defs=paint?'<defs><linearGradient id="'+paint+'" x2="85%" y2="100%">'+colors.map((color,i)=>
+    '<stop offset="'+[0,.52,1][i]+'" stop-color="'+color+'"/>').join('')+'</linearGradient></defs>':'';
+  return '<span class="roll-emblem'+(large?' roll-emblem-large':'')+'" aria-hidden="true">'+(tone==='kokusen'?rollLightning:'')+
+    '<svg class="dice-mark" viewBox="0 0 120 120">'+defs+'<path class="die-shell" d="'+outer+'"'+fill+'/>'+
+    '<path class="die-facets" d="'+inner+'"/>'+(tone==='kokusen'?rollCracks:'')+
+    (face!=null?'<text class="die-reading" x="'+x+'" y="'+textY+'" font-size="'+textSize+
+      '" text-anchor="middle" dominant-baseline="middle">'+esc(face)+'</text>':'')+'</svg></span>';
+}
+let rollDieSequence=0;
+
+function rollMeta(h,actor){
+  const timestamp=Number(h.at),date=timestamp>0?new Date(timestamp):null;
+  const time=date&&Number.isFinite(date.getTime())?'<time datetime="'+date.toISOString()+'" title="'+
+    esc(date.toLocaleString('pt-BR'))+'">'+esc(date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))+'</time>':'';
+  return [(h.actor||actor)?'<span>'+esc(h.actor||actor)+'</span>':'',time,h.visibility?'<span>'+esc(h.visibility)+'</span>':''].filter(Boolean).join('<span aria-hidden="true">·</span>');
+}
+
+function diceGroupHtml(group,h,tone){
+  const kept=group.selected,primary=group.sides===rollSides(h)&&group.faces.some(d=>d.value===faceValue(h));
+  const pickTone=group.kokusen?'kokusen':tone!=='kokusen'&&!group.activation&&group.primary&&primary?tone:'';
+  const chips=group.faces.map(d=>{
+    const discarded=group.mode&&!group.tied&&d.value!==kept;
+    const annotated=pickTone&&(!group.mode||!discarded&&!group.tied)&&d.value===(group.kokusen?group.faces[0].value:faceValue(h));
+    const label=discarded?'Descartado pela '+group.mode:d.from!=null?'Rerrolado: '+d.from+' para '+d.value:'';
+    return '<span class="roll-chip'+(discarded?' discarded':'')+(annotated?' roll-'+pickTone:'')+'"'+
+      (label?' aria-label="'+esc(label)+'" title="'+esc(label)+'"':'')+'>'+
+      (d.from!=null?'<s>'+esc(d.from)+'</s><span aria-hidden="true">→</span>':'')+esc(d.value)+'</span>';
+  }).join('')+group.extra.map(d=>'<span class="roll-chip explosion" title="Explosão"><span aria-hidden="true">+</span>'+
+    '<span class="sr-only">Explosão </span>'+esc(d.value)+'</span>').join('');
+  const descriptor=[group.origin,group.mode,group.tied?'empate · um dado contado':''].filter(Boolean).map(esc).join(' · ');
+  return '<div class="roll-dice-group"><div class="roll-group-label"><strong>'+group.faces.length+'d'+group.sides+'</strong>'+
+    (descriptor?'<small>'+descriptor+'</small>':'')+
+    (group.threshold?'<small>Precisa tirar menos de '+esc(group.threshold)+'</small>':'')+
+    (group.subtotal==null?'':'<b aria-label="Subtotal '+esc(group.subtotal)+'">'+esc(rollSign(group.subtotal))+'</b>')+
+    '</div><div class="roll-chips">'+chips+'</div></div>';
+}
+
+function rollDetailHtml(h,details,tone){
+  return '<div class="roll-details">'+
+    (details.dice.length?'<div class="roll-detail-heading">Dados</div>'+details.dice.map(group=>diceGroupHtml(group,h,tone)).join(''):
+      faceValue(h)?'<p class="roll-notes">Face registrada '+esc(faceValue(h))+'</p>':'')+
+    (details.mods.length?'<div class="roll-detail-heading">Modificadores</div><ul class="roll-mods">'+details.mods.map(mod=>
+      '<li><span>'+esc(mod.label||'Modificador')+'</span><b>'+esc(rollSign(mod.value))+'</b></li>').join('')+'</ul>':'')+
+    (details.costs.length?'<div class="roll-detail-heading">Recursos</div><ul class="roll-mods">'+details.costs.map(cost=>
+      '<li><span>Gasto</span><b>'+esc(cost.amount+' '+cost.unit)+'</b></li>').join('')+'</ul>':'')+
+    (details.notes.length?'<p class="roll-notes">'+details.notes.map(esc).join(' · ')+'</p>':'')+
+    '<div class="roll-final"><span>Total</span><b>'+esc(h.total)+'</b></div></div>';
+}
+
+function rollTotalSize(total){
+  const length=String(total??'').length;
+  return length>=11?' roll-total-extended':length>=7?' roll-total-long':'';
+}
+function rollCardHtml(roll,key,actor){
+  const tone=rollTone(roll),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
+  const meta=rollMeta(roll,actor),brief=compactRollText(details)||(String(roll.expr??'').trim()?'Ver registro':'');
+  return '<details class="roll-entry'+(tone?' roll-'+tone:'')+'" data-roll-key="'+esc(key)+'"><summary>'+
+    rollDie(sides,face,tone)+(face!=null?'<span class="sr-only">Dado '+esc(face)+'</span>':'')+
+    '<span class="roll-entry-info">'+(meta?'<small class="roll-entry-meta">'+meta+'</small>':'')+
+    '<strong class="roll-entry-name">'+esc(roll.name)+'</strong>'+
+    (brief?'<small class="roll-entry-brief">'+esc(brief)+'</small>':'')+
+    (tone?'<small class="roll-entry-label">'+rollToneText[tone]+'</small>':'')+
+    '</span><b class="roll-entry-total'+rollTotalSize(roll.total)+'">'+esc(roll.total)+'</b><span class="roll-chevron" aria-hidden="true"></span></summary>'+
+    rollDetailHtml(roll,details,tone)+'</details>';
+}
+
+function rollEntries(rolls,actor){
+  const repeats=new Map();
+  return rolls.filter(Boolean).map(roll=>{
+    const fingerprint=JSON.stringify([actor,roll.id,roll.rollId,roll.at,roll.actor,roll.name,roll.expr,roll.total,
+      roll.face,roll.sides,roll.critFrom,roll.kokusen,roll.visibility,roll.origins]);
+    const base=roll.rollId?'local/'+roll.rollId:roll.id?'mesa/'+roll.id+'/'+roll.at:'legado/'+fingerprint;
+    const occurrence=repeats.get(base)||0;
+    repeats.set(base,occurrence+1);
+    return {roll,actor,key:base+'/'+occurrence,fingerprint};
+  });
+}
+
+const rollCardVersions=new WeakMap();
+const emptySheetRolls='<p class="empty">Role um dado ou faça um teste para registrar o primeiro resultado.</p>';
+const emptyMasterRolls='<p class="empty">Seus resultados aparecem aqui durante esta visita.</p>';
+const emptyGmCardRolls='<p class="empty">Nenhuma rolagem registrada.</p>';
+function rollHistoryHtml(rolls,actor,emptyHtml){
+  return rollEntries(rolls,actor).map(({roll,key})=>rollCardHtml(roll,key,actor)).join('')||emptyHtml;
+}
+function rememberRollHistory(host,rolls,actor){
+  const entries=new Map(rollEntries(rolls,actor).map(({key,fingerprint})=>[key,fingerprint]));
+  for(const card of host?.querySelectorAll?.('[data-roll-key]')||[]){
+    const fingerprint=entries.get(card.dataset.rollKey);
+    if(fingerprint)rollCardVersions.set(card,fingerprint);
+  }
+}
+const recentSheetRolls=a=>a.history.filter(Boolean).slice(0,5);
+const sheetRollScope=a=>JSON.stringify([gmEdit?.key||'',a.id]);
+function rollHistory(a,keepList=false){
+  return panel(title('clock','Últimas rolagens')+
+    '<div id="sheet-roll-history" class="roll-history-list" data-roll-scope="'+esc(sheetRollScope(a))+'">'+
+    (keepList?'':rollHistoryHtml(recentSheetRolls(a),a.name,emptySheetRolls))+'</div>','historypanel');
+}
+function paintRollHistory(host,rolls,actor,emptyHtml){
+  if(!host)return;
+  const entries=rollEntries(rolls,actor);
+  if(!entries.length){
+    if(host.innerHTML!==emptyHtml)host.innerHTML=emptyHtml;
+    return;
+  }
+  const old=new Map([...host.children].map(card=>[card.dataset.rollKey,card]));
+  let cursor=host.firstElementChild;
+  for(const {roll,key,fingerprint} of entries){
+    const previous=old.get(key);
+    let card=previous;
+    if(!card||rollCardVersions.get(card)!==fingerprint){
+      const template=document.createElement('template');
+      template.innerHTML=rollCardHtml(roll,key,actor);
+      card=template.content.firstElementChild;
+      rollCardVersions.set(card,fingerprint);
+      if(previous){
+        card.open=previous.open;
+        const focused=previous.querySelector('summary')===document.activeElement;
+        if(cursor===previous)cursor=card;
+        previous.replaceWith(card);
+        if(focused)card.querySelector('summary').focus({preventScroll:true});
+      }
+    }
+    if(card!==cursor)host.insertBefore(card,cursor);
+    cursor=card.nextElementSibling;
+    old.delete(key);
+  }
+  for(const card of old.values())card.remove();
+}
+
+let rollDismissTimer;
+const animatedKokusen=new Set();
+function showRoll(a,h){
+  const card=$('#rollcard'),tone=rollTone(h),details=rollBreakdown(h),{sides,face}=rollFace(h,details,tone);
+  const activation=h.kokusenCue?.id||h.rollId;
+  const repeat=tone==='kokusen'&&activation&&animatedKokusen.has(activation);
+  if(tone==='kokusen'&&activation)animatedKokusen.add(activation);
+  clearTimeout(rollDismissTimer);
+  card.hidden=false;card.className='';
+  void card.offsetWidth;
+  card.innerHTML=button('dismissroll',icon('x'),'dismiss','','Fechar resultado')+
+    (a?'<div class="rollwho">'+esc(a.name)+' rolou</div>':'')+
+    '<h3>'+esc(h.name)+'</h3><div class="rollface">'+rollDie(sides,face,tone,true)+
+    '<strong class="rollnum'+rollTotalSize(h.total)+'" aria-hidden="true">'+esc(h.total)+'</strong></div>'+
+    (tone?'<div class="rolltag">'+rollToneText[tone]+'</div>':'')+
+    '<div class="formula">'+esc(h.expr)+'</div><span class="sr-only">Total '+esc(h.total)+'</span>';
+  card.className=(tone?'roll-'+tone:'')+(repeat?'':' roll-live');
+  rollDismissTimer=setTimeout(()=>card.hidden=true,tone?11000:8000);
+}
+$('#rollcard').addEventListener('mouseenter',()=>clearTimeout(rollDismissTimer));
+$('#rollcard').addEventListener('mouseleave',()=>{clearTimeout(rollDismissTimer);rollDismissTimer=setTimeout(()=>$('#rollcard').hidden=true,4000)});

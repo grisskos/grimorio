@@ -360,10 +360,6 @@ h1{font-size:clamp(38px,3.5vw,54px);line-height:.98;letter-spacing:-.015em}
 .dicecard .paneltitle>.ico{color:var(--gold)}
 .die-art{height:132px;display:grid;place-items:center;position:relative;isolation:isolate;margin:-4px 0 6px}
 .die-art:before{content:'';position:absolute;inset:0;z-index:-1;background:repeating-radial-gradient(ellipse at 50% 55%,transparent 0 20px,#d9b67012 21px,transparent 22px 32px);mask-image:radial-gradient(ellipse at center,#000 30%,transparent 70%)}
-.dieshape{width:112px;height:112px;filter:drop-shadow(0 8px 6px #0007);overflow:visible}
-.die-body{fill:var(--uniform-3);stroke:var(--gold);stroke-width:2;stroke-linejoin:round}
-.die-edges{fill:none;stroke:var(--gold);stroke-width:1.4;stroke-linejoin:round;opacity:.8}
-.die-face{fill:#fbf6ea;font-family:var(--display);font-weight:700}
 .dicenote{color:var(--roller-muted);font-size:12.5px;margin:0 0 10px;line-height:1.4}
 .diceopts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:2px 0 12px}
 .diceopts button{border-color:var(--roller-edge);color:var(--roller-muted);padding:7px 0;font-size:13px;font-weight:600}
@@ -379,60 +375,16 @@ h1{font-size:clamp(38px,3.5vw,54px);line-height:.98;letter-spacing:-.015em}
 .rollbtn .ico{width:19px;height:19px}
 
 /* Histórico */
-.historyrow{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line-2)}
-.historypanel .paneltitle+.historyrow{border-top:0}
-.historyrow>div{min-width:0}
-.historyrow b{font-size:14px;font-weight:600;display:block;overflow-wrap:anywhere}
-.historyrow small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
-.historyrow em{margin-left:auto;font:700 26px var(--display);font-style:normal;color:var(--ink)}
-.hface{width:32px;height:34px;flex:none;display:grid;place-items:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--paper-3);color:var(--ink-2);font:700 14px var(--display)}
-.hface .ico{width:16px;height:16px}
-.historyrow.crit .hface{background:var(--blood);color:#fff}
-.historyrow.crit em{color:var(--blood)}
-.historyrow.fumble .hface{background:var(--uniform);color:#fff}
-.historyrow.critrange .hface{background:var(--ofuda-l);color:var(--ofuda-d)}
-
 /* Resultado flutuante */
 #rollcard{position:fixed;bottom:22px;right:22px;width:min(330px,calc(100vw - 28px));overflow:hidden;border-radius:10px;padding:16px 20px 15px;background:var(--uniform);color:#eef0f6;border:1px solid var(--uniform-line);box-shadow:0 18px 50px #0b0c1270,0 2px 0 #0003;z-index:20;isolation:isolate}
-#rollcard .burst{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:var(--gold);opacity:.13}
 #rollcard h3{font-size:20px;font-weight:600;margin:1px 30px 2px 0;line-height:1.15;overflow-wrap:anywhere}
 .rollwho{font-size:12.5px;color:#aab0c2;font-weight:500}
 .dismiss{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;display:grid;place-items:center;border:0;color:#aab0c2}
 .dismiss:hover{background:var(--uniform-2);color:#fff}
 .rollface{display:flex;align-items:center;justify-content:center;gap:16px;margin:4px 0 2px}
-.rolldie{position:relative;width:46px;height:46px;display:grid;place-items:center;color:var(--gold)}
-.rolldie .ico{width:46px;height:46px;stroke-width:1.3}
-.rolldie b{position:absolute;inset:0;display:grid;place-items:center;padding-top:5px;font:700 13px var(--display);color:#fff}
 .rollnum{font:700 76px/1 var(--display);letter-spacing:-.02em;min-width:1.2ch;text-align:center}
 .rolltag{display:block;width:max-content;margin:2px auto 4px;font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--ofuda-l);color:var(--ofuda-d)}
 .formula{text-align:center;font-size:13px;color:#c4c8d6;max-height:26vh;overflow:auto;overflow-wrap:anywhere}
-.rolling{animation:arrive .24s ease-out}
-.rolling .rolldie{animation:tumble .55s cubic-bezier(.3,.7,.3,1)}
-.rolling .rollnum{opacity:.55;filter:blur(.4px)}
-.rolling.landed .rollnum{opacity:1;filter:none;animation:punch .38s cubic-bezier(.2,1.6,.4,1)}
-.rolling.landed .burst{animation:burst .5s ease-out}
-@keyframes arrive{from{transform:translateY(14px);opacity:.2}}
-@keyframes tumble{0%{transform:rotate(-200deg) scale(.6)}70%{transform:rotate(14deg) scale(1.05)}100%{transform:rotate(0)}}
-@keyframes punch{0%{transform:scale(1.45)}100%{transform:scale(1)}}
-@keyframes burst{0%{transform:scale(.6);opacity:0}40%{opacity:.4}100%{transform:scale(1);opacity:.13}}
-/* Crítico natural: o cartão vira tinta e é cortado por raios vermelhos. */
-#rollcard.crit{background:#0c0c10;border-color:#7a1018;box-shadow:0 0 0 1px #c41f2a66,0 18px 60px #c41f2a55}
-#rollcard.crit .burst{fill:#e0313c;opacity:.22}
-#rollcard.crit .rollnum{color:#fff;text-shadow:0 0 18px #e0313caa,0 0 2px #ff6a72}
-#rollcard.crit .rolltag{background:var(--blood-glow);color:#fff}
-#rollcard .bolts{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:none;stroke:#e0313c;stroke-width:2.2;stroke-linejoin:bevel;filter:drop-shadow(0 0 4px #e0313c) drop-shadow(0 0 1px #000);opacity:0}
-#rollcard.crit.landed .bolts{opacity:1;stroke-dasharray:240;stroke-dashoffset:240;animation:bolt .45s ease-out forwards,flicker 1.4s .45s steps(1) 2}
-@keyframes bolt{to{stroke-dashoffset:0}}
-@keyframes flicker{0%{opacity:1}12%{opacity:.25}20%{opacity:1}55%{opacity:.6}62%{opacity:1}}
-#rollcard.crit.landed{animation:arrive .24s ease-out,flash .5s ease-out}
-@keyframes flash{0%{background:#5a0c12}100%{background:#0c0c10}}
-/* Desastre: rachadura e cartão desbotado. */
-#rollcard.fumble{background:#2c2d33;filter:saturate(.4)}
-#rollcard.fumble .rolltag{background:#0d0d10;color:#f0f0f0}
-#rollcard .crack{position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:none;stroke:#0b0b0e;stroke-width:2.4;opacity:0}
-#rollcard.fumble.landed .crack{opacity:.9;stroke-dasharray:200;stroke-dashoffset:200;animation:bolt .5s ease-out forwards}
-#rollcard.fumble.landed{animation:arrive .24s ease-out,shake .4s .1s}
-#rollcard.critrange .rolltag{background:var(--gold);color:var(--uniform)}
 .dice-result{color:#e8d8b8;margin:0 0 12px;text-align:center;font-size:14px}
 
 /* Buffs */
@@ -562,7 +514,7 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 .attackrow{border-top:1px solid var(--line-2);padding:12px 0}
 .attackrow h3{font-size:19px;font-weight:600}
 .attackrow .entryactions{margin-top:8px}
-.attackrow small,.formula,.historyrow small,.dice-result{overflow-wrap:anywhere}
+.attackrow small,.formula,.dice-result{overflow-wrap:anywhere}
 .attackfields input{width:100%}
 .attackfields input[type=checkbox]{width:16px}
 .entrymeta{display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:13px}
@@ -634,7 +586,6 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 .table-rolls-toggle .ico{color:var(--gold)}
 .table-rolls-campaign{font-size:13px;color:var(--muted);margin:7px 0}
 .table-rolls-list{max-height:24rem;overflow:auto;overscroll-behavior:contain}
-.table-rolls-list .historyrow>div,.gm-tools .historyrow>div{min-width:0;overflow-wrap:anywhere}
 @media(max-width:900px){.gm-layout{grid-template-columns:minmax(0,1fr)}}
 .gmcard{max-width:560px}
 .gmcard h2{font-size:24px}
@@ -742,8 +693,6 @@ footer{margin:30px auto 20px;border-top:1px solid var(--line);padding:13px 0;dis
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-  .rolling .rollnum{opacity:1;filter:none}
-  #rollcard.crit .bolts,#rollcard.fumble .crack{opacity:1;stroke-dashoffset:0}
 }
 
 /* Edição no próprio lugar */
@@ -1139,7 +1088,7 @@ html[data-theme=dark] img{color-scheme:normal}
 @media(prefers-reduced-motion:no-preference){html.themeswap *{transition:background-color .2s,border-color .2s,color .2s!important}}
 html[data-theme=dark] .rollbtn,html[data-theme=dark] .op-sub{background:#b5333b;border-color:#c9434b}
 html[data-theme=dark] .rollbtn:hover{background:#c9434b}
-html[data-theme=dark] .tabbadge,html[data-theme=dark] .pending,html[data-theme=dark] .historyrow.crit .hface{background:#b5333b}
+html[data-theme=dark] .tabbadge,html[data-theme=dark] .pending{background:#b5333b}
 @media(max-width:650px){.themetoggle{width:34px;height:34px;margin-left:6px}.themetoggle+.headerdice{margin-left:6px}}
 
 /* Multiclasse */
@@ -1476,10 +1425,9 @@ html[data-theme=dark] .compact-roller{
 .dice-settings .dicenote{margin:7px 0 0}
 #rollcard .rollwho{font-size:14px;overflow-wrap:anywhere}
 #rollcard h3{font:650 20px/1.15 var(--session-ui)}
-.rolldie .dieshape{width:54px;height:54px}
-html:not([data-theme=dark]) #rollcard:not(.crit,.fumble){background:var(--paper);color:var(--ink);border-color:var(--line)}
-html:not([data-theme=dark]) #rollcard:not(.crit,.fumble) :is(.rollwho,.formula,.dismiss){color:var(--ink-2)}
-html:not([data-theme=dark]) #rollcard:not(.crit,.fumble) .dismiss:hover{background:var(--paper-3);color:var(--ink)}
+html:not([data-theme=dark]) #rollcard:not(.roll-crit,.roll-fumble,.roll-kokusen){background:var(--paper);color:var(--ink);border-color:var(--line)}
+html:not([data-theme=dark]) #rollcard:not(.roll-crit,.roll-fumble,.roll-kokusen) :is(.rollwho,.formula,.dismiss){color:var(--ink-2)}
+html:not([data-theme=dark]) #rollcard:not(.roll-crit,.roll-fumble,.roll-kokusen) .dismiss:hover{background:var(--paper-3);color:var(--ink)}
 
 #editor .house-option{display:flex;align-items:start;gap:7px}
 .house-option small{display:block;color:var(--muted);font-weight:400}

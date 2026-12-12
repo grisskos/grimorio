@@ -1183,22 +1183,45 @@ test('o Worker aceita o ataque estruturado e os dados antigos continuam válidos
   assert.equal(validSheet({sheet,summary:{id:sheet.id},revision:null}),true);
 });
 
-test('a animação do Kokusen ocorre após o resultado e respeita movimento reduzido',()=>{
-  const a=app();
-  a.run(`
-    const hit={name:'Golpe',face:20,sides:20,total:23,expr:'Kokusen',kokusen:true};
-    let ticks,animations=0;
-    setInterval=fn=>{ticks=fn;return 1};
-    matchMedia=()=>({matches:false});
-    $('#rollcard').animate=()=>{animations++;return {cancel(){}}};
-    $('.die-art .dieshape').animate=()=>{};
-    showRoll(null,hit);
-    for(let i=0;i<12;i++)ticks();
-  `);
-  assert.equal(a.run('animations'),1);
-  assert.match(a.node('#rollcard').innerHTML,/<div class="rolltag">Kokusen<\/div>/);
-  a.run('matchMedia=()=>({matches:true});showRoll(null,hit);');
-  assert.equal(a.run('animations'),1);
+test('Kokusen identifica só o dado de ativação, anima uma vez e mantém o histórico estático',()=>{
+  const {run,node}=app();
+  run("const hit={name:'Golpe',face:20,sides:20,total:23,expr:'2d20 com vantagem [1, 20] · +3 FOR · Kokusen: d12 [2] < 4',kokusen:true,kokusenCue:{id:'pulso',at:1}}");
+  run('showRoll(null,hit)');
+  assert.match(node('#rollcard').className,/roll-kokusen.*roll-live/);
+  assert.match(node('#rollcard').innerHTML,/<div class="rolltag">KOKUSEN<\/div>/);
+  assert.match(node('#rollcard').innerHTML,/class="die-reading"[^>]*>2<\/text>/);
+  const history=run("rollCardHtml(hit,'exemplo','Feiticeira')");
+  assert.equal((history.match(/class="roll-chip roll-kokusen"/g)||[]).length,1);
+  assert.match(history,/class="roll-chip discarded"[^>]*>1<\/span>/);
+  assert.match(history,/Teste de Kokusen/);
+  assert.doesNotMatch(history,/roll-live/);
+  run('showRoll(null,hit)');
+  assert.equal(node('#rollcard').className,'roll-kokusen');
+  assert.equal(run("rollTone({kokusen:true,expr:'Kokusen: 2d6 [4, 5]',total:9})"),'');
+  assert.match(read('roll-history.css'),/prefers-reduced-motion:reduce[\s\S]*#rollcard\s*\*[\s\S]*animation:none/);
+});
+
+test('histórico é compacto e mantém rerrolagens, explosões, ajustes e custos do registro',()=>{
+  const {run}=app();
+  assert.equal(run("compactRollText(rollBreakdown({expr:'1d20 [12] + 20',face:12,sides:20}))"),'1d20 + 20');
+  const result=JSON.parse(run(`JSON.stringify(rollBreakdown({
+    expr:'2d6 [1→6, 5] + explosão [4] · 1d6 [3] · 1d8 [5] · +3 DES · +2 nível · −1 alma · Gasto de 2 PE',
+    origins:['Dados-base','Dados-base','Dados adicionais']
+  }))`));
+  assert.equal(result.dice.length,2);
+  assert.equal(result.dice[0].origin,'Dados-base');
+  assert.equal(result.dice[0].subtotal,18);
+  assert.deepEqual(result.dice[0].faces[0],{value:6,from:1});
+  assert.deepEqual(result.dice[0].extra,[{value:4,from:null}]);
+  assert.deepEqual(result.mods,[{value:3,label:'DES'},{value:2,label:'nível'},{value:-1,label:'alma'}]);
+  assert.deepEqual(result.costs,[{amount:2,unit:'PE'}]);
+  assert.equal(run("rollTone({face:20,sides:100,total:20})"),'');
+  assert.equal(run("rollTone({face:1,sides:6,total:1})"),'');
+  assert.equal(run("rollTone({face:20,expr:'registro antigo',total:20})"),'');
+  assert.equal(run("rollTone({face:19,sides:20,critFrom:18,total:40})"),'critrange');
+  assert.equal(run("rollTone({face:20,sides:20,total:45})"),'crit');
+  assert.equal(run("rollTone({face:1,sides:20,total:22})"),'fumble');
+  assert.equal(run("rollBreakdown({expr:'2d6 [3,'}).notes[0]"),'2d6 [3,');
 });
 
 test('resumo do ataque separa positivos e negativos sem repetir sinais',()=>{

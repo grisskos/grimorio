@@ -16,7 +16,9 @@ const list = check => value => Array.isArray(value) && value.every(check);
 const fields = spec => value => isRecord(value) &&
   Object.entries(spec).every(([key, check]) => value[key] == null || check(value[key]));
 
+export const validRollOrigins=value=>Array.isArray(value)&&value.length<=300&&value.every(label=>['','Dados-base','Dados adicionais'].includes(label));
 const roll = fields({name:string, expr:string, total:number, face:number, sides:number, critFrom:number,
+  at:number,rollId:value=>string(value)&&idPattern.test(value),origins:validRollOrigins,
   kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value)});
 const entry = {id:string, name:string, description:string};
 const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;

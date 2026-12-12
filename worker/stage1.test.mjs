@@ -232,14 +232,14 @@ test('histórico e retrato vindos de registros antigos são tratados como texto 
   const node={};
   const context=vm.createContext({
     document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},
-    crypto:globalThis.crypto, rollTone:()=>'', setInterval(){}, seal:'', card:null
+    crypto:globalThis.crypto,gmEdit:null,setInterval(){},seal:'',card:null
   });
   node.addEventListener=()=>{};
-  for(const file of ['icons','app','portrait','gm'])vm.runInContext(local('public/'+file+'.js'),context,{filename:file+'.js'});
+  for(const file of ['icons','app','roll-history','portrait','gm'])vm.runInContext(local('public/'+file+'.js'),context,{filename:file+'.js'});
   const html=vm.runInContext('rollHistory({history:[{name:"A & B",expr:"15 + 8",face:"<marca>",total:"<marca>"}]})',context);
   assert.ok(html.includes('A &amp; B'));
-  assert.ok(html.includes('title="Dado natural: &lt;marca&gt;"'));
-  assert.ok(html.includes('<em>&lt;marca&gt;</em>'));
+  assert.match(html, /<b class="roll-entry-total[^\"]*">&lt;marca&gt;<\/b>/);
+  assert.ok(!html.includes('<time'));
   assert.ok(!html.includes('<marca>'));
   assert.ok(vm.runInContext('gmThumb({thumb:"data:image/svg+xml;base64,YQ=="})',context).includes('class="sigil"'));
   assert.ok(vm.runInContext('gmThumb({thumb:"data:image/webp;base64,YQ=="})',context).includes('<img src="data:image/webp;'));

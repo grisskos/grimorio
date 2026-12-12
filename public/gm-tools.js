@@ -40,18 +40,20 @@ function paintMasterAttacks(){
 function paintMasterRolls(){
   const list=$('#gm-local-rolls');
   if(!list)return;
-  list.innerHTML=masterRolls.length?masterRolls.map(roll=>'<div class="historyrow">'+icon('dice')+
-    '<div><b>'+esc(roll.name)+'</b><small>'+esc(roll.expr)+'</small><small>'+roll.visibility+'</small></div><em>'+esc(roll.total)+'</em></div>').join(''):
-    '<p class="empty">Seus resultados aparecem aqui durante esta visita.</p>';
+  if(list.firstElementChild)paintRollHistory(list,masterRolls,'Mestre',emptyMasterRolls);
+  else{
+    list.innerHTML=rollHistoryHtml(masterRolls,'Mestre',emptyMasterRolls);
+    rememberRollHistory(list,masterRolls,'Mestre');
+  }
 }
 function recordMasterRoll(result){
   const share=permitted&&$('#gm-share-roll')?.checked&&!$('#gm-share-roll').disabled;
-  const roll={...result,visibility:share?'Enviando à mesa…':'Privada'};
+  const roll=identifyRoll({...result,visibility:share?'Enviando à mesa…':'Privada'});
   masterRolls.unshift(roll);
   masterRolls.length=Math.min(masterRolls.length,10);
   paintMasterRolls();
-  showRoll({name:'Mestre'},result);
-  if(share)globalThis.tableRollFeed.master(result).then(sent=>{
+  showRoll({name:'Mestre'},roll);
+  if(share)globalThis.tableRollFeed.master(roll).then(sent=>{
     roll.visibility=sent?'Na mesa':'Não enviada';
     paintMasterRolls();
   });

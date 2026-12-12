@@ -118,11 +118,6 @@ const dieShapes={
  20:['M60 5 107 31 113 83 62 113 9 85 13 34Z','M60 5 36 39 13 34m23 5 49-1L60 5m25 33 22-7M36 39 9 85l21-4 32 32 29-33 22 3-28-45M30 81l6-42 49-1 6 42-61 1ZM36 39l25 49 24-50M30 81l31 7 30-8m-30 8 1 25',[60,64,19]],
  100:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,15]]
 };
-function resultDie(sides,face){
-  if(!face)return icon('dice');
-  const [outer,inner,[x,y,fs]]=dieShapes[sides]||dieShapes[20];
-  return '<svg class="dieshape" viewBox="0 0 120 120" aria-hidden="true"><path class="die-body" d="'+outer+'"/><path class="die-edges" d="'+inner+'"/><text class="die-face" x="'+x+'" y="'+y+'" font-size="'+fs+'" text-anchor="middle" dominant-baseline="middle">'+esc(face)+'</text></svg>';
-}
 function dicePanel(a=c()){
   const s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
   const settings=(advMode==='normal'?'':advMode[0].toUpperCase()+advMode.slice(1)+' · ')+(modifier?'Modificador '+sign(modifier):'Opções de rolagem');
@@ -132,7 +127,6 @@ function dicePanel(a=c()){
     '<details class="dice-settings"'+(diceOptionsOpen?' open':'')+'><summary>'+esc(settings)+'</summary>'+advToggle('tray')+
     '<div class="dicecontrols"><span>Modificador</span>'+button('mod',icon('minus'),'tiny',-1,'Diminuir modificador')+inl('mod',sign(modifier),'modval')+button('mod',icon('plus'),'tiny',1,'Aumentar modificador')+'</div>'+
     (note?'<p class="dicenote">'+note+'</p>':'')+'</details>','dicecard compact-roller')}
-function rollHistory(a){return panel(title('clock','Últimas rolagens')+(a.history.length?a.history.filter(Boolean).slice(0,5).map(x=>{const tone=rollTone(x);return '<div class="historyrow'+(tone?' '+tone:'')+'"><span class="hface"'+(x.face?' title="Dado natural: '+esc(x.face)+'"':'')+'>'+(x.face?esc(x.face):icon('dice'))+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(x.expr)+'</small></div><em>'+esc(x.total)+'</em></div>'}).join(''):'<p class="empty">Role um dado ou faça um teste para registrar o primeiro resultado.</p>'),'historypanel')}
 function render({keepBuffForm=false}={}){
   const page=characterPage(),a=c();
   if(gmEdit?.inlineRelations){gmPaintRelationships(a);paintMasterRoller();trackPlayerEncounter(a);return}
@@ -145,6 +139,9 @@ function render({keepBuffForm=false}={}){
   }
   if(page){trackRelationshipDirectory(null);renderCharacterPage(a,page);trackPlayerEncounter(a);return}
   const focused=document.activeElement?.closest?.('.session-sheet button[data-act]');
+  const rollFocus=document.activeElement?.closest?.('.roll-entry > summary');
+  const oldHistory=$('#sheet-roll-history'),keepHistory=oldHistory?.dataset?.rollScope===sheetRollScope(a);
+  const oldTable=$('#table-rolls'),keepTable=oldTable?.isConnected;
   const tabScroll=$('.session-sheet .tabbar')?.scrollLeft;
   const buffForm=keepBuffForm&&tab==='Buffs'?$('#main #buffform'):null;
   const r=liveResources(a);
@@ -174,8 +171,14 @@ function render({keepBuffForm=false}={}){
     '<button type="button" class="sheet-find" data-act="sheetfind" data-v="" aria-label="Buscar na ficha" title="Buscar na ficha (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">'+icon('search')+'</button></div><div class="pad tabbody">'+tabBody(a)+'</div></section>';
   const toolbar='<div class="sheet-toolbar"><span class="saved">'+icon('check')+esc(gmEdit?gmEdit.status:syncLabel)+'</span><nav class="sheet-pages" aria-label="Páginas do personagem">'+pageLinks(a)+'</nav><div class="sheet-rests" role="group" aria-label="Descansos">'+
     button('rest','Descanso curto','btn sheet-rest','short')+button('rest','Descanso longo','btn sheet-rest','long')+'</div>'+button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+'</div>';
-  $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+(globalThis.tableRollFeed?.slot()||'')+rollHistory(a)+'</div></div></div>';
+  $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+(globalThis.tableRollFeed?.slot()||'')+rollHistory(a,keepHistory)+'</div></div></div>';
+  if(keepHistory){
+    $('#sheet-roll-history').replaceWith(oldHistory);
+    paintRollHistory(oldHistory,recentSheetRolls(a),a.name,emptySheetRolls);
+  }else rememberRollHistory($('#sheet-roll-history'),recentSheetRolls(a),a.name);
+  if(keepTable)$('#table-rolls')?.replaceWith(oldTable);
   trackPlayerEncounter(a);
+  if(rollFocus?.isConnected)rollFocus.focus({preventScroll:true});
   if(tabScroll) $('.session-sheet .tabbar').scrollLeft=tabScroll;
   if(buffForm)$('#main #buffform')?.replaceWith(buffForm);
   if(focused){
@@ -299,8 +302,12 @@ function rnd(n){const v=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;do{c
 function roll(name,sides,bonus){
   if(sides===20&&advMode!=='normal'){const f1=rnd(20),f2=rnd(20),face=advMode==='vantagem'?Math.max(f1,f2):Math.min(f1,f2);recordRoll({name:name+' com '+advMode,total:face+bonus,expr:'2d20 com '+advMode+' ['+f1+', '+f2+']'+(bonus?' '+sign(bonus):''),face,sides,free:true});return}
   const face=rnd(sides),total=face+bonus;recordRoll({name,total,expr:'1d'+sides+' ['+face+']'+(bonus?' '+sign(bonus):''),face,sides,free:true})}
-function storeRollFor(a,result){a.history.unshift(result);a.history=a.history.slice(0,50);save();globalThis.tableRollFeed?.player(a,result)}
-function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c();lastRoll=result;if(a)storeRollFor(a,result);render();showRoll(a,lastRoll)}
+function storeRollFor(a,result){
+  const roll=identifyRoll(result);
+  a.history.unshift(roll);a.history=a.history.slice(0,50);save();globalThis.tableRollFeed?.player(a,roll);
+  return roll;
+}
+function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c();lastRoll=a?storeRollFor(a,result):identifyRoll(result);render();showRoll(a,lastRoll)}
 function reconcile(a){
   if(a.multi?.length)a.multi=Rules.normalizeMulti(a);
   if(a.abilityFavorites?.length)pruneAbilityFavorites(a);

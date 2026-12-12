@@ -128,40 +128,6 @@ function liveResources(a){
     attention:10+skillTotal(a,'Percepção')+buffSum(a,'attention'),
     movement:movement(a,load),movementPenalty:load.movementPenalty,initiative:Rules.mod(e.attrs?.DES)+buffSum(a,'initiative')};
 }
-let cardTimer,scrambleTimer,kokusenAnimation;
-// Linhas de foco de mangá atrás do resultado; raios no crítico natural; rachadura no desastre.
-const burstLines=(()=>{let d='';for(let i=0;i<52;i++){const ang=i/52*Math.PI*2+(i%5)*.013,inner=24+(i*37%13)*2.6,outer=150,w=i%4?1:2.1,ca=Math.cos(ang),sa=Math.sin(ang),k=.6,ox=100+ca*outer,oy=60+sa*outer*k,ix=100+ca*inner,iy=60+sa*inner*k,px=-sa*w,py=ca*w;d+='M'+(ox+px).toFixed(1)+' '+(oy+py).toFixed(1)+'L'+ix.toFixed(1)+' '+iy.toFixed(1)+'L'+(ox-px).toFixed(1)+' '+(oy-py).toFixed(1)+'Z'}return '<svg class="burst" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="'+d+'"/></svg>'})();
-const boltSvg='<svg class="bolts" viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true"><path d="M2 16 40 38 30 44 74 64 62 70 104 92"/><path d="M198 8 162 32 174 38 132 56 144 62 104 82"/><path d="M196 114 156 90 164 84 128 72"/><path d="M6 108 46 88 38 82 76 66"/></svg>';
-const crackSvg='<svg class="crack" viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true"><path d="M118 0 108 26 120 38 100 60 112 72 96 120"/><path d="M108 26 92 30M100 60 82 58M112 72 128 80"/></svg>';
-function rollTone(h){if(h?.kokusen)return 'kokusen';if(!h?.face||(h.sides&&h.sides!==20))return '';if(h.face===20)return 'crit';if(h.face===1)return 'fumble';if(h.critFrom&&h.face>=h.critFrom)return 'critrange';return ''}
-function showRoll(a,h){
-  const card=$('#rollcard'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches,tone=rollTone(h);
-  clearTimeout(cardTimer);clearInterval(scrambleTimer);
-  kokusenAnimation?.cancel();
-  card.hidden=false;card.className='';void card.offsetWidth;
-  const tag=tone==='kokusen'?'Kokusen':tone==='crit'?'Crítico natural':tone==='fumble'?'Desastre':tone==='critrange'?'Margem de crítico':'';
-  card.innerHTML=burstLines+(['crit','kokusen'].includes(tone)?boltSvg:'')+(tone==='fumble'?crackSvg:'')+button('dismissroll',icon('x'),'dismiss','','Fechar resultado')+
-    (a?'<div class="rollwho">'+esc(a.name)+' rolou</div>':'')+'<h3>'+esc(h.name)+'</h3><div class="rollface"><span class="rolldie" aria-hidden="true">'+resultDie(h.sides,h.face)+'</span><strong class="rollnum" aria-hidden="true">'+esc(h.total)+'</strong></div>'+
-    (tag?'<div class="rolltag">'+tag+'</div>':'')+'<div class="formula">'+esc(h.expr)+'</div><span class="sr-only">Total '+esc(h.total)+'</span>';
-  card.classList.add('rolling');if(tone)card.classList.add(tone);
-  const num=card.querySelector('.rollnum'),face=card.querySelector('.die-face'),land=()=>{
-    num.textContent=h.total;if(face)face.textContent=h.face;card.classList.add('landed');
-    if(tone==='kokusen'&&!calm)kokusenAnimation=card.animate?.([
-      {transform:'scale(.96)',filter:'brightness(.65)'},
-      {transform:'translateX(5px) scale(1.025)',filter:'brightness(1.55)',offset:.23},
-      {transform:'translateX(-3px) scale(1.01)',offset:.43},
-      {transform:'translateX(0) scale(1)',filter:'brightness(1)'}
-    ],{duration:700,easing:'ease-out'});
-  };
-  if(tone==='kokusen')card.classList.add('crit');
-  if(calm)land();else{
-    const sides=h.sides||0,lo=sides?h.total-h.face+1:Math.max(0,Math.floor(h.total*.5)),hi=sides?h.total-h.face+sides:Math.ceil(h.total*1.5)+3;
-    let n=0;scrambleTimer=setInterval(()=>{num.textContent=lo+Math.floor(Math.random()*(hi-lo+1));if(face)face.textContent=1+Math.floor(Math.random()*(sides||20));if(++n>=12){clearInterval(scrambleTimer);land()}},45);
-  }
-  cardTimer=setTimeout(()=>card.hidden=true,tone?11000:8000);
-}
-$('#rollcard').addEventListener('mouseenter',()=>clearTimeout(cardTimer));
-$('#rollcard').addEventListener('mouseleave',()=>{clearTimeout(cardTimer);cardTimer=setTimeout(()=>$('#rollcard').hidden=true,4000)});
 const sections={
   'Expansão de domínio':{key:'domains',label:'Domínio',add:'Adicionar expansão',icon:'layers',fields:[['cost','Custo em PE'],['area','Área'],['duration','Duração']]},
   'Equipamentos':{key:'gear',label:'Equipamento',add:'Adicionar item',icon:'shield',fields:[['qty','Quantidade'],['slots','Espaços por unidade'],['grade','Grau'],['kind','Categoria'],['effect','Dano ou bônus']]}

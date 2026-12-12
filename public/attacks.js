@@ -173,11 +173,12 @@ function attacksBody(a){
   return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(pen?'<p class="rstatus soul">'+esc(soulState(a).label)+': as jogadas de acerto já aplicam −'+pen+(soulState(a).disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+'Buffs e modificadores entram nas rolagens: '+[hb?'acerto '+sign(hb):'',db.length?'dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(', ')+'.</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
 }
 function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
-  const cfg=x.attack,parts=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0;
+  const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0;
   function add(amount,label){total+=amount;parts.push(sign(amount)+' '+label)}
   function rollPool(terms,reroll,explode,label=''){
     const result=resolvePool(terms,reroll,explode,random);
     if(result.parts.length){total+=result.total;parts.push((label?label+' ':'')+result.parts.join(' '))}
+    if(damage)for(const term of terms)if(term.sides)origins.push(term.origin||'');
     return result;
   }
   const pool=(expr,reroll,explode,label)=>rollPool(readTerms(expr),reroll,explode,label);
@@ -187,8 +188,8 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
     else if(!critical&&cfg.baseDice==null)pool(cfg.damage,cfg.reroll,false);
     else{
       const {base,mods,extra}=attackPools(cfg);
-      const dice=critical?base.map(t=>({...t,count:t.count*2})):base;
-      rollPool([...dice,...mods,...extra],cfg.reroll,false);
+      const dice=base.map(t=>({...t,count:critical?t.count*2:t.count,origin:'Dados-base'}));
+      rollPool([...dice,...mods,...extra.map(t=>({...t,origin:'Dados adicionais'}))],cfg.reroll,false);
     }
     if(!(critical&&manual&&cfg.manualCrit)){
       if(!manual&&cfg.damageAttr)add(Rules.mod(e.attrs[cfg.damageAttr]),cfg.damageAttr);
@@ -199,7 +200,8 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
   }
   else if(manual)face=pool(cfg.manualHit||'1d20',0,false).face;
   else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);add(Rules.mod(e.attrs[cfg.attr]),cfg.attr);if(t.penalty)add(-t.penalty,'alma');add(Math.floor(a.level/2),'nível');if(spell||cfg.trained)add(Rules.training(a.level),'treino');if(spell)for(const [v,l] of spellExtras(a).hit)add(v,l);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
-  return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{})};
+  return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',
+    ...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{}),...(origins.some(Boolean)?{origins:origins.slice(0,300)}:{})};
 }
 let pendingKokusen=null;
 function kokusenCheck(a,face,sides,random=rnd){

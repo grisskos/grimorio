@@ -18,7 +18,7 @@ function gmThumb(s){return '<span class="gmthumb">'+(safePortrait(s.thumb)?'<img
 function gmMesaSelect(s){
   return '<label class="gmmesasel"><span class="sr-only">Mesa de '+esc(gmName(s))+'</span><select data-gmmesa="'+esc(s.key)+'"><option value="">Sem mesa</option>'+gmData.mesas.tables.map(t=>'<option value="'+esc(t.id)+'" '+(gmMesaOf(s.key)===t.id?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>';
 }
-function gmCard(s){
+function gmCard(s,keepRolls=false){
   const sel=gmSelected.has(s.key),campaign=gmCampaign(s.key),rules=campaign?.house,locked=rules?.lockedSoul;
   const soul=locked&&s.soulDamage!=null?soulBounds(s,fixedSoulLimit(legendarySoulEffects({
     level:s.level,abilities:s.soulAbilities,[campaignOverride]:campaign
@@ -39,8 +39,7 @@ function gmCard(s){
     (locked&&soul?.max>0?button('gmsoulloss','Reduzir alma máxima','btn small',s.key):'')+
     button('gmdelete',icon('trash')+'Apagar','btn small quiet',s.key)+'</div></details>'+
     '<details class="gmrolls" data-disclosure="rolls"><summary>Últimas rolagens'+(s.history?.length?' <small>'+s.history.length+'</small>':'')+'</summary>'+
-    (s.history?.length?s.history.map(h=>'<div class="historyrow">'+icon('dice')+'<div><b>'+esc(h.name)+'</b><small>'+esc(h.expr)+'</small></div><em>'+esc(h.total)+'</em></div>').join(''):
-      '<p class="empty">Nenhuma rolagem registrada.</p>')+'</details></section>';
+    '<div class="gm-roll-list roll-history-list">'+(keepRolls?'':rollHistoryHtml(s.history||[],gmName(s),emptyGmCardRolls))+'</div></details></section>';
 }
 function paintGmCards(grid,list){
   if(!list.length){
@@ -51,15 +50,17 @@ function paintGmCards(grid,list){
   const old=new Map([...grid.children].map(card=>[card.dataset.key,card]));
   let cursor=grid.firstElementChild;
   for(const sheet of list){
-    const html=gmCard(sheet),previous=old.get(sheet.key);
+    const html=gmCard(sheet,true),previous=old.get(sheet.key);
     let card=previous;
     if(!previous||gmCardMarkup.get(previous)!==html){
       const template=document.createElement('template');
       template.innerHTML=html;
       card=template.content.firstElementChild;
       if(previous){
-        const open=new Set([...previous.querySelectorAll('details[open]')].map(details=>details.dataset.disclosure));
-        for(const details of card.querySelectorAll('details'))details.open=open.has(details.dataset.disclosure);
+        const open=new Set([...previous.querySelectorAll('details[data-disclosure][open]')].map(details=>details.dataset.disclosure));
+        for(const details of card.querySelectorAll('details[data-disclosure]'))details.open=open.has(details.dataset.disclosure);
+        const rolls=previous.querySelector('.gm-roll-list');
+        if(rolls)card.querySelector('.gm-roll-list').replaceWith(rolls);
         if(cursor===previous)cursor=card;
         previous.replaceWith(card);
       }
@@ -69,6 +70,7 @@ function paintGmCards(grid,list){
     cursor=card.nextElementSibling;
     old.delete(sheet.key);
   }
+    paintRollHistory(card.querySelector('.gm-roll-list'),sheet.history||[],gmName(sheet),emptyGmCardRolls);
   for(const card of old.values())card.remove();
 }
 function gmPaint(){
@@ -167,7 +169,7 @@ function openGM(){
     '<label class="panel pad gm-share"><input type="checkbox" id="gm-share-roll" disabled> Compartilhar minhas rolagens nesta mesa</label>'+
     globalThis.tableRollFeed.slot()+'<section class="panel pad"><div class="skilltools"><h2>Ataques do mestre</h2>'+
     button('gm-attack-new',icon('plus')+'Ataque','add small')+'</div><div id="gm-attacks"></div></section>'+
-    '<section class="panel pad"><h2>Minhas últimas rolagens</h2><div id="gm-local-rolls"></div></section></aside></div>';
+    '<section class="panel pad"><h2>Minhas últimas rolagens</h2><div id="gm-local-rolls" class="roll-history-list"></div></section></aside></div>';
   paintMasterRoller();paintMasterAttacks();paintMasterRolls();gmPaint();refreshGM();
 }
 function gmPaintRelationships(a){

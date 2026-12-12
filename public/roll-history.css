@@ -1,0 +1,129 @@
+.roll-history-list{display:grid;gap:5px;min-inline-size:0}
+.roll-entry,#rollcard{
+  --roll-die:#2b3140;--roll-stroke:#41495b;--roll-ink:#eee;
+  --roll-result:var(--ink);--roll-accent:var(--muted);
+}
+.roll-entry{min-inline-size:0;border:1px solid var(--line-2);border-radius:var(--r-tile);background:var(--white)}
+.roll-history-list .roll-entry>summary{
+  display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,max-content) 12px;gap:8px;align-items:center;
+  width:100%;max-width:none;min-height:49px;padding:6px 8px;border:0;border-radius:var(--r-tile);
+  text-align:left;line-height:1.15;transition:background 150ms ease;
+}
+.roll-history-list .roll-entry>summary:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
+.roll-entry-info{display:grid;gap:3px;min-inline-size:0}
+.roll-entry-name,.roll-entry-brief{overflow-wrap:anywhere}
+.roll-entry-name{font:650 14px/1.2 var(--session-ui)}
+.roll-entry:not([open]) .roll-entry-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.roll-entry-meta{display:flex;flex-wrap:wrap;gap:2px 5px;color:var(--muted);font:500 11px/1.2 var(--session-ui);overflow-wrap:anywhere}
+.roll-entry-brief{color:var(--muted);font:500 11.5px/1.2 var(--session-ui)}
+.roll-entry-total{
+  color:var(--roll-result);font:700 clamp(20px,2.1vw,27px)/1 var(--display);
+  text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.roll-entry-total.roll-total-long{font-size:clamp(15px,1.45vw,21px)}
+.roll-entry-total.roll-total-extended{font-size:clamp(12px,1.15vw,17px)}
+.roll-entry-label{font:650 10.5px/1.25 var(--session-ui);color:var(--roll-accent)}
+.roll-chevron{justify-self:center;inline-size:7px;block-size:7px;border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);transform:rotate(45deg);transition:transform 150ms ease}
+.roll-entry[open]>summary .roll-chevron{transform:rotate(225deg)}
+
+.roll-emblem{position:relative;display:grid;place-items:center;inline-size:34px;block-size:34px;isolation:isolate}
+.roll-emblem-large{inline-size:62px;block-size:62px;flex:none}
+.dice-mark{display:block;inline-size:100%;block-size:100%;overflow:visible}
+.die-shell{fill:var(--roll-die);stroke:var(--roll-stroke);stroke-width:3.5;stroke-linejoin:round}
+.die-facets{fill:none;stroke:var(--roll-stroke);stroke-width:2;stroke-opacity:.78}
+.die-reading{fill:var(--roll-ink);font-family:var(--display);font-weight:750;paint-order:stroke fill}
+.die-cracks{fill:none;stroke:#08090c;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.roll-lightning{position:absolute;inset:-9%;width:118%;height:118%;fill:none;stroke-linecap:round;stroke-linejoin:bevel;pointer-events:none;opacity:.72;z-index:1}
+.bolt-edge{stroke:#ff5365;stroke-width:4}
+.bolt-ink{stroke:#08090c;stroke-width:2.7}
+.roll-crit,#rollcard.roll-crit{--roll-stroke:#ffe29a;--roll-ink:#211707;--roll-result:#eac46d;--roll-accent:#eac46d}
+.roll-fumble,#rollcard.roll-fumble{--roll-die:#08090c;--roll-stroke:#482027;--roll-ink:#ff414e;--roll-result:#ff414e;--roll-accent:#ff414e}
+.roll-critrange,#rollcard.roll-critrange{--roll-accent:var(--ofuda-d)}
+.roll-kokusen,#rollcard.roll-kokusen{--roll-stroke:#ff6574;--roll-ink:#08090c;--roll-result:#ff5365;--roll-accent:#ff6779}
+.roll-kokusen .die-reading{stroke:#f5f4ed;stroke-width:1.2}
+.roll-entry.roll-kokusen,#rollcard.roll-kokusen{background:#240f17;border-color:#792333;color:#f5f4ed}
+.roll-entry.roll-kokusen :is(.roll-entry-meta,.roll-entry-brief,.roll-notes,.roll-detail-heading){color:#d3aab1}
+.roll-kokusen :is(.roll-entry-label,.rolltag){letter-spacing:.17em;font-weight:800}
+html:not([data-theme=dark]) .roll-entry.roll-crit{--roll-result:#805710;--roll-accent:#805710}
+html:not([data-theme=dark]) .roll-entry.roll-fumble{--roll-result:#a81c2d;--roll-accent:#a81c2d}
+
+.roll-details{
+  display:grid;gap:5px;min-inline-size:0;padding:8px 9px;border-top:1px solid color-mix(in srgb,currentColor 13%,transparent);
+  font-family:var(--session-ui);animation:roll-reveal 150ms ease-out;
+}
+.roll-detail-heading{color:var(--muted);font-size:11px;font-weight:650;margin-top:4px}
+.roll-dice-group{display:grid;gap:4px;padding-block:3px;min-inline-size:0}
+.roll-group-label{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 5px;overflow-wrap:anywhere;font-size:12px}
+.roll-group-label small{opacity:.8;font-size:11px}
+.roll-group-label b{margin-inline-start:auto}
+.roll-chips{display:flex;gap:4px;flex-wrap:wrap}
+.roll-chip{
+  display:inline-flex;align-items:center;gap:3px;min-inline-size:22px;justify-content:center;padding:2px 4px;
+  border-radius:var(--r-ctl);border:1px solid color-mix(in srgb,currentColor 15%,transparent);
+  background:color-mix(in srgb,currentColor 6%,transparent);font-size:11.5px;font-weight:650;
+}
+.roll-chip s{opacity:.64}
+.roll-chip.discarded{opacity:.63;text-decoration:line-through}
+.roll-chip.explosion{border-style:dashed}
+.roll-chip.roll-crit{background:#d4aa50;color:#211707}
+.roll-chip.roll-fumble{background:#08090c;border-color:#482027;color:#ff414e}
+.roll-chip.roll-kokusen{background:#ff5365;color:#08090c}
+.roll-mods{list-style:none;margin:0;padding:0}
+.roll-mods li,.roll-final{display:flex;justify-content:space-between;align-items:baseline;gap:6px;overflow-wrap:anywhere;font-size:12px}
+.roll-mods li{padding:2px 0}
+.roll-mods b,.roll-final b{flex:none}
+.roll-notes{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.roll-final{border-top:1px solid color-mix(in srgb,currentColor 13%,transparent);margin-top:3px;padding-top:5px}
+.roll-final b{color:var(--roll-result);font-family:var(--display);font-size:18px}
+.table-rolls-list{overflow-x:hidden}
+#gm-local-rolls{display:grid;gap:5px}
+.gm-roll-list{margin-top:7px}
+
+#rollcard .rollnum{color:var(--roll-result);font-size:clamp(38px,11vw,65px);min-inline-size:0;overflow-wrap:anywhere}
+#rollcard .rollnum.roll-total-long{font-size:clamp(25px,8vw,40px)}
+#rollcard .rollnum.roll-total-extended{font-size:clamp(19px,6vw,30px)}
+#rollcard .rolltag{color:var(--roll-accent);background:color-mix(in srgb,var(--roll-accent) 12%,transparent)}
+#rollcard.roll-fumble{background:#111116;border-color:#482027}
+#rollcard.roll-crit{background:#211b16;border-color:#6f5528}
+#rollcard.roll-crit :is(.formula,.rollwho){color:#ded0ba}
+#rollcard.roll-live{animation:roll-arrive 210ms ease-out}
+#rollcard.roll-live.roll-crit .roll-emblem{animation:roll-gold 520ms ease-out}
+#rollcard.roll-live.roll-fumble .roll-emblem{animation:roll-red 470ms ease-out}
+#rollcard.roll-live.roll-kokusen .roll-emblem{animation:kokusen-impact 970ms ease-out}
+#rollcard.roll-live.roll-kokusen .roll-lightning{animation:kokusen-strike 970ms ease-out}
+#rollcard.roll-live.roll-kokusen .rolltag{animation:kokusen-title 780ms ease-out}
+#rollcard.roll-live.roll-kokusen::before{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(112deg,transparent 25%,#ff3b5449 50%,transparent 75%);animation:kokusen-wave 950ms ease-out both;
+}
+@keyframes roll-reveal{from{opacity:.55;transform:translateY(-2px)}to{opacity:1;transform:translateY(0)}}
+@keyframes roll-arrive{from{opacity:.1;transform:translateY(9px)}}
+@keyframes roll-gold{35%{filter:drop-shadow(0 0 9px #ffe29aaa);transform:scale(1.12)}}
+@keyframes roll-red{36%{filter:drop-shadow(0 0 8px #ff414eaa);transform:scale(1.08)}}
+@keyframes kokusen-impact{
+  0%{transform:scale(.84)}
+  14%{transform:scale(1.21);filter:drop-shadow(0 0 8px #ff273b)}
+  23%{transform:translateX(-3px) rotate(-5deg) scale(1.06)}
+  32%{transform:translateX(3px) rotate(4deg)}
+  43%{transform:translateX(-2px) rotate(-3deg)}
+  61%{transform:translateX(1px)}
+  100%{transform:none;filter:none}
+}
+@keyframes kokusen-strike{
+  0%{opacity:0;transform:scale(.63)}
+  14%{opacity:1;transform:scale(1.24)}
+  25%{opacity:.3}
+  33%{opacity:1}
+  100%{opacity:.72;transform:none}
+}
+@keyframes kokusen-title{0%{opacity:.2}20%{opacity:1;text-shadow:0 0 8px #fb284a}100%{text-shadow:none}}
+@keyframes kokusen-wave{from{transform:translateX(-85%);opacity:.3}32%{opacity:1}to{transform:translateX(85%);opacity:0}}
+@media(max-width:560px){
+  .roll-history-list .roll-entry>summary{grid-template-columns:31px minmax(0,1fr) minmax(0,max-content) 10px;gap:6px;padding-inline:6px}
+  .roll-entry .roll-emblem{width:31px;height:31px}
+  .roll-entry-name{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  .roll-entry *,#rollcard,#rollcard *,#rollcard::before{animation:none!important;transition:none!important}
+  #rollcard::before{display:none!important}
+}

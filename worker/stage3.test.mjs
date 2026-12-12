@@ -84,6 +84,23 @@ test('rolagens compartilhadas usam a ficha da sessão, isolam mesas e sobrevivem
   assert.equal((await (await a.request('/api/table-rolls?table=outra&id=ficha','GET',undefined,'jogador')).json()).rolls.length,0);
 });
 
+test('histórico da mesa conserva contexto de crítico e detalhe das rolagens extensas',async t=>{
+  const a=api(t),key='escudo/jogador/ficha',p='/api/table-rolls?table=mesa&id=ficha';
+  a.seed(mesasKey,{tables:[table],assign:{[key]:'mesa'}});
+  a.seed(key,{id:'ficha',sheet:{name:'Sirius'}});
+  const long='90d6 ['+Array(90).fill('1→6').join(', ')+'] + 3 · Gasto de 2 PE';
+  assert.ok(long.length>450);
+  const damage={rollId:'dados',name:'Dano',expr:long.repeat(2),total:543,origins:['Dados-base','Dados adicionais']};
+  const attack={rollId:'acerto',name:'Acerto',expr:'1d20 [19] + 5',total:24,face:19,sides:20,critFrom:18};
+  assert.equal((await a.request(p,'POST',damage,'jogador')).status,200);
+  const response=await a.request(p,'POST',attack,'jogador');
+  const {rolls}=await response.json();
+  assert.equal(rolls[0].critFrom,18);
+  assert.ok(rolls[0].at>0);
+  assert.deepEqual(rolls[1].origins,damage.origins);
+  assert.equal(rolls[1].expr,damage.expr);
+});
+
 test('o feed avisa cada conta da mesa uma vez e só depois da gravação',async t=>{
   const gm='00000000-0000-4000-8000-000000000001',player='00000000-0000-4000-8000-000000000002';
   const outside='00000000-0000-4000-8000-000000000003';

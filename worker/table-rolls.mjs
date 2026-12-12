@@ -1,4 +1,5 @@
 import {readMesas} from './mesas.mjs';
+import {validRollOrigins} from './sheet-validation.mjs';
 
 const idPattern=/^[a-z0-9-]{1,64}$/i;
 const historyLimit=40;
@@ -6,7 +7,7 @@ const failure=(error,status)=>[{error},status];
 const rollText=(value,limit)=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,limit):'';
 
 function cleanRoll(input){
-  const name=rollText(input?.name,120),expr=rollText(input?.expr,550);
+  const name=rollText(input?.name,120),expr=rollText(input?.expr,4096);
   if(typeof input?.rollId!=='string'||!idPattern.test(input.rollId)||!name||!expr||
      !Number.isSafeInteger(input.total)||Math.abs(input.total)>100000000)return null;
   const roll={id:input.rollId,name,expr,total:input.total};
@@ -14,8 +15,10 @@ function cleanRoll(input){
      Number.isInteger(input.face)&&input.face>=1&&input.face<=input.sides){
     roll.face=input.face;
     roll.sides=input.sides;
+    if(input.sides===20&&Number.isInteger(input.critFrom)&&input.critFrom>=1&&input.critFrom<=20)roll.critFrom=input.critFrom;
     if(input.kokusen===true&&roll.sides===20&&roll.face===20)roll.kokusen=true;
   }
+  if(validRollOrigins(input.origins))roll.origins=input.origins;
   return roll;
 }
 
