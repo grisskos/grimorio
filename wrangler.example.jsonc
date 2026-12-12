@@ -13,6 +13,9 @@
   "vars": {
     "SUPABASE_URL": "https://seu-projeto.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sua-chave-publicavel",
-    "GM_USER_ID": "uid-da-conta-do-mestre"
+    "GM_USER_ID": "uid-da-conta-do-mestre",
+    "REALTIME_ENABLED": "false",
+    "REALTIME_SHEETS_ENABLED": "false",
+    "REALTIME_OWLBEAR_ENABLED": "false"
   }
 }

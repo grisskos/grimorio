@@ -1,14 +1,39 @@
 import {
-  OBR,auth,linkKey,isLegacyBar,isPart,characterRef,legacyRef,resolveLegacy,linkedSheets
+  OBR,auth,linkKey,isLegacyBar,isPart,characterRef,legacyRef,resolveLegacy,linkedSheets,realtimeClient
 } from './core.js';
+import '../live-channel.js';
 import {paintBars} from './bars.js';
 import {clearKokusen,listenKokusen,sendKokusen} from './kokusen.js';
 
 const reconsiderLegacyAfter=60000;
-const activeDelay=1400,idleDelay=12000,retryDelay=6000,wakeDelay=100;
+const activeDelay=1400,watchdogDelay=4000,idleDelay=12000,retryDelay=6000,wakeDelay=100;
 const unresolved=new Map();
 let warned=false,observedRole,sceneVersion=0,linkSignature='';
-let timer,running=false,wake=false;
+let timer,due=Infinity,running=false,full=false,owner=null,suspended=false,watchingAuth=false;
+const dirtyKeys=new Set();
+const lastNotice=new Map();
+let linkedKeys=new Set();
+const live=globalThis.grimorioPrivateChannel({
+  identity(){
+    const client=realtimeClient();
+    if(owner&&client&&linkedKeys.size&&!suspended&&!document.hidden&&globalThis.navigator?.onLine!==false)return {client,owner};
+  },
+  onChanges(changes){
+    if(changes.some(change=>change?.kind==='reconcile')){requestSync();return}
+    const keys=[];
+    for(const change of changes){
+      if(change?.kind!=='master-sheet'||change.owlbear===false||!linkedKeys.has(change.key)||
+         typeof change.revision!=='string'||lastNotice.get(change.key)===change.revision)continue;
+      lastNotice.set(change.key,change.revision);keys.push(change.key);
+    }
+    if(keys.length)requestSync(wakeDelay,keys);
+  },
+  onReady(){requestSync()}
+});
+
+function stopRealtime(){
+  owner=null;linkedKeys.clear();dirtyKeys.clear();lastNotice.clear();live.sync();
+}
 
 function grouped(items){
   const map=new Map();
@@ -51,17 +76,23 @@ async function resolveRefs(session,refs){
   return resolved;
 }
 
-export async function syncScene(){
+export async function syncScene(changed=null){
   observedRole=await OBR.player.getRole();
-  if(observedRole!=='GM'||!await OBR.scene.isReady())return null;
+  if(observedRole!=='GM'||!await OBR.scene.isReady()){stopRealtime();return null}
   const version=sceneVersion;
   const initial=await sceneSnapshot();
-  if(!initial.refs.size){await removeOrphans(initial);unresolved.clear();return false}
-  const {data:{session}}=await (await auth()).getSession();
+  if(!initial.refs.size){await removeOrphans(initial);unresolved.clear();stopRealtime();return false}
+  const authentication=await auth();
+  if(!watchingAuth){
+    watchingAuth=true;
+    authentication.onAuthStateChange?.((_event,session)=>{if(owner&&session?.user.id!==owner)stopRealtime()});
+  }
+  const {data:{session}}=await authentication.getSession();
   if(!session)throw Error('Abra Vida no mapa e entre na conta do mestre.');
   const resolved=await resolveRefs(session,initial.refs);
   const keys=[...initial.refs.values()].map(ref=>characterRef(ref)?ref:resolved.get(ref)).filter(Boolean);
-  const sheets=await linkedSheets(session,keys);
+  const requested=changed?keys.filter(key=>changed.has(key)):keys;
+  const sheets=await linkedSheets(session,requested);
 
   // Confere vínculos e anexos novamente após as consultas, pois o painel
   // pode ter alterado a cena enquanto aguardávamos a rede.
@@ -75,6 +106,7 @@ export async function syncScene(){
     if(ref!==initial.refs.get(id))continue;
     const token=current.tokens.get(id);
     const key=characterRef(ref)?ref:resolved.get(ref);
+    if(changed&&!changed.has(key))continue;
     const old=current.legacy.get(id)||[];
     if(token.layer==='CHARACTER'&&token.visible&&characterRef(key)&&token.metadata[linkKey]===key){
       const ids=linked.get(key)||[];
@@ -107,45 +139,61 @@ export async function syncScene(){
   }finally{
     await delivered;
   }
+  if(sceneVersion!==version)return null;
+  linkedKeys=new Set([...current.refs.values()].map(ref=>characterRef(ref)?ref:resolved.get(ref)).filter(Boolean));
+  for(const key of lastNotice.keys())if(!linkedKeys.has(key))lastNotice.delete(key);
+  // Uma leitura autenticada com chave de ficha confirma o acesso do mestre antes da inscrição.
+  if(requested.length)owner=session.user.id;
+  live.sync();
   return keys.length>0&&current.refs.size>0;
 }
 
-function requestSync(delay=wakeDelay){
-  if(running){wake=true;return}
+function arm(delay){
+  const next=Date.now()+delay;
+  if(running||next>=due)return;
   clearTimeout(timer);
+  due=next;
   timer=setTimeout(synchronize,delay);
+}
+function requestSync(delay=wakeDelay,keys=null){
+  if(keys){for(const key of keys)dirtyKeys.add(key)}
+  else full=true;
+  arm(delay);
 }
 
 async function synchronize(){
   if(running)return;
-  running=true;
+  running=true;due=Infinity;
+  const changed=full||!dirtyKeys.size?null:new Set(dirtyKeys);
+  full=false;dirtyKeys.clear();
   let next=null;
   try{
-    const hasLinks=await syncScene();
-    next=hasLinks===null?null:hasLinks?activeDelay:idleDelay;
+    const hasLinks=await syncScene(changed);
+    next=hasLinks===null?null:hasLinks?(live.ready?watchdogDelay:activeDelay):idleDelay;
     warned=false;
   }
   catch(error){
-    next=retryDelay;
+    next=retryDelay;stopRealtime();
     if(!warned){
       warned=true;
       await OBR.notification.show('Sincronização pausada. '+(error.message||'Confira a conexão.'),'WARNING').catch(()=>{});
     }
   }finally{
     running=false;
-    if(wake){wake=false;requestSync()}
-    else if(next!==null)requestSync(next);
+    if(full||dirtyKeys.size)arm(wakeDelay);
+    else if(next!==null)arm(next);
   }
 }
 
 OBR.onReady(()=>{
   listenKokusen();
   OBR.scene.onReadyChange(ready=>{
-    sceneVersion++;linkSignature='';clearKokusen();
+    sceneVersion++;linkSignature='';clearKokusen();stopRealtime();
     if(ready)requestSync();
-    else clearTimeout(timer);
+    else{clearTimeout(timer);due=Infinity;full=false}
   });
   OBR.player.onChange(player=>{
+    if(player.role!=='GM')stopRealtime();
     if(player.role!==observedRole)requestSync();
   });
   OBR.scene.items.onChange(items=>{
@@ -154,5 +202,10 @@ OBR.onReady(()=>{
     const signature=JSON.stringify(refs.map(item=>[item.id,item.metadata[linkKey],item.attachedTo,item.visible,item.zIndex]).sort());
     if(signature!==linkSignature){linkSignature=signature;requestSync()}
   });
+  globalThis.document?.addEventListener?.('visibilitychange',live.sync);
+  globalThis.addEventListener?.('offline',live.sync);
+  globalThis.addEventListener?.('online',()=>{live.sync();requestSync()});
+  globalThis.addEventListener?.('pagehide',()=>{suspended=true;live.sync()});
+  globalThis.addEventListener?.('pageshow',()=>{suspended=false;live.sync();requestSync()});
   return synchronize();
 });

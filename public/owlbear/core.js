@@ -10,16 +10,21 @@ export const characterRef = value => typeof value === 'string' && /^escudo\/[^/]
 export const legacyRef = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/i.test(value);
 const batchSize=16;
 const endpoint='/api/master/owlbear';
-let client;
+let client,configuration,owlbearRealtime=false;
 export async function auth() {
   if (!client) {
-    const response = await fetch('/api/config');
-    if (!response.ok) throw Error('Confira a configuração do Grimório.');
-    const {url, key} = await response.json();
-    client = createClient(url, key, {auth: {storageKey: 'grimorio-owlbear-v1', detectSessionInUrl: false}});
+    configuration ||= (async()=>{
+      const response = await fetch('/api/config');
+      if (!response.ok) throw Error('Confira a configuração do Grimório.');
+      const {url,key,owlbearRealtime:enabled} = await response.json();
+      client = createClient(url,key,{auth:{storageKey:'grimorio-owlbear-v1',detectSessionInUrl:false}});
+      owlbearRealtime=enabled===true;
+    })().finally(()=>{configuration=null});
+    await configuration;
   }
   return client.auth;
 }
+export const realtimeClient=()=>owlbearRealtime?client:null;
 
 async function request(session,path,options={}){
   const response=await fetch(path,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});

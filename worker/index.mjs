@@ -4,7 +4,7 @@ import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
-import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,sheetRealtimeEnabled} from './realtime.mjs';
+import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled} from './realtime.mjs';
 
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 const text=(v,max)=>typeof v==='string'?v.slice(0,max):'';
@@ -56,7 +56,7 @@ export default {async fetch(request,env,ctx){
   const url=new URL(request.url),path=url.pathname;
   if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
   if(path==='/api/config')return reply({url:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY,
-    combatRealtime:combatRealtimeEnabled(env),sheetRealtime:sheetRealtimeEnabled(env)});
+    combatRealtime:combatRealtimeEnabled(env),sheetRealtime:sheetRealtimeEnabled(env),owlbearRealtime:owlbearRealtimeEnabled(env)});
   const authorization=request.headers.get('Authorization');
   if(!authorization?.startsWith('Bearer '))return reply({},401);
   let identity;

@@ -90,14 +90,15 @@ test('metadados enviam só Kokusen confirmado e recente, sem reler a ficha',asyn
 function runModule(name,context){
   const source=read(name)
     .replace(/^import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];\r?$/gm,'')
+    .replace(/^import\s+['"][^'"]+['"];\r?$/gm,'')
     .replace(/^export\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];\r?$/gm,'')
     .replace(/^export /gm,'');
   vm.runInContext(source,context,{filename:name});
 }
 
-function extension({items=[],role='GM',calm=false}={}){
+function extension({items=[],role='GM',calm=false,realtime=false}={}){
   const scene=new Map(items.map(item=>[item.id,item])),requests=[],added=[],removed=[],updates=[],nodes=new Map();
-  const local=new Map(),broadcasts=[],callbacks=new Map(),timers=new Map();
+  const local=new Map(),broadcasts=[],callbacks=new Map(),timers=new Map(),channels=[];
   let nextId=0,nextTimer=0,ready;
   const builder=type=>{
     const item={type,id:'parte-'+(++nextId),style:{}};
@@ -123,10 +124,18 @@ function extension({items=[],role='GM',calm=false}={}){
     setTimeout(fn,delay){timers.set(++nextTimer,{fn,delay});return nextTimer},
     clearTimeout(id){timers.delete(id)},
     buildPath:()=>builder('PATH'),buildText:()=>builder('TEXT'),
-    createClient:()=>({auth:{getSession:async()=>({data:{session:{access_token:'teste',user:{id:'mestre'}}}})}}),
+    createClient:()=>({
+      auth:{getSession:async()=>({data:{session:{access_token:'teste',user:{id:'mestre'}}}})},
+      channel(topic,options){
+        const channel={topic,options,on(_kind,_filter,receive){channel.receive=receive},
+          subscribe(status){channel.status=status;status('SUBSCRIBED')}};
+        channels.push(channel);return channel;
+      },
+      async removeChannel(channel){channel.removed=true;channel.status('CLOSED')}
+    }),
     fetch:async (path,options={})=>{
       requests.push({path:String(path),options});
-      if(path==='/api/config')return Response.json({});
+      if(path==='/api/config')return Response.json({owlbearRealtime:realtime});
       if(options.method==='POST'){
         return Response.json({sheets:JSON.parse(options.body).keys.map(key=>({key,...record,ca:key===keyB?12:18,
           ...(context.cues?.[key]?{kokusen:context.cues[key]}:{})}))});
@@ -166,9 +175,10 @@ function extension({items=[],role='GM',calm=false}={}){
       notification:{show:async()=>{}}
     }
   });
+  runModule('../live-channel.js',context);
   runModule('core.js',context);
   runModule('kokusen.js',context);
-  return {context,scene,requests,added,removed,updates,node,local,broadcasts,callbacks,timers,ready:()=>ready(),
+  return {context,scene,requests,added,removed,updates,node,local,broadcasts,callbacks,timers,channels,ready:()=>ready(),
     run:code=>vm.runInContext(code,context),load:name=>runModule(name,context)};
 }
 const token=ref=>({id:'token',name:'Token',type:'IMAGE',layer:'CHARACTER',zIndex:0,visible:true,metadata:ref?{[link]:ref}:{}});
@@ -298,6 +308,47 @@ test('Kokusen aparece no token vinculado por um segundo e é descartado para ví
   player.callbacks.get('scene')(false);
   assert.equal(player.local.size,0);
   assert.equal(player.requests.length,0);
+});
+
+test('Realtime no Owlbear consulta apenas o vínculo afetado e remove o efeito na troca de cena',async()=>{
+  const e=extension({items:[token(keyA),{...token(keyB),id:'outro'}],realtime:true});
+  e.load('bars.js');e.load('sync.js');
+  await e.ready();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(e.channels.length,1);
+  const channel=e.channels[0];
+  assert.equal(channel.topic,'grimorio-v1:user:mestre');
+  assert.equal(channel.options.config.private,true);
+  const tick=delay=>[...e.timers.values()].find(timer=>timer.delay===delay).fn();
+  await tick(100);
+  assert.ok([...e.timers.values()].some(timer=>timer.delay===4000));
+  const notify=(key,owlbear)=>channel.receive({payload:{changes:[{kind:'master-sheet',key,owlbear,revision:'r2'}]}});
+  const previous=e.requests.length;
+  notify(keyA,false);notify('escudo/terceiro/ficha',true);
+  assert.equal(e.requests.length,previous);
+  assert.ok(![...e.timers.values()].some(timer=>timer.delay===100));
+  e.context.cues={[keyB]:[{id:cueId,at:Date.now()}]};
+  notify(keyB,true);notify(keyB,true);
+  await tick(100);
+  assert.equal(e.requests.length,previous+1);
+  assert.deepEqual(JSON.parse(e.requests.at(-1).options.body).keys,[keyB]);
+  assert.deepEqual(Array.from(e.broadcasts[0].data.tokens),['outro']);
+  const scheduled=[...e.timers.keys()];
+  notify(keyB,true);
+  assert.deepEqual([...e.timers.keys()],scheduled);
+  assert.ok([...e.timers.values()].some(timer=>timer.delay===1000));
+  e.callbacks.get('scene')(false);
+  assert.equal(e.local.size,0);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(channel.removed,true);
+  notify(keyB,true);
+  assert.equal(e.requests.length,previous+1);
+  e.callbacks.get('scene')(true);
+  await tick(100);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(e.channels.filter(connection=>!connection.removed).length,1);
+  assert.equal(e.channels.length,2);
+  assert.equal(e.broadcasts.length,1);
 });
 
 test('bundles publicados pelo manifesto inicializam o SDK e respeitam o papel de jogador',async()=>{

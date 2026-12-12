@@ -82,3 +82,11 @@ Com `REALTIME_ENABLED` e `REALTIME_SHEETS_ENABLED="true"`, gravações confirmad
 | Lista do Escudo em repouso / combate | 3 / 7 | 0 / 0 |
 
 Uma edição foi simulada em duas sessões isoladas. O titular fez uma consulta por ID, o mestre fez uma consulta pontual de resumo e a revisão da segunda ficha ficou intacta. Uma alteração de ficha entre duas contas gera até cinco mensagens de Broadcast quando o mestre também tem a extensão inscrita.
+
+## Etapa 4 · Owlbear por vínculo
+
+Use `REALTIME_OWLBEAR_ENABLED="true"` junto dos sinalizadores anteriores para habilitar o canal privado na extensão do mestre. A extensão ignora avisos de fichas sem vínculo na cena e gravações que não mudaram as métricas ou os efeitos. Alterações relevantes solicitam só as chaves afetadas. A checagem periódica com vínculos passa de 1,4 s para 4 s enquanto o canal está conectado. Se a inscrição cair, a extensão volta ao intervalo de 1,4 s. A primeira inscrição e a reconexão solicitam uma leitura completa dos vínculos.
+
+Com um lote de vínculos estáveis e sem eventos, os intervalos correspondem a até 32 ciclos antigos ou 11 com canal saudável por janela de 45 s, após a reconciliação. São até nove conexões com oito abas e uma extensão. O teste local confirma o efeito de Kokusen durante 1 s, somente no token visível correspondente, e a remoção ao trocar de cena. Recompile com `npm run build:owlbear` e confira a reprodução com `npm run build:owlbear -- --check`.
+
+As medições e a integração foram verificadas localmente com serviços simulados. Antes da ativação em produção, use um projeto Supabase com duas contas fictícias para aplicar e verificar as políticas RLS e uma sala Owlbear de teste para conferir a entrega dos efeitos na integração hospedada.

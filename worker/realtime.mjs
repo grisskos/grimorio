@@ -4,6 +4,7 @@ export function combatRealtimeEnabled(env){
   return env.REALTIME_ENABLED==='true'&&typeof env.SUPABASE_REALTIME_SECRET==='string'&&Boolean(env.SUPABASE_REALTIME_SECRET.trim());
 }
 export const sheetRealtimeEnabled=env=>combatRealtimeEnabled(env)&&env.REALTIME_SHEETS_ENABLED==='true';
+export const owlbearRealtimeEnabled=env=>sheetRealtimeEnabled(env)&&env.REALTIME_OWLBEAR_ENABLED==='true';
 
 async function publish(env,messages){
   const url=new URL('/realtime/v1/api/broadcast',env.SUPABASE_URL);
