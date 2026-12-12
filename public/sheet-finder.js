@@ -130,6 +130,7 @@ function toggleSheetPin(key){
 function revealSheetEntry(key){
   const current=[...document.querySelectorAll('#main [data-sheet-entry]')].find(node=>node.dataset.sheetEntry===key);
   if(!current)return;
+  revealAbilityCategory(current);
   if(current.tagName==='DETAILS')current.open=true;
   current.classList.add('sheet-entry-found');
   const target=current.querySelector('summary,h3,h4,button:not([disabled])')||current;

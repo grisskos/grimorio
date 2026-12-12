@@ -117,6 +117,7 @@ const sheetFields = fields({
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),
   history:list(roll), abilities:strings, custom:list(fields({...entry, level:number, category:string})),
+  abilityFavorites:value=>strings(value)&&value.every(Boolean)&&new Set(value).size===value.length,
   abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,
   attrs:mapping(number), aptitudes:mapping(number), trained:mapping(number), saves:mapping(number),
   skillAdjust:mapping(number), saveAdjust:mapping(number), oficios:strings, originSkills:strings,

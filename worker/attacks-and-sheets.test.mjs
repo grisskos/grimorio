@@ -52,6 +52,54 @@ function app(records=[]){
   };
 }
 
+test('habilidades agrupam multiclasse e referenciam favoritos sem duplicar efeitos',()=>{
+  const {run}=app();
+  run([
+    "const actor=fresh();actor.level=20;actor.className='Especialista em Combate'",
+    "actor.multi=[{cls:actor.className,level:14},{cls:'Especialista em Técnica',level:6}]",
+    "state={sheets:[actor],active:actor.id}",
+    "const acquired=Rules.abilities.filter(x=>x.category==='Especialização'&&actor.multi.some(m=>m.cls===x.className)).slice(0,55)",
+    "actor.abilities=acquired.map(x=>x.id)",
+    "actor.custom=[{id:'minha-habilidade',name:'Habilidade de teste',description:'Descrição original',level:2,category:'Personalizada'}]",
+    "actor.abilities.push('minha-habilidade')",
+    "const effects=JSON.stringify(liveResources(actor)),count=known(actor).length",
+    "const origin=traits(actor)[0],automatic=known(actor).find(x=>x.category==='Base'),selected=acquired[1]",
+    "actor.abilityFavorites=[abilityRef(origin),abilityRef(automatic),selected.id,'minha-habilidade']"
+  ].join(';\n'));
+  const html=run('abilitiesBody(actor)');
+  assert.ok(run('count')>50);
+  assert.ok(run('JSON.stringify(liveResources(actor))===effects&&known(actor).length===count'));
+  assert.match(run('abilityRef(origin)'),/^origem-regra:Inato:\d+$/);
+  assert.match(html,/data-ability-category="favorites"[\s\S]*minha-habilidade[\s\S]*data-ability-category="base"/);
+  assert.match(html,/data-ability-tone="origin"/);
+  assert.match(html,/<h4>Especialista em Combate<\/h4>/);
+  assert.match(html,/<h4>Especialista em Técnica<\/h4>/);
+  const moved=run("moveAbilityFavorite(actor.abilityFavorites,'minha-habilidade',selected.id).slice(-2).join('|')");
+  assert.equal(moved,run("'minha-habilidade|'+selected.id"));
+  run("actor.abilities=actor.abilities.filter(id=>id!==selected.id);reconcile(actor)");
+  assert.equal(run('actor.abilityFavorites.includes(selected.id)'),false);
+});
+
+test('aba vazia e catálogo por nível mantêm busca, categorias e controles originais',()=>{
+  const {run,node,click}=app();
+  run("const actor=fresh();state={sheets:[actor],active:actor.id};const knownForTest=known;known=()=>[]");
+  assert.match(run('abilitiesBody(actor)'),/0 habilidades na ficha/);
+  assert.doesNotMatch(run('abilitiesBody(actor)'),/data-ability-category="favorites"/);
+  run("known=knownForTest;actor.className='Especialista em Combate';actor.level=20");
+  node('#catq').value='';
+  click('catalog','Especialização');
+  assert.match(node('#dialogbody').innerHTML,/aria-label="Buscar habilidade"/);
+  const html=node('#catlist').innerHTML;
+  assert.match(html,/catalog-level-number" aria-hidden="true">02<\/span>[\s\S]*Habilidades de 2º nível/);
+  assert.match(html,/class="btn catalog-learn" data-act="learn"/);
+  assert.ok(html.indexOf('Habilidades de 2º nível')<html.indexOf('Habilidades de 4º nível'));
+  const example=run("Rules.abilities.find(x=>x.className===actor.className&&x.category==='Especialização'&&Rules.eligible(actor,x)).name");
+  node('#catq').value=example.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase();
+  run('catalogList({resetScroll:true})');
+  assert.ok(node('#catlist').innerHTML.includes(example));
+  assert.equal(node('#catlist').scrollTop,0);
+});
+
 test('Escudo cadastra e edita um ataque privado, e só dobra os dados-base no crítico',()=>{
   const ui=app(),{run,node,click,submit,requests}=ui;
   run(`const savedMasterAttacks=new Map();

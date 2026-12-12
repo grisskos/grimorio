@@ -193,15 +193,16 @@ function optionText(set,o){const full=bookData().texts[optKey(set,o.name)];retur
 function optionCard(a,key,set,o,acts=''){
   return '<div class="opt chosen"><div class="opthead"><strong>'+esc(o.name)+'</strong>'+acts+'</div>'+optionText(set,o)+'</div>';
 }
-function choiceBlock(a,x){
+function choiceBlock(a,x,suffix=''){
   const key=choiceKey(x),rule=ChoiceRules[key];if(!rule)return '';
   const set=OptionSets[rule.set],head=(t,extra='')=>'<div class="choicehead"><b>'+esc(t)+'</b>'+extra+'</div>'+(rule.hint?'<p class="choicehint">'+esc(rule.hint)+'</p>':'');
   if(rule.mode==='granted')return '<section class="choices granted">'+head(rule.title,'<span class="choicetag">Concedidas</span>')+rule.names.map(n=>optionCard(a,key,rule.set,optionOf(rule.set,n))).join('')+'</section>';
   if(rule.mode==='ref')return '<section class="choices ref"><details><summary>'+esc(rule.title)+' <span>'+set.opts.length+'</span></summary>'+(rule.hint?'<p class="choicehint">'+esc(rule.hint)+'</p>':'')+'<ul class="reflist">'+set.opts.map(([n,s])=>'<li><b>'+esc(n)+'</b> '+esc(s)+'</li>').join('')+'</ul></details></section>';
   const n=rule.count(a,ruleLevel(a,key));
   if(rule.mode==='slots'){
-    const vals=choiceList(a,key),inputs=Array.from({length:n},(_,i)=>'<input name="slot" value="'+esc(vals[i]||'')+'" maxlength="60" placeholder="'+esc(rule.label+' '+(i+1))+'" aria-label="'+esc(rule.label+' '+(i+1))+'"'+(key==='controlador-invocacoes-economicas'?' list="summonnames"':'')+'>').join('');
-    const datalist=key==='controlador-invocacoes-economicas'?'<datalist id="summonnames">'+(a.summons||[]).map(s=>'<option value="'+esc(s.name)+'">').join('')+'</datalist>':'';
+    const listId=key==='controlador-invocacoes-economicas'?'summonnames'+suffix:'';
+    const vals=choiceList(a,key),inputs=Array.from({length:n},(_,i)=>'<input name="slot" value="'+esc(vals[i]||'')+'" maxlength="60" placeholder="'+esc(rule.label+' '+(i+1))+'" aria-label="'+esc(rule.label+' '+(i+1))+'"'+(listId?' list="'+listId+'"':'')+'>').join('');
+    const datalist=listId?'<datalist id="'+listId+'">'+(a.summons||[]).map(s=>'<option value="'+esc(s.name)+'">').join('')+'</datalist>':'';
     return '<section class="choices slots">'+head(rule.title)+'<form class="choiceslots" data-key="'+esc(key)+'">'+inputs+datalist+'<button class="btn small">Salvar</button></form></section>';
   }
   const chosen=choiceList(a,key),shown=chosen.slice(0,Math.max(n,chosen.length)),left=n-chosen.length,taken=takenElsewhere(a,key,rule.set),px=abilityById(key),L=px?.className?Rules.classLevel(a,px.className):(Number(a.level)||1);
@@ -231,7 +232,15 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
   if(act!=='choose'&&act!=='unchoose'&&act!=='choicejump')return;
   e.preventDefault();const a=c();
-  if(act==='choicejump'){const st=choiceStatus(a);if(!st.first)return;tab='Habilidades';keepOpen=st.first;render();const el=document.querySelector('details.ability[data-key="'+CSS.escape(st.first)+'"]');el?.scrollIntoView({block:'center',behavior:'smooth'});el?.querySelector('.choices .add')?.focus({preventScroll:true});return}
+  if(act==='choicejump'){
+    const st=choiceStatus(a);if(!st.first)return;
+    tab='Habilidades';keepOpen=st.first;render();
+    const el=document.querySelector('details.ability[data-ability-place="sheet"][data-key="'+CSS.escape(st.first)+'"]');
+    revealAbilityCategory(el);
+    el?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    el?.querySelector('.choices .add')?.focus({preventScroll:true});
+    return;
+  }
   const i=b.dataset.v.indexOf('|'),key=b.dataset.v.slice(0,i),name=b.dataset.v.slice(i+1),rule=ChoiceRules[key];if(!rule)return;
   const list=choiceList(a,key);
   if(act==='choose'){
@@ -241,7 +250,8 @@ document.addEventListener('click',e=>{
   }else a.choices={...(a.choices||{}),[key]:list.filter(n=>n!==name)};
   if(key==='origem:Físico Amaldiçoado')a.shadowEyes=a.choices[key].includes('Olhos Sombrios');
   keepOpen=key;reconcile(a);save();render();notify((act==='choose'?'Escolhido: ':'Retirado: ')+name);
-  document.querySelector('details.ability[data-key="'+CSS.escape(key)+'"] .choices')?.scrollIntoView({block:'nearest'});
+  const place=b.closest?.('[data-ability-place]')?.dataset.abilityPlace||'sheet';
+  document.querySelector('details.ability[data-ability-place="'+place+'"][data-key="'+CSS.escape(key)+'"] .choices')?.scrollIntoView({block:'nearest'});
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f.classList?.contains('choiceslots'))return;e.preventDefault();

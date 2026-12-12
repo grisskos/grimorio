@@ -16,9 +16,12 @@ function originLabel(a){return a.origin===CUSTOM_ORIGIN?(customOrigin(a).name||'
 function applyCustomOrigin(a,d){if(d.origin===CUSTOM_ORIGIN)a.customOrigin={...customOrigin(a),name:String(d.customName||'').trim().slice(0,60)}}
 function traits(a){
  if(a.origin===CUSTOM_ORIGIN)return customOrigin(a).traits.filter(t=>(Number(t.level)||1)<=a.level).map(t=>({id:'origem-'+t.id,tid:t.id,name:t.name,description:t.description,level:Number(t.level)||1,category:'Origem',originCustom:true}));
- const list=[...(originTraits[a.origin]||[])],clan=originClan(a);
- if(clans[clan])list.push(clans[clan]);
- return list.filter(([, , ,lv=1])=>lv<=a.level).map(([name,description,page,level=1])=>({name,description,page,level,category:'Origem'}));
+ // As posições dos traços do livro são referências persistidas. Acrescente novos traços ao final da origem.
+ const list=(originTraits[a.origin]||[]).map((trait,i)=>({trait,favoriteId:'origem-regra:'+a.origin+':'+(i+1)}));
+ const clan=originClan(a);
+ if(clans[clan])list.push({trait:clans[clan],favoriteId:'origem-cla:'+clan});
+ return list.filter(({trait:[, , ,lv=1]})=>lv<=a.level).map(({trait:[name,description,page,level=1],favoriteId})=>
+   ({name,description,page,level,category:'Origem',favoriteId}));
 }
 function originPool(origin,clan){
  if(origin===CUSTOM_ORIGIN)return Rules.skills.map(s=>s.name);

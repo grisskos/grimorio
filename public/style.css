@@ -293,7 +293,7 @@ h1{font-size:clamp(38px,3.5vw,54px);line-height:.98;letter-spacing:-.015em}
 .skilltools+.abgroup{margin-top:4px}
 .abgroup-head{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:4px}
 .abgroup-head h3{font-size:19px;font-weight:700}
-.abgroup-head small,.catgroup h4 span{font:600 12px var(--ui);color:var(--muted);background:var(--paper-3);border-radius:999px;padding:1px 7px;vertical-align:2px;margin-left:3px}
+.abgroup-head small{font:600 12px var(--ui);color:var(--muted);background:var(--paper-3);border-radius:999px;padding:1px 7px;vertical-align:2px;margin-left:3px}
 .abgroup .empty{padding:10px 0 2px}
 .addto{color:var(--blood);border-color:var(--blood-line)}
 .addto:hover{background:var(--blood-l)}
@@ -532,8 +532,6 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 .cattab .count{font:600 12px var(--ui);background:var(--paper-3);color:var(--muted);border-radius:999px;padding:1px 7px;vertical-align:2px}
 .cattab[aria-selected=true] .count{background:var(--blood-l);color:var(--blood)}
 .cattab .count:empty{display:none}
-.catgroup h4{font:700 16px var(--display);color:var(--ink);margin:16px 0 4px;padding-bottom:4px;border-bottom:2px solid var(--ink)}
-.catgroup:first-child h4{margin-top:2px}
 .catalog{padding:12px 0;border-top:1px solid var(--line-2)}
 .catgroup h4+.catalog{border-top:0}
 .catalog h3{font-size:18px;font-weight:600}

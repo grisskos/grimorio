@@ -1,6 +1,6 @@
 /* Edição no próprio lugar: clicar em um valor da ficha (nome, atributo, nível, Defesa, máximos, níveis de aptidão, ofícios…)
    troca o valor por um campo ali mesmo. Enter ou sair do campo salva; Esc desfaz. Nenhuma janela é aberta. */
-let inlineKey=null;
+let inlineKey=null,inlineAbilityPlace=null;
 function skillLabel(a,name){
   if(name==='Ofício'){const n=(a?.oficios||[])[0];return n?'Ofício ('+n+')':'Ofício'}
   if(name==='Ofício 2'){const n=(a?.oficios||[])[1];return n?'Ofício ('+n+')':'Segundo ofício'}
@@ -27,9 +27,9 @@ const inlineDefs={
 };
 function inlineParts(key){const i=key.indexOf(':');return i<0?[key,undefined]:[key.slice(0,i),key.slice(i+1)]}
 // Valor exibido: um botão que vira campo ao ser clicado.
-function inl(key,display,cls='',extraLabel=''){
+function inl(key,display,cls='',extraLabel='',place=null){
   const [name,k]=inlineParts(key),def=inlineDefs[name],a=c(),label=def.label(a,k);
-  if(inlineKey===key){
+  if(inlineKey===key&&(place===null||place===(inlineAbilityPlace||'sheet'))){
     const id='inl-'+key.replace(/[^a-z0-9]/gi,'-');
     if(def.type==='select')return '<select id="'+id+'" class="inlinput '+cls+'" data-inline="'+esc(key)+'" aria-label="'+esc(label)+'">'+def.options(a,k).map(([v,l])=>'<option value="'+esc(v)+'" '+(String(v)===String(def.get(a,k))?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
     const num=def.type==='number',textNumber=num&&(def.signed||def.decimal?.(a,k));
@@ -40,7 +40,7 @@ function inl(key,display,cls='',extraLabel=''){
   return '<button type="button" class="inl '+cls+'" data-act="inline" data-v="'+esc(key)+'" title="Clique para editar: '+esc(label)+'">'+display+'<span class="sr-only">, editar '+esc(label)+extraLabel+'</span></button>';
 }
 function focusInline(){const el=document.querySelector('[data-inline]');if(!el)return;el.focus({preventScroll:true});if(el.select)el.select();el.scrollIntoView({block:'nearest'})}
-function openInline(key){const open=document.querySelector('[data-inline]');if(open)commitInline(open,false);inlineKey=key;render({keepBuffForm:key.startsWith('ext:')});focusInline()}
+function openInline(key,place){const open=document.querySelector('[data-inline]');if(open)commitInline(open,false);inlineKey=key;inlineAbilityPlace=place;render({keepBuffForm:key.startsWith('ext:')});focusInline()}
 function commitInline(el,rerender=true){
   const key=el.dataset.inline;if(!key||el.dataset.done)return;el.dataset.done='1';
   const [name,k]=inlineParts(key),def=inlineDefs[name],a=c();let v=el.value;
@@ -59,7 +59,7 @@ function commitInline(el,rerender=true){
 }
 function cancelInline(el){el.dataset.done='1';const key=inlineKey;inlineKey=null;render({keepBuffForm:key?.startsWith('ext:')});document.querySelector('[data-act="inline"][data-v="'+CSS.escape(key||'')+'"]')?.focus({preventScroll:true})}
 function notifyChoices(a){const pend=pendingChoices(a);notify((a.level?'Nível '+a.level:'')+(pend?' · '+(pend===1?'1 escolha pendente':pend+' escolhas pendentes'):''))}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act="inline"]');if(b)openInline(b.dataset.v)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act="inline"]');if(b)openInline(b.dataset.v,b.closest?.('[data-ability-place]')?.dataset.abilityPlace||null)});
 document.addEventListener('keydown',e=>{
   const el=e.target.closest?.('[data-inline]');if(!el)return;
   if(e.key==='Enter'){e.preventDefault();commitInline(el)}

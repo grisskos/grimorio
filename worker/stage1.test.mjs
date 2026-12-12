@@ -149,6 +149,25 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   assert.equal(latest().history[0].winner,'Atacante');
 });
 
+test('favoritos usam o mesmo documento revisado da ficha e continuam opcionais nos dados antigos',async t=>{
+  const api=withWorker(t),data=payload();
+  const old=await api.request('/api/characters',{method:'PUT',body:JSON.stringify(data)});
+  assert.equal(old.status,200);
+  data.revision=(await old.json()).revision;
+  const refs=['origem-regra:Inato:1','especialista-em-combate-assumir-postura','minha-habilidade'];
+  data.sheet.abilityFavorites=refs;
+  const saved=await api.request('/api/characters',{method:'PUT',body:JSON.stringify(data)});
+  assert.equal(saved.status,200);
+  const reader=await api.request('/api/characters?id='+data.sheet.id);
+  assert.deepEqual((await reader.json()).record.sheet.abilityFavorites,refs);
+  const admin=await api.request('/api/master/sheet?key='+key,{user:'mestre'});
+  assert.deepEqual((await admin.json()).sheet.abilityFavorites,refs);
+  data.revision=(await saved.json()).revision;
+  data.sheet.abilityFavorites=['repetida','repetida'];
+  const invalid=await api.request('/api/characters',{method:'PUT',body:JSON.stringify(data)});
+  assert.equal(invalid.status,400);
+});
+
 test('jogador e mestre gravam e leem ficha atual e técnica legada sem alterar os dados', async t=>{
   const api=withWorker(t), current=payload();
   current.sheet.techniques=[{id:'tecnica',name:'Atual',spells:[{id:'feitiço',name:'Feitiço',level:1,attack:{hit:'1d4',damage:'2d6'}}]}];

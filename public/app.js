@@ -71,38 +71,12 @@ function stats(a){
     button('attribute',icon('dice')+'<span>'+sign(testShown(a,m))+'</span>','attrroll'+(pen?' penalized':''),k,'Rolar '+Rules.attrs[k]+(pen?' (inclui −'+pen+' da alma)':''))+'</div>'}).join('')+'</div>';
 }
 function known(a){return [...traits(a),...Rules.abilities.filter(x=>x.category==='Base'?Rules.eligible(a,x):a.abilities.includes(x.id)),...a.custom.filter(x=>a.abilities.includes(x.id))]}
-const abilityKinds={'Especialização':['Habilidades de especialização','Especialização','scroll'],'Aptidão':['Aptidões amaldiçoadas','Aptidões','flame'],'Talento':['Talentos','Talentos','star']};
-const legendCats=['Melhoria','Lendária','Ápice'],legendGroups=['Melhorias superiores','Habilidades lendárias','Habilidades ápice'];
-function catalogKinds(a){return legendaryActive(a)?{...abilityKinds,'Lendário':['Níveis lendários','Lendárias','crown']}:abilityKinds}
 function abilityMeta(x){const lv=x.level||1,mc=x.className&&Rules.isMulti(c());if(x.category==='Base')return (mc?'Base de '+x.className:'Base')+' · Nível '+lv;if(x.category==='Origem')return x.originCustom?'Origem personalizada'+(lv>1?' · Nível '+lv:''):'Origem';if(x.category==='Personalizada')return 'Personalizada · Nível '+lv;
  if(legendCats.includes(x.category))return (x.group||legendGroups[legendCats.indexOf(x.category)])+' · Nível '+lv+(x.custom?' · personalizada':'');
  if(x.category==='Especialização')return (mc?x.className:'Especialização')+' · '+lv+'º nível'+(x.custom?' · personalizada':'');return x.category+' · '+(x.custom?'personalizada':x.group||'')+(lv>1?' · Nível '+lv:'')}
 function bookRef(x){return x.page?' <small class="bookref">'+(x.src?esc(x.src)+', ':'')+'p. '+esc(x.page)+'</small>':''}
 // Texto da habilidade: o integral do livro quando o PDF foi carregado; senão, o resumo.
 function abilityText(x,full=bookFull(x)){return full?'<div class="booktext">'+esc(full)+bookRef(x)+'</div>':'<p class="summary">'+esc(x.description)+bookRef(x)+'</p>'}
-function ability(a,x){
-  const req=Rules.requirements(a,x),ic=x.category==='Base'||x.category==='Origem'?'layers':x.category==='Personalizada'?'edit':legendCats.includes(x.category)?'crown':(abilityKinds[x.category]||[])[2]||'scroll';
-  const pick=x.pick&&a.abilities.includes(x.id)?'<p class="pickline">'+(x.pick==='attr'?'Atributo escolhido: ':'Perícia escolhida: ')+inl('pick:'+x.id,esc(x.pick==='attr'?(Rules.attrs[(a.picks||{})[x.id]]||'escolher'):(skillLabel(a,(a.picks||{})[x.id])||'escolher')),'pickval')+'</p>':'';
-  const ck=choiceKey(x),rule=ChoiceRules[ck],need=rule&&(!rule.mode||rule.mode==='pick')?rule.count(a,ruleLevel(a,ck))-choiceList(a,ck).length:0;
-  const open=inlineKey==='pick:'+x.id||keepOpen===x.id||keepOpen===ck?' open':'',full=bookFull(x),counter=abilityCounter(a,ck);
-  const uses=counter?'<span class="ability-use-count">'+availableAbilityUses(counter)+'/'+counter.max+' usos</span>':'';
-  return '<details class="ability'+(need>0?' needchoice':'')+'" data-key="'+esc(ck)+'"'+sheetEntryAttr('ability',ck)+open+'><summary><span class="iconbox">'+icon(ic)+'</span><span><span class="micro">'+esc(abilityMeta(x))+'</span><strong>'+esc(x.name)+'</strong></span>'+uses+(need>0?'<span class="abpend">'+(need===1?'1 escolha':need+' escolhas')+'</span>':'')+'</summary><div class="detail">'+abilityText(x,full)+pick+choiceBlock(a,x)+(x.pre&&!full?'<p class="prereq">Pré-requisito: '+esc(x.pre)+'</p>':'')+(req.length?'<p class="unmet">Falta: '+esc(req.join(', '))+'</p>':'')+
-    abilityUseControls(ck,counter)+
-    '<div class="detailacts">'+button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name)+(x.originCustom?button('cotraitedit',icon('edit')+'Editar','btn small',x.tid)+button('cotraitremove','Remover','btn small quiet',x.tid):'')+(!['Base','Origem'].includes(x.category)?button('forget','Retirar da ficha','btn small quiet',x.id):'')+
-    (a.custom.includes(x)?customAbilityActions(x,'sheet'):'')+'</div></div></details>'}
-function abilitiesBody(a){
-  const list=known(a),restricted=a.className==='Restringido',progress=abilityProgress(a);
-  const group=(title,items,kind,empty,cls)=>'<section class="abgroup '+(cls||({'Especialização':'ab-spec','Aptidão':'ab-apt','Talento':'ab-tal','Lendário':'ab-legend'}[kind]||'ab-base'))+'"><div class="abgroup-head"><h3>'+title+' <small>'+items.length+'</small></h3>'+(kind?button('catalog',icon('plus'),'tiny addto',kind,'Adicionar em '+title.toLowerCase()):'')+'</div>'+(items.length?items.map(x=>ability(a,x)).join(''):'<p class="empty">'+empty+'</p>')+'</section>';
-  const legend=list.filter(x=>legendCats.includes(x.category));
-  return abilityProgressCard(a,progress)+bookPanel()+'<div class="skilltools"><span class="count">'+list.length+' habilidades na ficha</span>'+button('catalog',icon('plus')+'Adicionar','add')+'</div>'+
-    (a.origin===CUSTOM_ORIGIN?customOriginCard(a):'')+group('Habilidades base',list.filter(x=>x.category==='Base'||x.category==='Origem'),'','Nenhuma habilidade base neste nível.')+
-    group(abilityKinds['Especialização'][0],list.filter(x=>x.category==='Especialização'),'Especialização','Nenhuma habilidade de especialização escolhida.')+
-    group(abilityKinds['Aptidão'][0],list.filter(x=>x.category==='Aptidão'),'Aptidão',restricted?'Restringidos não recebem aptidões amaldiçoadas.':'Nenhuma aptidão escolhida.')+
-    group(abilityKinds['Talento'][0],list.filter(x=>x.category==='Talento'),'Talento','Nenhum talento escolhido.')+
-    (legendaryActive(a)||legend.length?group('Níveis lendários',legend,legendaryActive(a)?'Lendário':'','Melhorias superiores chegam nos níveis ímpares a partir do 21º; habilidades lendárias, nos pares a partir do 22º.'):'')+
-    (list.some(x=>x.category==='Personalizada')?group('Personalizadas',list.filter(x=>x.category==='Personalizada'),'',''):'')+
-    levelHistory(a,progress);
-}
 function advToggle(cls=''){return '<div class="advtoggle '+cls+'" role="group" aria-label="Vantagem nos testes de d20">'+[['desvantagem','Desvantagem','minus'],['normal','Normal',''],['vantagem','Vantagem','plus']].map(([k,l,i])=>'<button type="button" data-act="advmode" data-v="'+k+'" aria-pressed="'+(advMode===k)+'" class="adv-'+k+'">'+(i?icon(i):'')+l+'</button>').join('')+'</div>'}
 function tabBody(a){
   if(tab==='Ataques')return attacksBody(a);if(tab==='Habilidades')return abilitiesBody(a);if(tab==='Buffs')return buffBody(a);
@@ -232,44 +206,7 @@ function editor(a,isNew=false){
   (isNew?'':'<details><summary>Retrato</summary><div class="form topgap" id="portrait-settings">'+portraitSettings(a)+'</div></details>')+
   '<button class="add" type="submit">'+(isNew?'Criar ficha':'Salvar alterações')+'</button></div>'+(isNew?creationRollPanel():'')+'</form>',{creation:isNew})}
 function sheets(){openModal('Minhas fichas',state.sheets.map(a=>button('switch','<span class="thumb">'+portraitArt(a,true)+'</span><span class="sheetinfo"><b>'+esc(a.name)+'</b><small>'+esc(a.kind)+' · '+esc(classLabel(a))+' · Nível '+esc(a.level)+'</small></span>','sheetpick',a.id)).join('')+button('new',icon('plus')+'Nova ficha','add'))}
-let catTab='Especialização';
-const catOrder={'Aptidão':['Aura','Controle e Leitura','Domínio','Barreira','Energia Reversa','Especiais'],'Talento':['Gerais','De origem','Guia do Narrador'],'Lendário':legendGroups};
 const fold=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLocaleLowerCase();
-function catalog(kind){
-  const a=c(),kinds=catalogKinds(a);
-  if(kinds[kind])catTab=kind;
-  if(!kinds[catTab])catTab='Especialização';
-  openModal('Adicionar habilidade','<div class="cattabs'+(kinds['Lendário']?' four':'')+'" role="tablist" aria-label="Tipo de habilidade">'+
-    Object.entries(kinds).map(([k,v])=>'<button type="button" role="tab" class="cattab" data-act="cattab" data-v="'+k+'" aria-selected="'+(k===catTab)+'">'+v[1]+' <span class="count" data-count="'+k+'"></span></button>').join('')+
-    '</div><div class="filters"><input id="catq" placeholder="Buscar habilidade" aria-label="Buscar habilidade" autocomplete="off"></div>'+
-    '<div class="skilltools"><label class="lockedtoggle"><input id="locked" type="checkbox"> Ver bloqueadas</label>'+
-    (a.custom.length?button('custommanage','Gerenciar personalizadas','btn'):'')+
-    button('custom',icon('plus')+'Personalizada','btn')+'</div><div id="catlist" role="tabpanel"></div>');
-  catalogList();
-}
-function catalogPool(a,kind){const cats=kind==='Lendário'?legendCats:[kind];return [...Rules.abilities,...a.custom].filter(x=>cats.includes(x.category)&&(!x.className||Rules.classLevel(a,x.className)>0)&&!a.abilities.includes(x.id))}
-function catalogCard(a,x,from='catalog'){
-  const custom=a.custom.includes(x),req=Rules.requirements(a,x),full=bookFull(x),managing=from==='manage';
-  const meta=managing?abilityMeta(x):[catTab!=='Especialização'&&x.level>1?'Nível '+x.level:'',custom?'Personalizada':'',x.page?(x.src?x.src+', ':'')+'p. '+x.page:''].filter(Boolean).join(' · ');
-  const learn=!managing&&!req.length?button('learn','Adicionar à ficha','btn',x.id):'';
-  const actions=custom?'<div class="detailacts">'+learn+customAbilityActions(x,from)+'</div>':learn;
-  return '<div class="catalog'+(req.length?' locked':'')+'">'+(meta?micro(esc(meta)):'')+'<h3>'+esc(x.name)+'</h3>'+
-    (full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>')+(x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+
-    (managing?'<small>'+(a.abilities.includes(x.id)?'Na ficha':'Fora da ficha')+'</small>':'')+
-    (req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':'')+actions+'</div>';
-}
-function catalogList(){
-  const a=c(),kinds=catalogKinds(a),q=fold($('#catq').value.trim()),locked=$('#locked').checked,match=x=>fold(x.name).includes(q);
-  document.querySelectorAll('.cattab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===catTab)));
-  document.querySelectorAll('[data-count]').forEach(el=>{el.textContent=catalogPool(a,el.dataset.count).filter(x=>Rules.eligible(a,x)&&match(x)).length});
-  const items=catalogPool(a,catTab).filter(x=>match(x)&&(locked||Rules.eligible(a,x)));
-  const mc=Rules.isMulti(a),key=x=>catTab==='Especialização'?(mc?(x.className||a.className)+'|':'')+(x.level||1):(x.custom?'Personalizadas':x.group||'Personalizadas');
-  const num=k=>Number(String(k).split('|').pop()),keys=[...new Set(items.map(key))].sort((m,n)=>catTab==='Especialização'?(String(m).split('|')[0]===String(n).split('|')[0]?num(m)-num(n):String(m).localeCompare(String(n),'pt-BR')):((catOrder[catTab].indexOf(m)+1||99)-(catOrder[catTab].indexOf(n)+1||99)));
-  let html=keys.map(k=>{const rows=items.filter(x=>key(x)===k);return '<section class="catgroup"><h4>'+(catTab==='Especialização'?(String(k).includes('|')?esc(String(k).split('|')[0])+' · habilidades de '+num(k)+'º nível':'Habilidades de '+k+'º nível'):esc(k))+' <span>'+rows.length+'</span></h4>'+rows.map(x=>catalogCard(a,x)).join('')+'</section>'}).join('');
-  if(!html){const other=Object.keys(kinds).filter(k=>k!==catTab).map(k=>[k,catalogPool(a,k).filter(x=>match(x)&&(locked||Rules.eligible(a,x))).length]).filter(([,n])=>n);
-    html='<p class="empty">'+(q?'Nenhum resultado em '+kinds[catTab][1].toLowerCase()+'.':catTab==='Aptidão'&&a.className==='Restringido'?'Restringidos não recebem aptidões amaldiçoadas.':catTab==='Lendário'&&a.level<21?'As melhorias superiores começam no 21º nível.':'Nenhuma habilidade disponível agora.')+(locked||(catTab==='Aptidão'&&a.className==='Restringido')?'':' Marque “Ver bloqueadas” para ver as que ainda têm requisitos.')+'</p>'+(other.length?'<div class="entryactions">'+other.map(([k,n])=>button('cattab',kinds[k][1]+' ('+n+')','',k)).join('')+'</div>':'')}
-  $('#catlist').innerHTML=html;
-}
 function customAbilityActions(x,from){
   const key=from+'/'+x.id;
   return button('customedit',icon('edit')+'Editar','btn small',key,'Editar '+x.name)+
@@ -366,6 +303,7 @@ function storeRollFor(a,result){a.history.unshift(result);a.history=a.history.sl
 function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c();lastRoll=result;if(a)storeRollFor(a,result);render();showRoll(a,lastRoll)}
 function reconcile(a){
   if(a.multi?.length)a.multi=Rules.normalizeMulti(a);
+  if(a.abilityFavorites?.length)pruneAbilityFavorites(a);
   const r=liveResources(a);
   a.spent=clamp(Number(a.spent)||0,0,r.pe);
   a.damage=clamp(Number(a.damage)||0,0,Number.MAX_SAFE_INTEGER);
@@ -387,7 +325,7 @@ case 'level':{const top=maxLevel(a),level=Number(a.level)||1,next=clamp(level+Nu
 case 'resource':{const [type,value]=v.split(':'),delta=Number(value),res=adjustResource(a,type,delta<0?'sub':'add',Math.abs(delta));resFlash={id:a.id,t:type,delta:res.after.cur-res.before.cur,temp:res.after.temp-res.before.temp};save();render();break}
 case 'tab':if(v!=='Perícias'||tab!==v)skillTrainingFor=null;tab=v;render();break;
 case 'trainings':skillTrainingFor=skillTrainingFor===a.id?null:a.id;render();break;
-case 'catalog':catalog(v);break;case 'cattab':if(catalogKinds(a)[v]){catTab=v;catalogList()}break;
+case 'catalog':catalog(v);break;case 'cattab':if(Object.hasOwn(catalogKinds(a),v)){catTab=v;catalogList({resetScroll:true})}break;
 case 'custom':customForm(a);break;
 case 'custommanage':customAbilityCatalog(a);break;
 case 'customback':returnFromCustom(a,v);break;
@@ -403,9 +341,9 @@ case 'customremove':{
 case 'learn':{const x=[...Rules.abilities,...a.custom].find(i=>i.id===v);if(x&&Rules.eligible(a,x)&&!a.abilities.includes(v))a.abilities.push(v);reconcile(a);save();render();catalogList();notify('Habilidade adicionada'+(x?.pick?': escolha '+(x.pick==='attr'?'o atributo':'a perícia')+' na habilidade':''));break}
 case 'forget':a.abilities=a.abilities.filter(i=>i!==v);if(a.picks)delete a.picks[v];reconcile(a);save();render();notify('Habilidade retirada da ficha');break;
 }});
-document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList();if(e.target.id==='skillsearch'){search=e.target.value;$('#skillrows').innerHTML=skillRows(c())}if(e.target.id==='notes'){c().notes=e.target.value;save()}});
+document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true});if(e.target.id==='skillsearch'){search=e.target.value;$('#skillrows').innerHTML=skillRows(c())}if(e.target.id==='notes'){c().notes=e.target.value;save()}});
 document.addEventListener('change',e=>{
-  if(e.target.id==='locked')catalogList();
+  if(e.target.id==='locked')catalogList({resetScroll:true});
   if(e.target.form?.id==='custom'&&e.target.name==='category'){
     const input=e.target.form.elements.level,min=customAbilityMin(e.target.value);
     input.min=String(min);
