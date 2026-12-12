@@ -39,8 +39,12 @@ export const arenaLayout = String.raw`
         <button class="arena-quiet arena-admin" type="button" id="batch">Simular 1.000 vezes</button>
         <button class="arena-quiet arena-admin" type="button" id="last-result" hidden>Ver último resultado</button>
       </div>
-      <p id="batchout" role="status" class="arena-hint"></p>
+      <p id="batchout" role="status" class="sr-only"></p>
     </div>
+    <section class="arena-surface arena-batch arena-admin" id="batch-report" aria-labelledby="batch-heading" hidden>
+      <h2 id="batch-heading">1.000 confrontos simulados</h2>
+      <div id="batch-chart" class="arena-batch-chart"></div>
+    </section>
   </section>
   <div id="editors" class="arena-admin" hidden><div id="Aeditor" hidden></div><div id="Beditor" hidden></div></div>
   <section class="arena-victory" id="report" aria-labelledby="arena-report" hidden>

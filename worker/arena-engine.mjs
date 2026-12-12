@@ -220,6 +220,7 @@ function update(persist = true) {
     $('context').value.trim() ? 'Com contexto' : ''
   ].filter(Boolean).join(' · ');
   $('batchout').textContent = '';
+  $('batch-report').hidden = true;
   if (persist) save();
 }
 
@@ -364,6 +365,41 @@ function downloadArena(name,content,type) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function arenaElement(tag, cls, value) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (value !== undefined) el.textContent = value;
+  return el;
+}
+
+function renderBatch(side, wins, theoretical) {
+  const observed = wins / 1000, diff = (observed - theoretical) * 100;
+  const delta = Math.abs(diff) < .05 ? '0,0 p.p.' : (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1).replace('.', ',') + ' p.p.';
+  const row = arenaElement('article','arena-batch-row');
+  row.dataset.side = side;
+  const head = arenaElement('div','arena-section-head');
+  head.append(arenaElement('h3','',fighterName(side)), arenaElement('strong','',wins + (wins === 1 ? ' vitória' : ' vitórias')));
+  const chart = arenaElement('div','arena-batch-bars');
+  for (const [title,percent,style] of [['Observada',observed,'observed'],['Teórica',theoretical,'theoretical']]) {
+    const line = arenaElement('div','arena-batch-line');
+    const meter = arenaElement('div','arena-batch-meter ' + style), fill = arenaElement('i');
+    fill.style.width = (percent * 100) + '%';
+    meter.append(fill);
+    line.append(arenaElement('span','',title), arenaElement('b','',fmt(percent)), meter);
+    chart.append(line);
+  }
+  row.append(head,chart,arenaElement('p','arena-batch-delta','Diferença de ' + delta));
+  return row;
+}
+function runBatch() {
+  const {p} = chances();
+  let wins = 0;
+  for (let trial = 0; trial < 1000; trial++) if (Math.random() < p) wins++;
+  $('batchout').textContent = fighterName('A') + ': ' + wins + ' vitórias · ' + fighterName('B') + ': ' + (1000 - wins) + ' vitórias';
+  $('batch-chart').replaceChildren(renderBatch('A',wins,p),renderBatch('B',1000 - wins,1 - p));
+  $('batch-report').hidden = false;
+  revealAt('batch-report');
+}
 
 function start(raw) {
   restore(raw);
@@ -385,13 +421,7 @@ function start(raw) {
     backToSetup();
     fight();
   };
-  $('batch').onclick = () => {
-    const {p} = chances();
-    let wins = 0;
-    for (let trial = 0; trial < 1000; trial++) if (Math.random() < p) wins++;
-    $('batchout').textContent = fighterName('A') + ': ' + wins + ' vitórias · ' +
-      fighterName('B') + ': ' + (1000 - wins) + ' vitórias';
-  };
+  $('batch').onclick = runBatch;
   $('swap').onclick = () => {
     [fighters.A, fighters.B] = [fighters.B, fighters.A];
     if ($('allow').value !== 'both') $('allow').value = $('allow').value === 'A' ? 'B' : 'A';

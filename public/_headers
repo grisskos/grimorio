@@ -10,7 +10,7 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-Y3QDZaZPxH3vmyyiegLCzVsZuVcFqsdrNiI44WeSKpQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
 /mestre/arena/
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-Y3QDZaZPxH3vmyyiegLCzVsZuVcFqsdrNiI44WeSKpQ=' 'sha256-ZoYg+qhtLBH6VNm5gm+AvgcQp/L5L2hcvoXyoZNN+Y8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-Y3QDZaZPxH3vmyyiegLCzVsZuVcFqsdrNiI44WeSKpQ=' 'sha256-Y/dky6cBIDnYM00lRUfl3f972w6SQyJevJ0czXkOwGk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
 /*.woff2
   Access-Control-Allow-Origin: *

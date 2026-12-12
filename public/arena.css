@@ -104,6 +104,18 @@ html[data-theme=dark] .arena-favorite[data-side]{color:var(--arena-side,var(--ar
 .arena-primary{background:var(--arena-crimson);color:#fff;border:1px solid var(--arena-crimson);min-height:41px;padding:7px 20px;font:700 19px/1.15 var(--display)}
 .arena-primary:hover{background:#b92039;border-color:#f06778}
 .arena-prognosis [role=status]{margin-top:8px}
+.arena-batch{margin-top:8px}
+.arena-batch-chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin-top:9px}
+.arena-batch-row{min-width:0;padding:10px;border:1px solid var(--arena-edge);border-left:3px solid var(--arena-side);border-radius:5px;background:var(--arena-inset)}
+.arena-batch-row h3{font-size:18px;overflow-wrap:anywhere}
+.arena-batch-row .arena-section-head strong{font-size:13px}
+.arena-batch-bars{display:grid;gap:7px;margin:8px 0}
+.arena-batch-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px;font-size:12px;color:var(--arena-muted)}
+.arena-batch-line>b{color:var(--arena-ink)}
+.arena-batch-meter{grid-column:1/-1;height:6px;overflow:hidden;border-radius:99px;background:var(--arena-edge)}
+.arena-batch-meter i{height:100%;display:block;background:var(--arena-side)}
+.arena-batch-meter.theoretical i{opacity:.58}
+.arena-batch-delta{font-size:13px;color:var(--arena-muted)}
 .arena-motion{display:flex;align-items:center;gap:7px;margin-top:10px;color:var(--arena-muted);font-size:13px}
 .arena-motion input{accent-color:var(--arena-crimson)}
 .arena-board[data-screen=clash] .arena-fighter{animation:arena-charge 1.72s ease both}
@@ -195,6 +207,7 @@ html[data-theme=dark] .arena-favorite[data-side]{color:var(--arena-side,var(--ar
   .arena-odds>div{display:grid;gap:2px}
   .arena-odds>div:last-child{justify-items:end}
   .arena-fields{gap:8px;grid-template-columns:minmax(0,1fr)}
+  .arena-batch-chart{grid-template-columns:minmax(0,1fr)}
   .arena-victory-stage{grid-template-columns:minmax(0,.73fr) minmax(0,1fr);min-height:230px}
   .arena-victory-values{gap:7px 12px;margin-top:12px}
   .arena-victory-values dd{font-size:23px}

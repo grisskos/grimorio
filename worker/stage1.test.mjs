@@ -138,6 +138,8 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   at('fight').onclick();
   at('batch').onclick();
   assert.match(at('batchout').textContent,/Atacante: 1000 vitórias/);
+  assert.equal(at('batch-chart').children.length,2);
+  assert.equal(at('batch-chart').children[0].children[2].textContent,'Diferença de 0,0 p.p.');
   let saved=latest();
   assert.equal(saved.history[0].winner,'Atacante');
   assert.equal(saved.history[0].chance,'100.0%');
