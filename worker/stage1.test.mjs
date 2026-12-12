@@ -94,11 +94,12 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   const api=withWorker(t),response=await api.request('/api/master/arena',{user:'mestre'});
   const html=await response.text(),script=html.match(/<script>([\s\S]+)<\/script>/)[1];
   function element(){
-    return {value:'',style:{},dataset:{},children:[],removeAttribute(){delete this.src},
+    return {value:'',style:{},dataset:{},children:[],setAttribute(key,value){this[key]=value},removeAttribute(){delete this.src},
+      get firstElementChild(){return this.children[0]},
       append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}};
   }
   function browser(saved=null,reduce=true){
-    const nodes=new Map(),messages=[],timers=new Map();
+    const nodes=new Map(),messages=[],timers=new Map(),listeners=[];
     let rolls=0;
     const document={createElement:element,documentElement:element(),getElementById(id){
       if(!nodes.has(id))nodes.set(id,element());
@@ -111,14 +112,15 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
     vm.runInNewContext(script,{document,parent,ResizeObserver,Math:math,
       setTimeout(fn,delay){timers.set(delay,fn);return delay},clearTimeout(id){timers.delete(id)},
       window:{matchMedia:()=>({matches:reduce}),addEventListener(event,load){
-      if(event!=='message')return;
-      load({source:{},data:{type:'grimorio-arena:load'}});
-      load({source:parent,data:{type:'grimorio-arena:load',state:saved,dark:true}});
-      assert.equal(document.documentElement.dataset.theme,'dark');
-      load({source:parent,data:{type:'grimorio-arena:theme',dark:false}});
-      assert.equal(document.documentElement.dataset.theme,undefined);
+      if(event==='message')listeners.push(load);
     }}});
-    return {at:document.getElementById,messages,timers,rolls:()=>rolls};
+    const emit=(type,payload,source=parent)=>listeners.forEach(load=>load({source,data:{type,...payload}}));
+    emit('grimorio-arena:load',{},{});
+    emit('grimorio-arena:load',{state:saved,dark:true});
+    assert.equal(document.documentElement.dataset.theme,'dark');
+    emit('grimorio-arena:theme',{dark:false});
+    assert.equal(document.documentElement.dataset.theme,undefined);
+    return {at:document.getElementById,messages,timers,rolls:()=>rolls,emit};
   }
   const {at,messages}=browser();
   const latest=()=>JSON.parse(messages.findLast(message=>message.type==='grimorio-arena:save').state);
@@ -169,6 +171,17 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   assert.equal(animated.at('board').dataset.screen,'victory');
   assert.equal(animated.at('report').dataset.victory,'balanced');
   assert.equal(animated.timers.size,0);
+  const catalog=browser();catalog.at('catalog').open=true;catalog.at('catalog').ontoggle();
+  const request=catalog.messages.at(-1);
+  assert.equal(request.operation,'list');
+  const entry={id:'a',name:'Sirius',rank:'Veterano',power:92,bonus:15,desc:'',campaign:'Mesa',favorite:true};
+  catalog.emit('grimorio-arena:catalog-result',{request:request.request,entries:[entry]});
+  await Promise.resolve();
+  catalog.at('catalog-list').children[0].children[1].children[0].onclick();
+  assert.equal(catalog.at('Anamecard').textContent,'Sirius');
+  catalog.at('Aname').value='Mudança temporária';catalog.at('Aname').oninput();
+  assert.equal(entry.name,'Sirius');
+  assert.equal(catalog.at('catalog-list').children[0].children[0].children[1].children[0].textContent,'Sirius');
 });
 
 test('favoritos usam o mesmo documento revisado da ficha e continuam opcionais nos dados antigos',async t=>{

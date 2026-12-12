@@ -100,6 +100,28 @@ export const arenaLayout = String.raw`
       </dl>
     </details>
   </details>
+  <details class="arena-surface arena-disclosure arena-admin" id="catalog">
+    <summary><span>Catálogo de combatentes</span><span class="arena-plus" aria-hidden="true"></span></summary>
+    <div class="arena-catalog-tools">
+      <div class="arena-actions">
+        <button class="arena-quiet" type="button" id="catalog-new">Cadastrar combatente</button>
+        <button class="arena-quiet" type="button" id="catalog-export">Exportar catálogo</button>
+        <button class="arena-quiet" type="button" id="catalog-import">Importar catálogo</button>
+        <input type="file" accept=".json,application/json" id="catalog-import-file" hidden>
+      </div>
+      <div class="arena-fields arena-catalog-filters">
+        <label for="catalog-search">Buscar por nome<input id="catalog-search" type="search" autocomplete="off"></label>
+        <label for="catalog-campaign">Campanha<select id="catalog-campaign"><option value="">Todas</option></select></label>
+        <label for="catalog-sort">Ordenação<select id="catalog-sort">
+          <option value="power-desc">Maior poder</option><option value="power-asc">Menor poder</option><option value="name">Nome</option>
+        </select></label>
+        <label class="arena-filter-check"><input id="catalog-favorites" type="checkbox"> Somente favoritos</label>
+      </div>
+    </div>
+    <p class="arena-hint" id="catalog-status" role="status"></p>
+    <div id="catalog-editor" hidden></div>
+    <div class="arena-catalog-grid" id="catalog-list"></div>
+  </details>
   <section class="arena-surface arena-admin" aria-labelledby="arena-history">
     <div class="arena-section-head">
       <h2 id="arena-history">Histórico</h2>

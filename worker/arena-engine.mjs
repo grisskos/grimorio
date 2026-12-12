@@ -1,4 +1,6 @@
-export const arenaScript = String.raw`
+import {arenaCatalogScript} from './arena-catalog.mjs';
+
+export const arenaScript = arenaCatalogScript + String.raw`
 const $ = id => document.getElementById(id);
 const sides = ['A', 'B'];
 const portraits = Object.fromEntries(Array.from($('portraits').content.querySelectorAll('img'),
@@ -119,11 +121,16 @@ function bindFighter(side) {
     '<h2>Combatente ' + side + '</h2><button class="arena-quiet" type="button" id="' + side + 'done">Concluir edição</button></div>' +
     '<div class="arena-fields">' + fighterInputs(side) + '</div><div class="arena-actions arena-editor-actions">' +
     '<button class="arena-quiet" type="button" id="' + side + 'change">Alterar retrato</button>' +
-    '<button class="arena-quiet" type="button" id="' + side + 'remove">Remover retrato</button></div></section>';
+    '<button class="arena-quiet" type="button" id="' + side + 'remove">Remover retrato</button>' +
+    '<button class="arena-quiet" type="button" id="' + side + 'catalog">Salvar no catálogo</button></div></section>';
   at('portrait').onclick = at('change').onclick = () => at('file').click();
   at('edit').onclick = () => setEditor(editingSide === side ? null : side);
   at('done').onclick = () => { setEditor(); at('edit').focus?.({preventScroll:true}); revealAt('stage'); };
-  at('remove').onclick = () => { entry.img = ''; update(); };
+  at('remove').onclick = () => { at('file-status').portraitTicket = null; entry.img = ''; update(); };
+  at('catalog').onclick = () => {
+    setEditor();
+    openCatalogEditor(catalogDraft({...entry}));
+  };
   for (const field of fighterFields) {
     const input = at(field);
     input.value = entry[field];
@@ -138,37 +145,40 @@ function bindFighter(side) {
   };
 }
 
-function loadPortrait(side, file) {
-  if (!file) return;
-  const entry = fighters[side], status = $(side + 'file-status');
+function preparePortrait(file) {
   if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 8000000) {
-    status.textContent = 'Use uma imagem PNG, JPEG, WebP ou GIF de até 8 MB.';
-    return;
+    return Promise.reject(Error('Use uma imagem PNG, JPEG, WebP ou GIF de até 8 MB.'));
   }
-  const image = new Image(), source = URL.createObjectURL(file);
-  image.onload = () => {
-    URL.revokeObjectURL(source);
-    if (fighters[side] !== entry) return;
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 700 / image.width, 700 / image.height);
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext('2d');
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const portrait = canvas.toDataURL('image/jpeg', .8);
-    if (!safePortrait(portrait)) {
-      status.textContent = 'A imagem ficou grande demais para guardar neste navegador.';
-      return;
-    }
+  return new Promise((resolve,reject) => {
+    const image = new Image(), source = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(source);
+      try {
+        const canvas = document.createElement('canvas'),scale = Math.min(1,700 / image.width,700 / image.height);
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+        const data = canvas.toDataURL('image/jpeg',.8);
+        if (!safePortrait(data)) throw Error('A imagem ficou grande demais para guardar neste navegador.');
+        resolve(data);
+      } catch (error) { reject(error); }
+    };
+    image.onerror = () => { URL.revokeObjectURL(source); reject(Error('Não foi possível abrir esta imagem.')); };
+    image.src = source;
+  });
+}
+async function loadPortrait(side, file) {
+  if (!file) return;
+  const entry = fighters[side], status = $(side + 'file-status'), ticket = Symbol();
+  status.portraitTicket = ticket;
+  const current = () => fighters[side] === entry && status.portraitTicket === ticket;
+  try {
+    const portrait = await preparePortrait(file);
+    if (!current()) return;
     entry.img = portrait;
     status.textContent = '';
     update();
-  };
-  image.onerror = () => {
-    URL.revokeObjectURL(source);
-    status.textContent = 'Não foi possível abrir esta imagem.';
-  };
-  image.src = source;
+  } catch (error) { if (current()) status.textContent = error.message; }
 }
 
 function chances() {
@@ -450,6 +460,7 @@ function start(raw) {
     downloadArena('arena-relato.txt', report, 'text/plain');
   };
   $('victory-seal').innerHTML = arenaSeal;
+  startArenaCatalog();
   setScreen('setup');
   renderHistory();
   renderResult();

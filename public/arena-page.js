@@ -1,6 +1,8 @@
 const $=selector=>document.querySelector(selector);
 const masterPage=true;
 let account='',authenticated=false,arenaFrame=null,savedArena=null;
+let arenaDatabase=null;
+let arenaCatalogQueue=Promise.resolve();
 const arenaKey=()=> 'grimorio-arena-v1:'+account;
 const darkTheme=()=>document.documentElement.dataset.theme==='dark';
 try{if(!localStorage.getItem('grimorio-tema'))applyTheme(true,false)}catch{}
@@ -64,9 +66,97 @@ async function startAccount(){
   await loadArena();
 }
 
+function openArenaDatabase(){
+  if(!arenaDatabase)arenaDatabase=new Promise((resolve,reject)=>{
+    const request=indexedDB.open('grimorio-arena-local',1);
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      db.createObjectStore('catalog',{keyPath:['owner','id']}).createIndex('owner','owner');
+      db.createObjectStore('history',{keyPath:'owner'});
+    };
+    request.onsuccess=()=>{
+      const db=request.result;
+      db.onversionchange=()=>{db.close();arenaDatabase=null};
+      resolve(db);
+    };
+    request.onerror=()=>reject(request.error);
+  }).catch(error=>{arenaDatabase=null;throw error});
+  return arenaDatabase;
+}
+async function arenaTransaction(store,mode,work){
+  const db=await openArenaDatabase();
+  return new Promise((resolve,reject)=>{
+    const transaction=db.transaction(store,mode);
+    const result=work(transaction.objectStore(store));
+    transaction.oncomplete=()=>resolve(result?.result);
+    transaction.onabort=transaction.onerror=()=>reject(transaction.error);
+  });
+}
+const arenaCatalogId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const listArenaCatalog=owner=>arenaTransaction('catalog','readonly',store=>store.index('owner').getAll(owner));
+
+function arenaCatalogRecord(input){
+  if(!input||typeof input!=='object'||typeof input.name!=='string'||!input.name.trim())throw Error('Informe o nome do combatente.');
+  const value=Number(input.power);
+  if(!Number.isInteger(value)||value<1||value>99999)throw Error('Informe um poder inteiro de 1 a 99.999.');
+  const text=(key,length)=>typeof input[key]==='string'?input[key].trim().slice(0,length):'';
+  const img=typeof input.img==='string'&&input.img.length<=300000&&
+    /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(input.img)?input.img:'';
+  return {name:text('name',100),rank:text('rank',100),power:value,
+    bonus:[-30,-15,0,15,30,60].includes(Number(input.bonus))?Number(input.bonus):0,
+    desc:text('desc',2000),campaign:text('campaign',100),favorite:input.favorite===true,img};
+}
+async function updateArenaCatalog(owner,operation,entry){
+  if(operation==='list')return;
+  if(operation==='import'){
+    if(entry?.version!==1||!Array.isArray(entry.combatants))throw Error('Escolha um backup do catálogo da Arena.');
+    const imported=entry.combatants.map(raw=>({id:arenaCatalogId.test(raw?.id)?raw.id:'',...arenaCatalogRecord(raw)}));
+    await arenaTransaction('catalog','readwrite',store=>{
+      const found=store.index('owner').getAllKeys(owner);
+      found.onsuccess=()=>{
+        const used=new Set(found.result.map(([,id])=>id));
+        for(const row of imported){
+          const id=row.id&&!used.has(row.id)?row.id:crypto.randomUUID();
+          used.add(id);store.put({...row,owner,id});
+        }
+      };
+    });
+    return;
+  }
+  if(operation==='save'){
+    const record=arenaCatalogRecord(entry);
+    const id=arenaCatalogId.test(entry.id)?entry.id:crypto.randomUUID();
+    await arenaTransaction('catalog','readwrite',store=>store.put({...record,owner,id}));
+    return;
+  }
+  if(operation==='delete'&&arenaCatalogId.test(entry?.id)){
+    await arenaTransaction('catalog','readwrite',store=>store.delete([owner,entry.id]));
+    return;
+  }
+  throw Error('Ação inválida no catálogo.');
+}
+async function handleArenaCatalog(frame,owner,data){
+  const respond=result=>{
+    if(authenticated&&arenaFrame?.contentWindow===frame&&account===owner){
+      frame.postMessage({type:'grimorio-arena:catalog-result',request:data.request,...result},'*');
+    }
+  };
+  try{
+    await updateArenaCatalog(owner,data.operation,data.entry);
+    const entries=(await listArenaCatalog(owner)).map(({owner,...record})=>record);
+    respond({entries});
+  }catch(error){
+    respond({error:error instanceof DOMException?'Não foi possível acessar o catálogo neste navegador.':error.message||'Não foi possível salvar o catálogo.'});
+  }
+}
+
 window.addEventListener('message',event=>{
   if(!authenticated||!arenaFrame||event.origin!=='null'||event.source!==arenaFrame.contentWindow)return;
   const data=event.data;
+  if(data?.type==='grimorio-arena:catalog'&&Number.isSafeInteger(data.request)){
+    const frame=event.source,owner=account;
+    arenaCatalogQueue=arenaCatalogQueue.then(()=>handleArenaCatalog(frame,owner,data));
+  }
   if(data?.type==='grimorio-arena:ready'){
     arenaFrame.contentWindow.postMessage({type:'grimorio-arena:load',state:savedArena,dark:darkTheme()},'*');
   }
