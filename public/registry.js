@@ -119,7 +119,7 @@ function registryAnnex(a,tab,interactive){
   if(tab==='identity')return edit+registryIdentification(a,data)+registryClassification(a);
   if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
   if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
-    (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>';
+    (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>'+registryTimeline(a,interactive);
   return '<p class="registry-empty">Nenhum vínculo pessoal registrado.</p>';
 }
 

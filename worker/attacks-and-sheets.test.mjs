@@ -330,6 +330,21 @@ test('Registro reutiliza nome, retrato e classificação da ficha e mantém os d
   assert.match(a.node('#main').innerHTML,/Sem assinatura/);
 });
 
+test('a cronologia permite períodos livres, ordenação e exclusão intencionais',()=>{
+  const a=app();
+  a.run("const actor=fresh();state={sheets:[actor],active:actor.id};location.hash='#registro';render()");
+  a.click('registrytab','history');
+  const sheet=a.run('actor.id'),form={id:'registryeventform',dataset:{sheet,id:''}};
+  a.submit({...form,data:{title:'Despertar',period:'Durante a infância',session:'0',category:'awakening',description:'**Primeiro sinal**'}});
+  a.submit({...form,data:{title:'Missão',period:'Depois do inverno',session:'3',category:'mission'}});
+  const id=a.run('actor.registry.events[1].id');a.click('registryeventearlier',id);
+  assert.equal(a.run('actor.registry.events[0].title'),'Missão');
+  assert.match(a.node('#main').innerHTML,/Sessão 0[\s\S]*<strong>Primeiro sinal<\/strong>/);
+  a.click('registryeventconfirm',id);
+  assert.equal(a.run('actor.registry.events.length'),1);
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+});
+
 test('busca da ficha usa acentos, descrições e tipos para localizar entradas existentes',()=>{
   const a=app();
   a.run(`

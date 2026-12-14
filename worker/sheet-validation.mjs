@@ -40,6 +40,11 @@ const domain=fields({...entry, ...bookArt,themeColor, guaranteed:domainEffect,
 const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack,
   favorite:value=>typeof value==='boolean',bookCategory:value=>['ofensiva','defensiva','mobilidade','reacao','controle','postura'].includes(value)});
 const martialStyle = fields({...entry,...bookArt,basics:string, techniques:list(martialTechnique)});
+const registryEventCategories=new Set(['origin','training','mission','combat','achievement','loss','awakening','revelation','personal','other']);
+const registryEvent=value=>fields({period:textUpTo(140),description:textUpTo(6000),category:category=>registryEventCategories.has(category),
+  session:session=>Number.isInteger(session)&&session>=0&&session<=999999})(value)&&
+  string(value.id)&&idPattern.test(value.id)&&textUpTo(120)(value.title)&&Boolean(value.title.trim());
+const registryEvents=value=>Array.isArray(value)&&value.length<=120&&value.every(registryEvent)&&new Set(value.map(entry=>entry.id)).size===value.length;
 const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
 const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,
   target:textUpTo(120),reach:textUpTo(60),area:textUpTo(60),duration:textUpTo(60),damageType:textUpTo(60),
@@ -123,7 +128,7 @@ const sheetFields = fields({
     scars:textUpTo(2000),appearance:textUpTo(6000),fears:textUpTo(6000),personality:textUpTo(6000),motivations:textUpTo(6000),
     goals:textUpTo(6000),convictions:textUpTo(6000),ideals:textUpTo(6000),flaws:textUpTo(6000),likes:textUpTo(6000),
     dislikes:textUpTo(6000),habits:textUpTo(6000),vulnerabilities:textUpTo(6000),quote:textUpTo(500),story:textUpTo(12000),
-    photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000}),
+    photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,events:registryEvents}),
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),
