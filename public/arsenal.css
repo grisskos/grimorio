@@ -64,6 +64,20 @@
 .arsenal-quick-drawer{padding:5px 0}
 .arsenal-quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .arsenal-quick button{overflow-wrap:anywhere;text-align:left}
+.arsenal-view-switch{margin-inline-start:auto;display:flex;flex-wrap:wrap;gap:4px}
+.arsenal-view-switch [aria-pressed=true]{border-color:var(--blood);color:var(--ink);background:var(--paper-2)}
+.arsenal-gallery-art{display:none}
+[data-arsenal-mode=gallery] .arsenal-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px;align-items:start}
+[data-arsenal-mode=gallery] .arsenal-item{margin-top:0}
+[data-arsenal-mode=gallery] .arsenal-item:has(details[open]){grid-column:1/-1}
+[data-arsenal-mode=gallery] .arsenal-item>details>summary{grid-template-columns:minmax(0,1fr) auto;align-items:start;padding:7px 9px 11px;gap:7px;min-height:168px}
+[data-arsenal-mode=gallery] .arsenal-item .arsenal-item-icon{display:none}
+[data-arsenal-mode=gallery] .arsenal-gallery-art{position:relative;isolation:isolate;display:grid;place-items:center;grid-column:1/-1;height:110px;border-radius:4px;overflow:hidden;
+  color:var(--item-ink);background:radial-gradient(ellipse at 50% 72%,color-mix(in srgb,var(--category) 20%,transparent),transparent 66%),repeating-linear-gradient(136deg,transparent 0 23px,color-mix(in srgb,var(--category) 15%,transparent) 24px,transparent 25px 39px),var(--paper-2)}
+[data-arsenal-mode=gallery] .arsenal-gallery-art>.ico{width:47px;height:47px;stroke-width:1.3}
+[data-arsenal-mode=gallery] .arsenal-item>details>summary>.arsenal-state{grid-column:1;grid-row:3;justify-self:start}
+[data-arsenal-mode=gallery] .arsenal-item>details>summary>.skill-book-expand{grid-column:2;grid-row:2}
+[data-arsenal-mode=gallery] .arsenal-star{top:10px;right:12px;background:var(--white)}
 @media(max-width:510px){.arsenal-item>details>summary{grid-template-columns:auto minmax(0,1fr) auto}.arsenal-item>details>summary>.arsenal-state{grid-column:2;justify-self:start}.arsenal-item>details>summary>.skill-book-expand{grid-row:1;grid-column:3}}
 @media(max-width:790px){.arsenal-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.arsenal-intro .intro-right{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:2px 0 5px}.arsenal-intro .intro-right>a{flex:none}}

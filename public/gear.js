@@ -277,14 +277,6 @@ function gearShortValue(a,x){
   if(t==='escudo')return 'RD '+shieldStats(x).rd;
   return '';
 }
-function gearSummary(a,x){
-  const t=typeOf(x),load=x.carried===false?'Guardado':fmt(Number(x.slots??1)*Number(x.qty??1))+' esp.';
-  if(t==='arma'){const st=weaponStats(a,x);return (Equip.parseDice(st.dice)?st.dice+(st.flatTotal?'+'+st.flatTotal:'')+' · ':'')+load}
-  if(t==='armadura'){const u=uniformStats(x);return armorBonusLabel(x)+' +'+(u.def+u.rd)+(x.equipped?' · vestindo':'')+' · '+load}
-  if(t==='escudo')return 'RD '+shieldStats(x).rd+(x.equipped?' · empunhando':'')+' · '+load;
-  if(t==='consumivel')return (x.qty??1)+' un. · '+load;
-  return (Number(x.qty)>1?x.qty+'× · ':'')+load;
-}
 function enchantList(type,x){
   const list=Equip.enchantments[type]||[],rows=(x.enchant||[]).map(n=>list.find(e=>e.name===n)).filter(Boolean);
   const uniq=(x.unique||[]);
@@ -322,7 +314,7 @@ function gearRow(a,x){
   const actions=gearActions(a,x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
     button('gearcopy','Duplicar','skill-book-quiet',x.id)+button('entryremove','Remover','linkbtn',x.id);
   return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'">'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
-    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
+    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+'</span><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
     '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
     '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
