@@ -1,5 +1,30 @@
 const registryFields=[['age','Idade',64],['scars','Cicatrizes',2000],['fears','Medos',2000],
   ['personality','Personalidade',2000],['story','História',12000]];
+const registryDefaultColor='#962C25';
+const registryEmblems={grimorio:['Grimório',''],barreira:['Barreira','layers'],escudo:['Escudo','shield'],olho:['Olho','SAB'],estrela:['Estrela','star'],cristal:['Cristal','gem']};
+
+function registryDocumentNumber(a){
+  let hash=2166136261;
+  for(const char of String(a.id||''))hash=Math.imul(hash^char.codePointAt(0),16777619);
+  return (hash>>>0).toString(16).toUpperCase().padStart(8,'0');
+}
+function registryBrand(campaign){
+  const brand=campaign?.registryBrand||{};
+  const color=typeof brand.color==='string'&&/^#[0-9a-f]{6}$/i.test(brand.color)?brand.color.toUpperCase():registryDefaultColor;
+  return {...brand,color};
+}
+function registryEmblem(brand){
+  const entry=Object.hasOwn(registryEmblems,brand.emblem)?registryEmblems[brand.emblem]:registryEmblems.grimorio;
+  return entry[1]?icon(entry[1]):seal;
+}
+function registryHeader(a,campaign,brand,annex=''){
+  return '<header class="registry-header"><div class="registry-headline"><span class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</span><div>'+
+    '<p class="registry-kind">'+esc(brand.name||'Arquivo de Feiticeiros')+'</p><h1 id="registry-title">Registro</h1>'+
+    (brand.subtitle?'<p class="registry-subtitle">'+esc(brand.subtitle)+'</p>':'')+'</div></div>'+
+    '<div class="registry-issue">'+(campaign?.name?'<p class="registry-campaign"><span>Campanha</span><b>'+esc(campaign.name)+'</b></p>':'')+
+    '<p><span>Documento nº</span> <b>'+registryDocumentNumber(a)+'</b></p><p class="registry-clearance">'+esc(brand.classification||'Acesso restrito')+'</p>'+
+    (annex?'<p>'+esc(annex)+'</p>':'')+'</div></header>';
+}
 
 function registryText(value){
   return typeof value==='string'&&value.trim()?'<p>'+esc(value)+'</p>':'<p class="registry-empty">Sem registro</p>';
@@ -7,6 +32,7 @@ function registryText(value){
 
 function renderRegistry(a){
   const data=a.registry||{},campaign=sheetCampaign(a),portrait=portraitOf(a);
+  const brand=registryBrand(campaign);
   const origin=originLabel(a)||'Sem registro',clan=originClan(a),classes=classEntries(a);
   const style=Rules.isRestricted(a)?martialStyles(a)[0]?.name:'';
   const classification='<aside class="registry-note" aria-label="Anotação sobre a origem e a especialização"><dl>'+
@@ -16,9 +42,7 @@ function renderRegistry(a){
     (style?'<dt>Técnica marcial</dt><dd>'+esc(style)+'</dd>':'')+'</dl></aside>';
   $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Registro do personagem">'+
     '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+button('registryedit',icon('edit')+'Editar registro','btn')+'</nav>'+
-    '<article class="registry-paper" aria-labelledby="registry-title"><header class="registry-header"><div>'+
-    '<p class="registry-kind">'+esc(a.kind||'Personagem')+'</p><h1 id="registry-title">Registro</h1></div>'+
-    (campaign?'<p class="registry-campaign"><span>Campanha</span><b>'+esc(campaign.name)+'</b></p>':'')+'</header>'+
+    '<article class="registry-paper" aria-labelledby="registry-title" style="--reg-brand:'+brand.color+'">'+registryHeader(a,campaign,brand)+
     '<div class="registry-grid"><section class="registry-identity" aria-label="Identificação"><dl>'+
     '<dt>Nome</dt><dd class="registry-name">'+esc(a.name)+'</dd><dt>Idade</dt><dd class="registry-age">'+
     (data.age?esc(data.age):'<span class="registry-empty">Sem registro</span>')+'</dd></dl></section>'+
@@ -28,7 +52,7 @@ function renderRegistry(a){
     classification+'</div><section class="registry-history"><h2>História</h2>'+registryText(data.story)+'</section>'+
     '<footer class="registry-footer"><div class="registry-signature"><span>Assinado por</span>'+
     (campaign?.registrySigner?'<b class="registry-autograph">'+esc(campaign.registrySigner)+'</b>':'<b class="registry-empty">Sem assinatura</b>')+
-    '</div><div class="registry-seal" aria-hidden="true">'+seal+'</div></footer></article></div>';
+    '</div><div class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</div></footer></article></div>';
 }
 
 function registryForm(a){
