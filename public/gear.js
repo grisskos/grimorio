@@ -1,5 +1,7 @@
 /* Equipamentos por tipo: arma (tabela do livro), armadura (uniforme), escudo, acessório e outros itens. */
-const gearTypes=[['arma','Arma','Armas','target'],['armadura','Armadura','Armaduras','shield'],['escudo','Escudo','Escudos','shield'],['acessorio','Acessório','Acessórios','star'],['consumivel','Consumível','Consumíveis','heart'],['item','Outro item','Outros itens','folder']];
+const gearTypes=[['arma','Arma','Armas','sword'],['armadura','Armadura','Armaduras','shield'],['escudo','Escudo','Escudos','shieldhalf'],
+  ['amaldicoada','Ferramenta amaldiçoada','Ferramentas amaldiçoadas','wand'],['consumivel','Consumível','Consumíveis','heart'],
+  ['acessorio','Acessório','Acessórios','star'],['ferramenta','Ferramenta','Ferramentas','gear'],['item','Outro item','Diversos','folder']];
 const typeOf=x=>gearTypes.some(t=>t[0]===x?.type)?x.type:'item';
 const gearTypeInfo=t=>gearTypes.find(x=>x[0]===t)||gearTypes.at(-1);
 const findWeapon=name=>Equip.weapons.find(w=>w.name===name);
@@ -92,7 +94,7 @@ function draftToItem(d,type){
   if(type==='armadura')Object.assign(item,{protection:d.protection==='rd'?'rd':'ca',mod:Equip.uniforms[d.mod]?d.mod:'comum',equipped:d.equipped,grade:d.grade,enchant:d.enchant,unique:d.unique});
   if(type==='escudo')Object.assign(item,{shield:Equip.shields[d.shield]?d.shield:'leve',equipped:d.equipped,grade:d.grade,enchant:d.enchant,unique:d.unique});
   if(type==='acessorio'){const o=findAccessory(d.base);Object.assign(item,{base:o?o.name:'',effect:String(d.effect||'').trim()})}
-  if(type==='item')Object.assign(item,{grade:d.grade,kind:String(d.kind||'').trim(),effect:String(d.effect||'').trim()});
+  if(['item','ferramenta','amaldicoada'].includes(type))Object.assign(item,{grade:d.grade,kind:String(d.kind||'').trim(),effect:String(d.effect||'').trim()});
   return item;
 }
 // Propriedades efetivas da arma: as do livro, as extras marcadas e as de texto livre.
@@ -208,6 +210,14 @@ document.addEventListener('click',e=>{
   if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
+  if(act==='gearcopy'){
+    const x=a?.gear?.find(o=>o.id===b.dataset.v);if(!x)return;
+    const item={...structuredClone(x),id:uid(),name:String(x.name).slice(0,90)+' · Cópia',qty:1,equipped:false};
+    delete item.favorite;
+    const old=inventory(a),next=inventory({...a,gear:[...a.gear,item]});
+    if(next.used>next.max&&next.used>old.used){notify('A cópia excederia a carga máxima.');return}
+    a.gear.push(item);save();render();focusArsenalItem(item.id);notify('Item duplicado');
+  }
   if(act==='gearequip'){
     const x=(a?.gear||[]).find(o=>o.id===b.dataset.v);
     if(!x||x.carried===false||!['arma','armadura','escudo'].includes(typeOf(x)))return;
@@ -253,7 +263,15 @@ function gearMeta(x){
   if(t==='escudo')return 'Escudo · '+(Equip.shields[x.shield]||Equip.shields.leve).name+g;
   if(t==='acessorio'){const o=findAccessory(x.base);return 'Acessório'+(o?' · custo '+o.cost:'')}
   if(t==='consumivel')return 'Consumível';
-  return 'Item'+(x.kind?' · '+x.kind:'')+g;
+  return gearTypeInfo(t)[1]+(x.kind?' · '+x.kind:'')+g;
+}
+function gearItemState(x){return x.carried===false?'Guardado':x.equipped===true?'Em uso':'Carregado'}
+function gearShortValue(a,x){
+  const t=typeOf(x);
+  if(t==='arma'){const st=weaponStats(a,x);return Equip.parseDice(st.dice)?damageLine(a,x,st):''}
+  if(t==='armadura'){const u=uniformStats(x);return sign(u.def+u.rd)+' '+armorBonusLabel(x)}
+  if(t==='escudo')return 'RD '+shieldStats(x).rd;
+  return '';
 }
 function gearSummary(a,x){
   const t=typeOf(x),load=x.carried===false?'Guardado':fmt(Number(x.slots??1)*Number(x.qty??1))+' esp.';
@@ -295,8 +313,16 @@ function gearActions(a,x){
   return '';
 }
 function gearRow(a,x){
-  const t=typeOf(x);
-  return '<details class="ability entryrow gearrow"'+sheetEntryAttr('gear',x.id)+' data-id="'+esc(x.id)+'" data-name="'+esc(String(x.name).toLocaleLowerCase())+'"><summary><span class="iconbox">'+icon(gearTypeInfo(t)[3])+'</span><span class="gearname"><span class="micro">'+esc(gearMeta(x))+'</span><strong>'+esc(x.name)+'</strong></span><small>'+esc(gearSummary(a,x))+'</small></summary><div class="detail">'+gearDetail(a,x)+'<div class="entryactions">'+gearActions(a,x)+button('entryedit','Editar','',x.id)+button('entryremove','Remover','',x.id)+'</div></div></details>';
+  const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1));
+  const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
+  const actions=gearActions(a,x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
+    button('gearcopy','Duplicar','skill-book-quiet',x.id)+button('entryremove','Remover','linkbtn',x.id);
+  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"><details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
+    ' data-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name))+'"><summary><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
+    '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
+    '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
+    '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
+    gearDetail(a,x)+bookCardActions(actions,tools)+'</div></details></article>';
 }
 function gearBody(a){
   const rows=a.gear||[];

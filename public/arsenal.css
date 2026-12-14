@@ -28,5 +28,22 @@
 .arsenal-readouts>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:5px 0;color:var(--ink-2);font-size:.86rem}
 .arsenal-readouts dd{margin:0;color:var(--ink);font:700 1rem var(--display)}
 .arsenal-load>details{margin-top:10px}
+.arsenal-item{--category:#a6afbf;--grade:var(--category);--item-ink:color-mix(in srgb,var(--category) 43%,var(--ink));position:relative;background:var(--white);border:1px solid var(--line);border-inline-start:3px solid var(--grade);border-radius:7px;margin-top:7px;min-width:0}
+[data-gear-category=arma]{--category:#e45463}[data-gear-category=armadura],[data-gear-category=escudo]{--category:#8fa9eb}
+[data-gear-category=amaldicoada]{--category:#a886e5}[data-gear-category=consumivel]{--category:#80c5ac}[data-gear-category=acessorio]{--category:#b99ae5}[data-gear-category=ferramenta]{--category:#e79462}
+[data-gear-grade="1"]{--grade:#a6afbf}[data-gear-grade="2"]{--grade:#80c5ac}[data-gear-grade="3"]{--grade:#8fa9eb}[data-gear-grade="4"]{--grade:#b99ae5}[data-gear-grade="5"]{--grade:#ff5365}
+.arsenal-item[data-gear-grade="5"]{background:linear-gradient(110deg,color-mix(in srgb,var(--grade) 7%,var(--white)),var(--white) 62%)}
+.arsenal-item[data-gear-grade="5"] summary{background:repeating-linear-gradient(134deg,transparent 0 19px,color-mix(in srgb,var(--grade) 6%,transparent) 20px 21px,transparent 22px 38px)}
+.arsenal-item>details>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px 11px;padding:10px 12px;color:var(--ink)}
+.arsenal-item-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:5px;background:color-mix(in srgb,var(--category) 14%,var(--white));color:var(--item-ink)}
+.arsenal-item-title{min-width:0;display:grid;gap:3px}
+.arsenal-item-title>strong{font:700 1.09rem/1.15 var(--session-ui);overflow-wrap:anywhere}
+.arsenal-item-summary,.arsenal-item-facts{display:flex;flex-wrap:wrap;gap:3px 9px;color:var(--ink-2);font:500 .83rem/1.3 var(--session-ui)}
+.arsenal-item-summary>span+span::before{content:'·';margin-inline-end:6px;color:var(--ink-2)}
+.arsenal-grade{color:color-mix(in srgb,var(--grade) 45%,var(--ink));font-weight:750}
+.arsenal-state{font-size:.78rem;color:var(--ink-2);padding:3px 5px;background:var(--paper-2);border-radius:4px}
+.arsenal-item-detail{padding:13px 15px 16px;border-top:1px solid var(--line)}
+.arsenal-item-facts{padding-bottom:8px}.arsenal-item-facts b{color:var(--ink)}
+@media(max-width:510px){.arsenal-item>details>summary{grid-template-columns:auto minmax(0,1fr) auto}.arsenal-item>details>summary>.arsenal-state{grid-column:2;justify-self:start}.arsenal-item>details>summary>.skill-book-expand{grid-row:1;grid-column:3}}
 @media(max-width:790px){.arsenal-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.arsenal-intro .intro-right{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:2px 0 5px}.arsenal-intro .intro-right>a{flex:none}}
