@@ -1,0 +1,6 @@
+.arsenal-page{min-width:0}
+.arsenal-layout{display:grid;grid-template-columns:minmax(255px, .7fr) minmax(0, 2fr);gap:18px;align-items:start}
+.arsenal-sidebar{display:grid;gap:14px;min-width:0}
+.arsenal-inventory{min-width:0}
+@media(max-width:790px){.arsenal-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){.arsenal-intro .intro-right{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:2px 0 5px}.arsenal-intro .intro-right>a{flex:none}}

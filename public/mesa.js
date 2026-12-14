@@ -99,8 +99,7 @@ function renderCharacterPage(a,page){
   if(page==='Técnica marcial')return renderMartialPage(a);
   if(page==='Invocações')return renderSummonsPage(a);
   if(page==='Técnica')return renderTechniquePage(a);
-  const gear=page==='Equipamentos',heading=gear?'Equipamentos':'Técnica';
-  $('#main').innerHTML='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>'+heading+'</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,gear?'equipamentos':'tecnica')+'</div></div><div class="booklayout"><div class="col">'+loadPanel(a)+wornPanel(a)+'</div><div class="col"><section class="panel pad">'+sectionBody(a,page)+'</section></div></div>';
+  if(page==='Equipamentos')return renderArsenal(a);
 }
 window.addEventListener('hashchange',()=>{
   if(gmEdit?.inlineRelations){gmExit();return}
