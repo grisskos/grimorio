@@ -85,6 +85,7 @@ function install(sheet,portrait,campaign,{draft=false}={}){
 function copyConflict(sheet){
   const copy={...sheet,id:uid(),name:sheet.name+' (cópia recuperada)'};
   if(!permitted){delete copy.soulMaxLoss;delete copy.soulMaxBonus}
+  if(!permitted&&copy.registry?.status){copy.registry={...copy.registry};delete copy.registry.status}
   if(copy.relationships&&!permitted)copy.relationships=copy.relationships.filter(relation=>relation.kind!=='npc'||relation.personal)
     .map(relation=>{
       const preserved={...relation,points:['neutral','neutral','neutral']};

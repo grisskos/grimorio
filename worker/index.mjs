@@ -29,6 +29,7 @@ const soulAbilityIds=new Set(['melhoria-de-alma','melhoria-de-alma-2','conscienc
 function sheetMetadata(record){
   const metadata=owlbearMetadata(record);
   for(const field of soulMaxFields)if(record.sheet?.[field])metadata[field]=String(record.sheet[field]);
+  if(record.sheet?.registry?.status)metadata.registryStatus=record.sheet.registry.status;
   return metadata;
 }
 async function readJson(request){
@@ -162,6 +163,10 @@ export default {async fetch(request,env,ctx){
       if(!current||current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
       previousSheet=(await current.json()).sheet;
       if(!restoreBookCovers(sheet,previousSheet,retainedBookCovers,isBookCover))return reply({},400);
+    }
+    if(!gm&&(current?.customMetadata?.registryStatus||'')!==(sheet.registry?.status||'')){
+      if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+      return reply({error:'Somente o mestre pode alterar a situação cadastral.'},403);
     }
     if(soulMaxChanged(current?.customMetadata,sheet)){
       if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);

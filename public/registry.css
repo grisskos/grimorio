@@ -45,7 +45,7 @@
 .registry-tab { border: 1px solid var(--reg-line,#c8c5be); border-radius: 6px 6px 0 0; padding: 8px clamp(10px, 2vw, 18px); color: #3d3732; background: #e6e2d9; font: 700 14px/1.3 'Courier Prime','Courier New',monospace }
 .registry-tab:hover { background: #f0eee9 }
 .registry-tab[aria-selected="true"] { position: relative; z-index: 1; color: #81271f; background: #faf9f5; border-bottom-color: #faf9f5; box-shadow: inset 0 3px #962c25 }
-.registry-section-tools { display: flex; justify-content: flex-end; margin-block: 7px 12px }
+.registry-section-tools { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin-block: 7px 12px }
 .registry-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 1px dotted currentColor; border-radius: 3px; color: var(--reg-accent); background: transparent; font: 700 13px/1.25 var(--reg-type) }
 .registry-quiet:hover { background: var(--reg-note) }
 .registry-paper {
@@ -105,6 +105,14 @@
 .registry-data-lines>div, .registry-appearance>div { border-top: 1px solid var(--reg-line); padding: 7px 0 }
 .registry-data-lines dd, .registry-appearance dd { white-space: pre-wrap }
 .registry-appearance { grid-area: appearance }
+.registry-status { --status-ink: #52524f; color: var(--status-ink); border: 3px double currentColor; width: fit-content; max-width: 100%; padding: 4px 8px 3px; margin: 10px 0 4px; transform: rotate(-2deg); font: 700 .82em/1.2 var(--reg-type); text-transform: uppercase; letter-spacing: .075em }
+.registry-status[data-registry-status="active"] { --status-ink: #235b39 }
+.registry-status[data-registry-status="training"] { --status-ink: #285485 }
+.registry-status[data-registry-status="missing"] { --status-ink: #8c481c }
+.registry-status[data-registry-status="retired"] { --status-ink: #454f58 }
+.registry-status[data-registry-status="deceased"] { --status-ink: #741f29 }
+.registry-status[data-registry-status="fugitive"] { --status-ink: #a62627 }
+.registry-status[data-registry-status="suspended"] { --status-ink: #684076 }
 .registry-photo {
   grid-area: portrait;
   border: 1px solid var(--reg-line); background: var(--reg-photo); padding: 7px;

@@ -135,7 +135,7 @@ const sheetFields = fields({
     goals:textUpTo(6000),convictions:textUpTo(6000),ideals:textUpTo(6000),flaws:textUpTo(6000),likes:textUpTo(6000),
     dislikes:textUpTo(6000),habits:textUpTo(6000),vulnerabilities:textUpTo(6000),quote:textUpTo(500),story:textUpTo(12000),
     photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
-    events:registryEvents,links:registryLinks}),
+    events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)}),
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),

@@ -19,6 +19,9 @@ function registryView(a){
 }
 function registryLeave(){registryActiveView=null}
 const registryPhotoFilters={bw:'Preto e branco',original:'Colorido original',sepia:'Sépia'};
+const registryStatuses={active:'Em atividade',training:'Em formação',away:'Afastado',missing:'Desaparecido',retired:'Aposentado',
+  deceased:'Falecido',fugitive:'Foragido',suspended:'Suspenso',unknown:'Situação desconhecida'};
+const canEditRegistryStatus=()=>typeof permitted!=='undefined'&&permitted===true;
 const registryDefaultColor='#962C25';
 const registryEmblems={grimorio:['Grimório',''],barreira:['Barreira','layers'],escudo:['Escudo','shield'],olho:['Olho','SAB'],estrela:['Estrela','star'],cristal:['Cristal','gem']};
 
@@ -97,7 +100,8 @@ function registryIdentification(a,data){
   const entry=([key,label])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(data[key])+'</dd></div>';
   return '<div class="registry-grid"><section class="registry-identity" aria-label="Identificação"><span class="registry-caption">Identificação pessoal</span>'+
     '<h2 class="registry-name">'+esc(a.name)+'</h2><dl class="registry-data-lines"><div><dt>Nível</dt><dd>'+esc(a.level||1)+'</dd></div>'+
-    (a.kind?'<div><dt>Tipo</dt><dd>'+esc(a.kind)+'</dd></div>':'')+entries.filter(([, , ,long])=>!long).map(entry).join('')+'</dl></section>'+
+    (a.kind?'<div><dt>Tipo</dt><dd>'+esc(a.kind)+'</dd></div>':'')+entries.filter(([, , ,long])=>!long).map(entry).join('')+'</dl>'+
+    (Object.hasOwn(registryStatuses,data.status)?'<p class="registry-status" data-registry-status="'+data.status+'">'+registryStatuses[data.status]+'</p>':'')+'</section>'+
     '<figure class="registry-photo" data-portrait-filter="'+photoFilter+'">'+(portrait?portraitArt(a):'<div class="registry-no-photo">'+icon('user')+'</div>')+
     '<figcaption>'+(portrait?'Fotografia de identificação':'Sem retrato')+'</figcaption></figure>'+
     (entries.some(([, , ,long])=>long)?'<dl class="registry-appearance">'+entries.filter(([, , ,long])=>long).map(entry).join('')+'</dl>':'')+'</div>';
@@ -115,7 +119,8 @@ function registryClassification(a){
 
 function registryAnnex(a,tab,interactive){
   const data=a.registry||{};
-  const edit=registrySections[tab]&&interactive?'<div class="registry-section-tools">'+registryEditButton(tab)+'</div>':'';
+  const edit=registrySections[tab]&&interactive?'<div class="registry-section-tools">'+registryEditButton(tab)+
+    (tab==='identity'&&canEditRegistryStatus()?button('registrystatus','Situação cadastral','registry-quiet'):'')+'</div>':'';
   if(tab==='identity')return edit+registryIdentification(a,data)+registryClassification(a);
   if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
   if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
@@ -162,6 +167,11 @@ document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-act]'),a=c();
   if(!btn?.dataset.act?.startsWith('registry')||!a||characterPage()!=='Registro')return;
   if(btn.dataset.act==='registryedit')registryForm(a,btn.dataset.v||'identity');
+  if(btn.dataset.act==='registrystatus'&&canEditRegistryStatus()){
+    openModal('Situação cadastral','<form id="registrystatusform" class="form" data-sheet="'+esc(a.id)+'"><label>Situação<select name="status">'+
+      registryOptions({'':'Sem carimbo',...registryStatuses},a.registry?.status||'')+'</select></label>'+
+      '<div class="entryactions">'+button('close','Cancelar','btn')+'<button class="add" type="submit">Salvar situação</button></div></form>');
+  }
   if(btn.dataset.act==='registrytab'&&!dialog.open&&Object.hasOwn(registryTabs,btn.dataset.v)){
     registryView(a).tab=btn.dataset.v;
     render();$('#registry-tabs [aria-selected="true"]')?.focus?.({preventScroll:true});
@@ -177,6 +187,14 @@ document.addEventListener('keydown',e=>{
 });
 
 document.addEventListener('submit',e=>{
+  if(e.target.id==='registrystatusform'){
+    e.preventDefault();const a=c(),form=e.target;
+    if(a?.id!==form.dataset.sheet||characterPage()!=='Registro'||!canEditRegistryStatus())return;
+    const status=String(new FormData(form).get('status')||''),next={...a.registry};
+    if(status&&!Object.hasOwn(registryStatuses,status))return;
+    if(status)next.status=status;else delete next.status;
+    const changed=registryCommit(a,next);dialog.close();render();if(changed)notify('Situação registrada.');return;
+  }
   const form=e.target;if(form.id!=='registryform')return;
   e.preventDefault();
   const a=c();if(a?.id!==form.dataset.sheet||characterPage()!=='Registro')return;
