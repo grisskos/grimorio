@@ -7,6 +7,7 @@ import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
 import {gearImage, validGearImage} from './gear-images.mjs';
+import {tracksArtifactIntegrity, validArtifactTransition} from './artifacts.mjs';
 import {readPrivateRegistry, savePrivateRegistry} from './registry.mjs';
 import {tableRolls} from './table-rolls.mjs';
 import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled,tableRollPublisher} from './realtime.mjs';
@@ -32,6 +33,7 @@ function sheetMetadata(record){
   const metadata=owlbearMetadata(record);
   for(const field of soulMaxFields)if(record.sheet?.[field])metadata[field]=String(record.sheet[field]);
   if(record.sheet?.registry?.status)metadata.registryStatus=record.sheet.registry.status;
+  if(tracksArtifactIntegrity(record.sheet))metadata.artifactIntegrity='1';
   return metadata;
 }
 async function readJson(request){
@@ -166,17 +168,25 @@ export default {async fetch(request,env,ctx){
     if(!sameOrigin())return reply({},403);
     const [data,fail]=await readJson(request);if(fail)return fail;
     if(!validSheet(data))return reply({},400);
+    if(data.artifactCorrection!==undefined)return reply({},403);
     const {sheet,portrait,summary,revision,retainedBookCovers}=data;
     if(retainedBookCovers!==undefined&&!validRetainedBookCovers(retainedBookCovers))return reply({},400);
     // Ficha apagada pelo mestre não volta, nem com uma revisão antiga.
-    const current=await (retainedBookCovers?env.BUCKET.get(prefix+sheet.id):env.BUCKET.head(prefix+sheet.id));
+    const needsBody=!!retainedBookCovers||tracksArtifactIntegrity(sheet);
+    const current=await (needsBody?env.BUCKET.get(prefix+sheet.id):env.BUCKET.head(prefix+sheet.id));
     if(removed(current))return reply({error:'Ficha apagada pelo mestre.',removed:true},410);
     let previousSheet;
+    const integrity=needsBody||current?.customMetadata?.artifactIntegrity==='1';
+    if(integrity&&current){
+      const row=needsBody?current:await env.BUCKET.get(prefix+sheet.id);
+      if(!row||row.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+      previousSheet=(await row.json()).sheet;
+    }
     if(retainedBookCovers){
-      if(!current||current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
-      previousSheet=(await current.json()).sheet;
+      if(!current)return reply({error:'Ficha alterada em outro aparelho.'},409);
       if(!restoreBookCovers(sheet,previousSheet,retainedBookCovers,isBookCover))return reply({},400);
     }
+    if(integrity&&!validArtifactTransition(previousSheet,sheet))return reply({error:'Rachaduras permanentes só mudam com uma correção do mestre.'},403);
     if(!gm&&(current?.customMetadata?.registryStatus||'')!==(sheet.registry?.status||'')){
       if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
       return reply({error:'Somente o mestre pode alterar a situação cadastral.'},403);
@@ -270,10 +280,14 @@ export default {async fetch(request,env,ctx){
       if(request.method==='PUT'){
         const [data,fail]=await readJson(request);if(fail)return fail;
         if(!validSheet(data)||!KEY.test(data.key||'')||data.key.split('/')[2]!==data.sheet.id||typeof data.revision!=='string')return reply({},400);
-        const {retainedBookCovers}=data;
+        const {retainedBookCovers,artifactCorrection}=data;
         if(retainedBookCovers!==undefined&&!validRetainedBookCovers(retainedBookCovers))return reply({},400);
+        if(artifactCorrection!==undefined&&(typeof artifactCorrection!=='string'||!/^[a-z0-9-]{1,64}$/i.test(artifactCorrection)))return reply({},400);
         const old=await env.BUCKET.get(data.key);if(!old)return reply({},404);
         const prev=await old.json();if(prev.removed)return reply({},410);
+        if((artifactCorrection||tracksArtifactIntegrity(data.sheet)||tracksArtifactIntegrity(prev.sheet))&&old.etag!==data.revision)
+          return reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
+        if(!validArtifactTransition(prev.sheet,data.sheet,artifactCorrection))return reply({error:'Use a correção administrativa para desfazer o registro da quinta rachadura.'},403);
         if(retainedBookCovers){
           if(old.etag!==data.revision)return reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
           if(!restoreBookCovers(data.sheet,prev.sheet,retainedBookCovers,isBookCover))return reply({},400);

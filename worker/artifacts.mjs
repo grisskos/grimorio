@@ -48,6 +48,7 @@ export function validArtifact(item){
   const art=item.artifact;
   if(art.usage?.overcrack===true&&(art.cracks==null||art.usage.mode!=='stat'&&art.usage.limit==null))return false;
   if((art.cracks===5)!==(art.destruction!=null))return false;
+  if(art.cracks===5&&(item.equipped===true||Object.values(item.gearModes||{}).some(Boolean)))return false;
   return Object.entries(art).every(([key,value])=>{
     if(key==='properties')return Array.isArray(value)&&value.length<=24&&value.every(pair);
     if(key==='counters')return validCounters(value);
@@ -56,4 +57,29 @@ export function validArtifact(item){
     if(key==='destruction')return record(value)&&validTime(value.at)&&(value.source==='manual'?value.use==null:value.source==='overuse'&&finiteInt(value.use,1,999999));
     return Object.hasOwn(textLimits,key)&&text(value,textLimits[key]);
   });
+}
+
+export const tracksArtifactIntegrity=sheet=>Array.isArray(sheet?.gear)&&sheet.gear.some(item=>item.type==='artifact'&&item.artifact?.cracks!=null);
+export function validArtifactTransition(previous,next,correction){
+  const gear=Array.isArray(previous?.gear)?previous.gear:[],updated=Array.isArray(next.gear)?next.gear:[];
+  const byId=new Map(updated.map(item=>[item.id,item]));
+  let corrected=false;
+  for(const old of gear){
+    const cracks=old.type==='artifact'?old.artifact?.cracks||0:0;
+    if(!cracks)continue;
+    const item=byId.get(old.id);
+    if(!item)continue; // A exclusão do registro continua permitida.
+    if(item.type!=='artifact')return false;
+    const current=item.artifact?.cracks||0;
+    if(old.id===correction){
+      if(cracks!==5||current!==4||item.artifact.destruction!=null||item.equipped===true||Object.values(item.gearModes||{}).some(Boolean))return false;
+      const original={...old,artifact:{...old.artifact,cracks:4},equipped:false};
+      delete original.artifact.destruction;delete original.gearModes;
+      if(JSON.stringify(original)!==JSON.stringify(item))return false;
+      corrected=true;continue;
+    }
+    if(current<cracks)return false;
+    if(cracks===5&&JSON.stringify({...old,favorite:null})!==JSON.stringify({...item,favorite:null}))return false;
+  }
+  return correction==null||corrected;
 }

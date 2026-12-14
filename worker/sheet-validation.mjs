@@ -141,6 +141,15 @@ const registryPublicFields={fullName:textUpTo(150),alias:textUpTo(120),age:textU
     photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
     events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)};
 const registryPublicShape=fields(registryPublicFields);
+const validGear=list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost,
+  protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable,
+  gearImage:validGearImage,gearColor:themeColor,gearHistory:textUpTo(6000),gearOrigin:textUpTo(1000),favorite:value=>typeof value==='boolean',
+  gearModes:validGearModes,gearMods:validGearMods})(value)&&validArtifact(value)&&
+  (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable))));
+function uniqueArtifactIds(gear){
+  const artifactIds=new Set(gear.filter(item=>item.type==='artifact').map(item=>item.id));
+  return gear.filter(item=>artifactIds.has(item.id)).length===artifactIds.size;
+}
 const sheetFields = fields({
   level:number, kind:string, origin:string, className:string, notes:string, clan:string, technique:string,
   registry:value=>registryPublicShape(value)&&Object.keys(value).every(key=>Object.hasOwn(registryPublicFields,key)),
@@ -161,10 +170,7 @@ const sheetFields = fields({
   soulMaxBonus:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
   pvAdjust:number, peAdjust:number, defenseAdjust:number, soulAdjust:number,
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
-  gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable,
-    gearImage:validGearImage,gearColor:themeColor,gearHistory:textUpTo(6000),gearOrigin:textUpTo(1000),favorite:value=>typeof value==='boolean',
-    gearModes:validGearModes,gearMods:validGearMods})(value)&&validArtifact(value)&&
-    (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable)))),
+  gear:gear=>validGear(gear)&&uniqueArtifactIds(gear),
   spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
     maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),
   domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost})),

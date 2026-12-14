@@ -11,6 +11,7 @@ const crackStates=['Íntegro','Danificado','Danificado','Comprometido','À beira
 const artifactCracks=x=>Number.isInteger(x.artifact?.cracks)?clamp(x.artifact.cracks,0,5):null;
 const gearDestroyed=x=>typeOf(x)==='artifact'&&artifactCracks(x)===5;
 const gearFunctional=x=>x.carried!==false&&!gearDestroyed(x);
+const canCorrectArtifact=()=>permitted===true&&!!gmEdit?.key&&!gmEdit.artifactCorrection;
 const gearModeActive=(x,mode)=>gearFunctional(x)&&(mode==='equipped'?x.equipped===true:x.gearModes?.[mode]===true);
 const gearModifiers=x=>Array.isArray(x.gearMods)?x.gearMods:[];
 const gearModifierKey=e=>e.t+'|'+(e.k||'');
@@ -195,7 +196,8 @@ function artifactIntegrity(x){
     '<div class="arsenal-cracks" role="img" aria-label="'+cracks+' de 5 rachaduras">'+Array.from({length:5},(_,index)=>'<span'+(index<cracks?' class="cracked"':'')+'>'+crack+'</span>').join('')+'</div>'+
     (cracks===4?'<p class="arsenal-break-warning">A próxima rachadura destruirá permanentemente este artefato.</p>':'')+
     (cracks===5&&damaged?.use?'<p class="sectionhint">Destruído na utilização '+fmt(damaged.use)+'.</p>':'')+
-    (cracks<5?button('artifactcrack',icon('plus')+'Adicionar rachadura','skill-book-quiet',x.id):'')+'</section>';
+    (cracks<5?button('artifactcrack',icon('plus')+'Adicionar rachadura','skill-book-quiet',x.id):
+      canCorrectArtifact()?button('artifactcorrect','Corrigir registro (mestre)','skill-book-quiet',x.id):'')+'</section>';
 }
 function restArtifacts(a,kind){
   for(const x of a.gear||[]){
@@ -217,6 +219,22 @@ function artifactUseForm(a,x){
     '" data-cracks="'+esc(step.cracks??'')+'" data-limit="'+esc(step.limit??'')+'"><p'+(step.damage?' class="arsenal-break-warning"':'')+'>'+text+
     '</p><p class="attackerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+
     '<button class="add" type="submit">'+(step.breaks?'Registrar uso e destruir':'Registrar uso')+'</button></div></form>');
+}
+
+async function confirmArtifactCorrection(control,a,x){
+  const edit=gmEdit;
+  if(!canCorrectArtifact()||!gearDestroyed(x)||!dialog.open||control.disabled)return;
+  control.disabled=true;
+  try{
+    while(gmEdit===edit&&gmBody()!==edit.lastBody){
+      if(!await gmFlush(edit)){notify('Aguarde o salvamento da ficha antes de corrigir o artefato.');return}
+    }
+    if(gmEdit!==edit||a!==c()||!dialog.open||!control.isConnected||!gearDestroyed(x))return;
+    edit.artifactCorrection=x.id;
+    x.artifact.cracks=4;delete x.artifact.destruction;
+    x.equipped=false;delete x.gearModes;
+    refreshArtifact(a,x,{close:true,recalculate:true});notify('Registro corrigido para quatro rachaduras.');
+  }finally{control.disabled=false}
 }
 
 function artifactFields(a,x){
@@ -270,6 +288,12 @@ document.addEventListener('click',event=>{
     group.insertAdjacentHTML('beforeend',v==='props'?artifactPropertyRow():v==='counters'?artifactCounterRow():gearModRow(a));group.lastElementChild?.querySelector('input,select')?.focus();
   }
   if(act==='artifactrowremove')control.closest('.arsenal-custom-row')?.remove();
+  if(act==='artifactcorrect'||act==='artifactcorrectconfirm'){
+    const item=a?.gear?.find(item=>item.id===v);if(!item||!gearDestroyed(item)||!canCorrectArtifact())return;
+    if(act==='artifactcorrect')openModal('Correção administrativa','<p>Confirme somente se a quinta rachadura foi registrada por engano. O artefato voltará a quatro rachaduras, com os bônus desligados e o contador de usos preservado.</p><div class="entryactions">'+
+      button('close','Cancelar','btn')+button('artifactcorrectconfirm','Confirmar correção','add',item.id)+'</div>');
+    else void confirmArtifactCorrection(control,a,item);
+  }
   if(act==='artifactcrack'||act==='artifactcrackconfirm'){
     const [id,expected]=v.split('/'),x=a?.gear?.find(item=>item.id===id);
     if(!x||typeOf(x)!=='artifact')return;

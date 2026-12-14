@@ -110,6 +110,11 @@
 .arsenal-cracks span.cracked{color:#e45463;border-color:#e45463;background:color-mix(in srgb,#e45463 15%,var(--paper-2))}
 .arsenal-cracks svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.5}
 .arsenal-break-warning{padding:7px 9px;margin:6px 0;color:var(--blood-d);border-inline-start:3px solid var(--blood);background:var(--blood-l);font-weight:700}
+.arsenal-item[data-destroyed]{--gear-theme:#777b83;--grade:#777b83;--category:#777b83;--item-ink:color-mix(in srgb,#777b83 52%,var(--ink));box-shadow:none;background:var(--white);border-color:#777b83}
+.arsenal-item[data-destroyed] .arsenal-item-title>strong,.arsenal-item[data-destroyed] .arsenal-artifact-label{color:var(--item-ink)}
+.arsenal-item[data-destroyed] .arsenal-state{text-transform:uppercase;font-weight:750;letter-spacing:.05em}
+.arsenal-item[data-destroyed] :is(.arsenal-gallery-art img,.arsenal-item-icon img,.arsenal-detail-art){filter:grayscale(1) brightness(.72)}
+.arsenal-item[data-destroyed] .arsenal-mod-list b{text-decoration:line-through;color:var(--ink-2)}
 .arsenal-vault{margin-top:18px;padding-top:11px;border-top:1px solid color-mix(in srgb,#d9b66e 44%,var(--line))}
 .arsenal-vault-head,.arsenal-vault-head>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .arsenal-vault-head{justify-content:space-between;margin-bottom:7px}

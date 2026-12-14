@@ -81,6 +81,7 @@ function gearFields(a,type,x){
 }
 function gearForm(id){
   const a=c(),x=(a.gear||[]).find(o=>o.id===id),type=x?typeOf(x):gearDraftType;
+  if(x&&gearDestroyed(x))return;
   openModal(x?'Editar '+x.name:'Adicionar equipamento',(x?'':'<div class="cattabs geartabs" role="tablist" aria-label="Tipo de equipamento">'+gearTypes.map(([k,l])=>'<button type="button" role="tab" class="cattab" data-act="geartype" data-v="'+k+'" aria-selected="'+(k===type)+'">'+l+'</button>').join('')+'</div>')+'<form class="form" id="gearform" data-id="'+esc(x?.id||'')+'" data-type="'+type+'">'+gearFields(a,type,x||{})+'</form>');
   const f=$('#gearform');f.dataset.base=x?.base||'';gearSync(f,'',x);watchGearImages(f);
 }
@@ -259,6 +260,7 @@ document.addEventListener('submit',async e=>{
   }
   if(Equip.enchantSlots[type]){const max=Equip.enchantSlots[type][Equip.gradeIndex(item.grade)];item.enchant=(item.enchant||[]).slice(0,max)}
   const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
+  if(existing&&gearDestroyed(existing))return;
   try{
     if(type==='artifact')Object.assign(item,{qty:1,grade:draft.grade==='Sem grau'?null:draft.grade,artifact:artifactFromForm(draft,existing,f)});
     const mods=readGearModifiers(f);if(mods.length||existing?.gearMods)item.gearMods=mods;
@@ -342,13 +344,13 @@ function gearActions(a,x){
   return '';
 }
 function gearRow(a,x){
-  const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1));
+  const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1)),destroyed=gearDestroyed(x);
   const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
-  const actions=gearActions(a,x)+gearModifierActions(x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
+  const actions=destroyed?'':gearActions(a,x)+gearModifierActions(x),tools=(destroyed?'':button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id))+
     (t==='artifact'?'':button('gearcopy','Duplicar','skill-book-quiet',x.id))+button('entryremove','Remover','linkbtn',x.id);
-  const theme=gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
+  const theme=!destroyed&&gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
   const provenance=[['Origem',x.gearOrigin],['História',x.gearHistory]].filter(([,value])=>value).map(([label,value])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(value)+'</p></section>').join('');
-  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
+  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+(destroyed?' data-destroyed':'')+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
     ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title">'+(t==='artifact'?'<span class="arsenal-artifact-label">Artefato</span>':'')+'<strong>'+esc(x.name)+'</strong>'+
     '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
