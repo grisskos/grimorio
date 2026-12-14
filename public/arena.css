@@ -29,10 +29,11 @@ html[data-theme=dark] .arena-board{
 .arena-board [role=status]:empty{display:none}
 
 .arena-match{min-width:0}
-.arena-stage{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.arena-stage{--arena-art-height:clamp(245px,31vw,370px);position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:start}
+.arena-team-pane{min-width:0}
 .arena-fighter{
   position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;gap:110px;
-  min-height:clamp(245px,31vw,370px);min-width:0;padding:15px;color:#edeae3;background:#17141c;
+  min-height:var(--arena-art-height);min-width:0;padding:15px;color:#edeae3;background:#17141c;
   border-radius:9px;border:1px solid color-mix(in srgb,var(--arena-side) 48%,#252433);
   overflow:hidden;
 }
@@ -80,10 +81,11 @@ html[data-theme=dark] .arena-board{
 [data-tier=rupture] .arena-cracks{display:block}
 .arena-power>span{display:block;color:#d8d4df;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.1em}
 .arena-power>strong{display:block;font:700 clamp(32px,5.3vw,61px)/.88 var(--display);color:var(--tier-ink);font-variant-numeric:tabular-nums}
+.arena-fighter[data-grouped=true] .arena-power>strong{font-size:clamp(25px,4.4vw,51px);overflow-wrap:anywhere}
 .arena-power>small{font:650 11px/1.15 var(--session-ui);overflow-wrap:anywhere}
 .arena-fighter>[role=status]{position:relative;z-index:2;width:fit-content;background:#11121ce8;color:#f6f1e9;border-radius:4px;padding:5px 8px}
 .arena-vs{
-  position:absolute;z-index:3;inset:50% auto auto 50%;transform:translate(-50%,-50%) skew(-8deg);
+  position:absolute;z-index:3;inset:calc(var(--arena-art-height)/2) auto auto 50%;transform:translate(-50%,-50%) skew(-8deg);
   padding:7px .2em 10px;background:#16101c;color:#edeae3;border:1px solid #8a657b;border-radius:6px;
   font:700 clamp(34px,6.4vw,83px)/.75 var(--display);letter-spacing:-.07em;text-shadow:-2px 1px var(--arena-a),2px -1px var(--arena-b);
   pointer-events:none;
@@ -98,6 +100,56 @@ html[data-theme=dark] .arena-odds b{color:var(--arena-side)}
 .arena-meter{height:8px;background:var(--arena-b);border-radius:99px;overflow:hidden;margin:7px 0 6px}
 .arena-meter i{display:block;height:100%;width:50%;background:var(--arena-a);transition:width .32s ease-out}
 .arena-analysis{display:flex;justify-content:space-between;gap:3px 12px;flex-wrap:wrap}
+.arena-roster-panel{min-width:0;display:grid;gap:5px;margin:6px 0 1px;padding:0 4px}
+.arena-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,102px),1fr));gap:4px;min-width:0}
+.arena-roster-member{
+  min-width:0;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:1px 5px;padding:4px;
+  border-color:color-mix(in srgb,var(--arena-side) 38%,var(--arena-edge));background:var(--arena-inset);text-align:left;font-size:11px;color:var(--arena-ink)
+}
+.arena-roster-member .arena-catalog-thumb{width:24px;height:29px;grid-row:span 2}
+.arena-roster-member>span:not(.arena-catalog-thumb){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.arena-roster-member>b{color:var(--arena-muted);font-family:var(--display)}
+.arena-roster-panel>.arena-actions{margin-top:1px}
+.arena-roster-details{padding:3px 5px;border:1px solid var(--arena-edge);border-radius:5px;background:var(--arena-panel)}
+.arena-board .arena-roster-details>summary{font:650 13px/1.2 var(--session-ui)}
+.arena-roster-details .arena-plus,.arena-trait-category .arena-plus{width:19px;height:19px}
+.arena-breakdown-stats{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0}
+.arena-breakdown-stats dt{font-size:11px;color:var(--arena-muted)}
+.arena-breakdown-stats dd{margin:1px 0 0;font:700 19px/1.1 var(--display);color:var(--arena-ink)}
+.arena-breakdown-member{padding:5px 0;border-top:1px solid var(--arena-edge)}
+.arena-breakdown-member h4{font-size:16px;overflow-wrap:anywhere}
+.arena-modifiers-list{margin:5px 0;padding-left:1.3rem;color:var(--arena-muted);font-size:12px;overflow-wrap:anywhere}
+.arena-trait-warning{color:color-mix(in srgb,var(--arena-gold) 46%,var(--arena-ink));font-size:12px;overflow-wrap:anywhere;margin:4px 0}
+.arena-team-controls{display:grid;gap:7px;margin:6px 0}
+.arena-team-checks{display:flex;gap:5px;flex-wrap:wrap}
+.arena-team-controls>label{display:grid;gap:4px;font-size:13px;color:var(--arena-muted)}
+.arena-team-controls select{min-width:0;padding:5px;border:1px solid var(--arena-edge);background:var(--arena-inset);color:var(--arena-ink)}
+.arena-trait-editor{margin-top:10px;padding:7px;border:1px solid var(--arena-edge);border-radius:5px}
+.arena-trait-body{padding-top:6px}
+.arena-trait-category{margin-top:5px;padding:6px;border-top:1px solid var(--arena-edge)}
+.arena-board .arena-trait-category>summary{font:650 14px/1.2 var(--session-ui)}
+.arena-trait-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(244px,100%),1fr));gap:6px;margin-top:6px}
+.arena-trait-row{min-width:0;padding:5px;border:1px solid var(--arena-edge);border-radius:5px;background:var(--arena-inset)}
+.arena-trait-check{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:3px 5px;font-size:12px;color:var(--arena-ink);border-radius:4px}
+.arena-trait-check input{margin:0;accent-color:var(--arena-crimson)}
+.arena-trait-check span{overflow-wrap:anywhere}
+.arena-trait-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:6px;padding-top:4px}
+.arena-trait-options label{display:grid;font-size:11px;color:var(--arena-muted)}
+.arena-trait-options :is(input,select){min-width:0;width:100%;padding:3px 4px;background:var(--arena-panel);color:var(--arena-ink);border:1px solid var(--arena-edge);border-radius:4px}
+.arena-custom-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 0;font-size:13px}
+.arena-result-teams,.arena-team-factors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.arena-result-teams>section{min-width:0;padding:7px;border-left:2px solid var(--arena-side);border-radius:4px;background:var(--arena-inset)}
+.arena-result-details{margin:6px 0;min-width:0}
+.arena-result-details>.arena-hint{margin:5px 0}
+.arena-victory-details{margin-bottom:10px;padding:6px;border:1px solid var(--arena-edge);border-radius:5px}
+.arena-victory-feats{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.arena-victory-feats>span{padding:3px 6px;border:1px solid var(--victory-edge);border-radius:4px;color:var(--victory);font-size:12px}
+.arena-victory[data-victory=miracle]{--victory:#ff526a;--victory-edge:#e43651}
+.arena-victory[data-victory=miracle] .arena-victory-stage{background:#20050e}
+.arena-victory[data-victory=miracle] .arena-victory-effects{display:block;animation:arena-suspense .8s ease-out}
+[data-presentation=true] .arena-stage{--arena-art-height:clamp(230px,36vw,530px)}
+[data-presentation=true] .arena-roster-member{opacity:1}
+.arena-weight-fields{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}
 .arena-favorite{color:var(--arena-ink);font-size:13px;font-weight:650;overflow-wrap:anywhere}
 html[data-theme=dark] .arena-favorite[data-side]{color:var(--arena-side,var(--arena-ink))}
 .arena-run{justify-content:center;margin-top:8px}
@@ -247,7 +299,9 @@ html[data-theme=dark] .arena-favorite[data-side]{color:var(--arena-side,var(--ar
   .arena-nameplate .arena-strategy,.arena-side-label{font-size:10px}
   .arena-edit{padding:4px}
   .arena-edit span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .arena-vs{inset-block-start:clamp(56px,34%,87px)}
+  .arena-vs{inset-block-start:73px}
+  .arena-result-teams,.arena-team-factors{grid-template-columns:minmax(0,1fr)}
+  .arena-roster-details>summary small{font-size:10px}
   .arena-art-upload>span{width:25px;height:25px;right:6px}
   .arena-art-upload .ico{width:13px;height:13px}
   .arena-odds>div{display:grid;gap:2px}
@@ -262,5 +316,5 @@ html[data-theme=dark] .arena-favorite[data-side]{color:var(--arena-side,var(--ar
 }
 @media(prefers-reduced-motion:reduce){
   .arena-meter i{transition:none}
-  .arena-board[data-screen=clash] :is(.arena-fighter,.arena-vs,.arena-meter),.arena-victory[data-victory=impossible] .arena-victory-effects{animation:none}
+  .arena-board[data-screen=clash] :is(.arena-fighter,.arena-vs,.arena-meter),.arena-victory[data-victory] .arena-victory-effects{animation:none}
 }

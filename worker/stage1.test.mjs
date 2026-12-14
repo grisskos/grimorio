@@ -190,6 +190,23 @@ test('Arena preserva as probabilidades, a trava narrativa e o histórico do paco
   catalog.at('Aname').value='Mudança temporária';catalog.at('Aname').oninput();
   assert.equal(entry.name,'Sirius');
   assert.equal(catalog.at('catalog-list').children[0].children[0].children[1].children[0].textContent,'Sirius');
+  const group=browser();
+  group.at('Apower').value='105';group.at('Apower').oninput();
+  for(let i=0;i<4;i++){
+    group.at('Badd').onclick();
+    group.at('Bname').value='Aliado '+(i+1);group.at('Bname').oninput();
+  }
+  assert.equal(group.at('Badd').disabled,true);
+  assert.match(group.at('math').textContent,/150 × 157,5/);
+  assert.equal(group.at('Broster').children.length,4);
+  group.at('fight').onclick();
+  const teamRecord=group.messages.findLast(message=>message.type==='grimorio-arena:history').history;
+  assert.equal(teamRecord.records[0].setup.reserves.B.length,4);
+  assert.equal(teamRecord.records[0].layered,true);
+  assert.equal(group.at('victory-breakdown').hidden,false);
+  group.at('back').onclick();group.at('Bkick').onclick();
+  assert.equal(group.at('Broster').children.length,3);
+  assert.equal(group.at('Badd').disabled,false);
 });
 
 test('favoritos usam o mesmo documento revisado da ficha e continuam opcionais nos dados antigos',async t=>{

@@ -3,7 +3,7 @@ import {arenaLayout} from './arena-layout.mjs';
 import {arenaPortraits} from './arena-portraits.mjs';
 
 // A política da página pai também precisa autorizar este script no iframe srcdoc.
-const scriptHash = 'mkeNYvPf69n91h3qXP+Im9UyctlXlc1USCsaIBVV/5g=';
+const scriptHash = '2bEI8SVehz2PQflPWD3YHH6/9rCMLE1htNbVoeKBBjY=';
 export function masterArena(params){
   const requested=new Set(params.getAll('legacyPortrait'));
   const portraits=Object.entries(arenaPortraits).filter(([id])=>requested.has(id))

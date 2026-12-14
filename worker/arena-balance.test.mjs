@@ -39,16 +39,19 @@ test('Arena aplica pesos a ambos os times, preserva o titular e separa coordena�
   assert.ok(disorganized.p>0&&disorganized.p<.5);
 });
 
-test('Arena deduplica características por escopo e só ativa vantagens contra equipes quando aplicáveis',()=>{
+test('Arena deduplica características e mantém a seleção manual ao alterar a quantidade de adversários',()=>{
   const challenger=fighter(95,{traits:[{preset:'special-tool'},{preset:'special-tool'},{preset:'area'},{preset:'tool'}],
     temporary:[{preset:'special-tool',value:7},{preset:'terrain'},{preset:'bad-terrain'}]});
   const solo=odds([challenger],team(3,100)).teams.A.members[0];
   const duel=odds([challenger],team(1,100)).teams.A.members[0];
   assert.equal(solo.effective,109);
-  assert.equal(duel.effective,104);
+  assert.equal(duel.effective,109);
   assert.equal(solo.warnings.length,2);
   assert.equal(solo.modifiers.filter(m=>m.label.includes('especial')).length,1);
-  assert.equal(duel.modifiers.find(m=>m.label==='Ataques em área').active,false);
+  assert.equal(odds([challenger,fighter(1)],team(3,100)).ea>=solo.effective,true);
+  assert.equal(odds(team(1,95),team(3,100)).teams.A.members[0].effective,95);
+  const custom=fighter(100,{traits:[{preset:'special-tool'},{name:'Ferramenta amaldiçoada especial',value:5}]});
+  assert.equal(odds([custom],team(1,100)).ea,105);
 });
 
 test('Arena aplica o piso uma vez e dá prioridade à trava narrativa',()=>{

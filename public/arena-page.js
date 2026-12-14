@@ -4,6 +4,7 @@ let account='',authenticated=false,arenaFrame=null,savedArena=null,savedHistory=
 let arenaDatabase=null;
 let arenaCatalogQueue=Promise.resolve();
 let arenaHistoryQueue=Promise.resolve();
+let pendingArenaMatch=null,writingArenaMatch=false;
 const arenaKey=()=> 'grimorio-arena-v1:'+account;
 const darkTheme=()=>document.documentElement.dataset.theme==='dark';
 try{if(!localStorage.getItem('grimorio-tema'))applyTheme(true,false)}catch{}
@@ -35,10 +36,14 @@ async function loadArena(){
   status.hidden=false;
   try{savedArena=localStorage.getItem(arenaKey())}catch{savedArena=null}
   try{
-    const [response,archive]=await Promise.all([
-      apiFetch('/api/master/arena'+legacyPortraitQuery(savedArena),{cache:'no-store'}),
+    const [match,archive]=await Promise.all([
+      arenaTransaction('match','readonly',store=>store.get(owner)).catch(()=>null),
       arenaTransaction('history','readonly',store=>store.get(owner)).catch(()=>null)
     ]);
+    let fallbackTime=0;
+    try{fallbackTime=Number(JSON.parse(savedArena||'null')?.savedAt)||0}catch{}
+    if(typeof match?.state==='string'&&(match.updatedAt||0)>=fallbackTime)savedArena=match.state;
+    const response=await apiFetch('/api/master/arena'+legacyPortraitQuery(savedArena),{cache:'no-store'});
     if(response.status===403||response.status===401){location.replace('/');return}
     if(!response.ok)throw Error();
     const html=await response.text();
@@ -73,14 +78,18 @@ async function startAccount(){
 
 function openArenaDatabase(){
   if(!arenaDatabase)arenaDatabase=new Promise((resolve,reject)=>{
-    const request=indexedDB.open('grimorio-arena-local',1);
+    const request=indexedDB.open('grimorio-arena-local',2);
+    let blocked=false;
     request.onupgradeneeded=()=>{
       const db=request.result;
-      db.createObjectStore('catalog',{keyPath:['owner','id']}).createIndex('owner','owner');
-      db.createObjectStore('history',{keyPath:'owner'});
+      if(!db.objectStoreNames.contains('catalog'))db.createObjectStore('catalog',{keyPath:['owner','id']}).createIndex('owner','owner');
+      if(!db.objectStoreNames.contains('history'))db.createObjectStore('history',{keyPath:'owner'});
+      if(!db.objectStoreNames.contains('match'))db.createObjectStore('match',{keyPath:'owner'});
     };
+    request.onblocked=()=>{blocked=true;reject(Error('Feche outras abas da Arena para atualizar o armazenamento local.'))};
     request.onsuccess=()=>{
       const db=request.result;
+      if(blocked){db.close();return}
       db.onversionchange=()=>{db.close();arenaDatabase=null};
       resolve(db);
     };
@@ -100,6 +109,22 @@ async function arenaTransaction(store,mode,work){
 const arenaCatalogId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const listArenaCatalog=owner=>arenaTransaction('catalog','readonly',store=>store.index('owner').getAll(owner));
 
+function arenaCatalogTraits(input){
+  if(!Array.isArray(input))return [];
+  const result=[];
+  for(const trait of input.slice(0,100)){
+    if(!trait||typeof trait!=='object')continue;
+    const text=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+    const n=Number(trait.value),value=trait.value==null||!Number.isFinite(n)?null:Math.max(-100000,Math.min(100000,n));
+    if(typeof trait.preset==='string'&&/^[a-z-]{1,40}$/.test(trait.preset))result.push({preset:trait.preset,value});
+    else{
+      const name=text(trait.name,100);
+      if(name)result.push({name,description:text(trait.description,400),category:text(trait.category,60),value:value??0});
+    }
+  }
+  return result;
+}
+
 function arenaCatalogRecord(input){
   if(!input||typeof input!=='object'||typeof input.name!=='string'||!input.name.trim())throw Error('Informe o nome do combatente.');
   const value=Number(input.power);
@@ -108,7 +133,7 @@ function arenaCatalogRecord(input){
   const img=arenaImage(input.img)?input.img:'';
   return {name:text('name',100),rank:text('rank',100),power:value,
     bonus:[-30,-15,0,15,30,60].includes(Number(input.bonus))?Number(input.bonus):0,
-    desc:text('desc',2000),campaign:text('campaign',100),favorite:input.favorite===true,img};
+    desc:text('desc',2000),campaign:text('campaign',100),favorite:input.favorite===true,img,traits:arenaCatalogTraits(input.traits)};
 }
 const arenaImage=img=>typeof img==='string'&&img.length<=300000&&
   /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(img);
@@ -156,31 +181,45 @@ async function handleArenaCatalog(frame,owner,data){
   }
 }
 
-function keepArenaSettings(raw){
+function keepLegacyHistory(raw,updatedAt){
   const state=JSON.parse(raw);
+  state.savedAt=updatedAt;
   if(!savedHistory){
     try{
       const legacy=JSON.parse(savedArena||'null')?.history;
       if(Array.isArray(legacy))state.history=legacy;
     }catch{}
   }
-  const serialized=JSON.stringify(state);
-  localStorage.setItem(arenaKey(),serialized);savedArena=serialized;
+  return JSON.stringify(state);
+}
+async function queueArenaMatch(frame,owner,raw){
+  pendingArenaMatch={frame,owner,raw};
+  if(writingArenaMatch)return;
+  writingArenaMatch=true;
+  try{
+    while(pendingArenaMatch){
+      const next=pendingArenaMatch;pendingArenaMatch=null;
+      if(!authenticated||arenaFrame?.contentWindow!==next.frame||account!==next.owner)continue;
+      const updatedAt=Date.now(),serialized=keepLegacyHistory(next.raw,updatedAt);
+      try{await arenaTransaction('match','readwrite',store=>store.put({owner:next.owner,state:serialized,updatedAt}))}
+      catch{
+        try{localStorage.setItem('grimorio-arena-v1:'+next.owner,serialized)}
+        catch{
+          $('#accountbar span').textContent='O navegador não conseguiu salvar as configurações da Arena.';
+          continue;
+        }
+      }
+      if(account===next.owner&&arenaFrame?.contentWindow===next.frame)savedArena=serialized;
+    }
+  }finally{writingArenaMatch=false}
 }
 async function storeArenaHistory(frame,owner,history){
   try{
     if(!Array.isArray(history?.records)||history.records.length>30||!Array.isArray(history?.portraits)||
-      history.portraits.length>60||!history.portraits.every(arenaImage))throw Error();
+      history.portraits.length>300||!history.portraits.every(arenaImage))throw Error();
     await arenaTransaction('history','readwrite',store=>store.put({owner,history}));
     if(!authenticated||arenaFrame?.contentWindow!==frame||account!==owner)return;
     savedHistory=history;
-    try{if(savedArena){
-      const state=JSON.parse(savedArena);
-      if(Array.isArray(state.history)){
-        delete state.history;
-        keepArenaSettings(JSON.stringify(state));
-      }
-    }}catch{}
     frame.postMessage({type:'grimorio-arena:history-status',ok:true},'*');
   }catch{
     if(authenticated&&arenaFrame?.contentWindow===frame&&account===owner){
@@ -198,10 +237,10 @@ window.addEventListener('message',event=>{
   if(data?.type==='grimorio-arena:ready'){
     arenaFrame.contentWindow.postMessage({type:'grimorio-arena:load',state:savedArena,history:savedHistory,dark:darkTheme()},'*');
   }
-  if(data?.type==='grimorio-arena:save'&&typeof data.state==='string'&&data.state.length<=1000000){
-    try{keepArenaSettings(data.state)}catch{
-      $('#accountbar span').textContent='O navegador não conseguiu salvar a Arena.';
-    }
+  if(data?.type==='grimorio-arena:save'&&typeof data.state==='string'&&data.state.length<=6000000){
+    void queueArenaMatch(event.source,account,data.state).catch(()=>{
+      $('#accountbar span').textContent='O navegador não conseguiu salvar as configurações da Arena.';
+    });
   }
   if(data?.type==='grimorio-arena:history'){
     const frame=event.source,owner=account;

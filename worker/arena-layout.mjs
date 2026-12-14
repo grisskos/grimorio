@@ -22,8 +22,36 @@ export const arenaLayout = String.raw`
   </div>
   <section id="match" class="arena-match" aria-label="Confronto">
     <div class="arena-stage" id="stage">
-      <section class="arena-fighter" id="A" data-side="A"></section>
-      <section class="arena-fighter" id="B" data-side="B"></section>
+      <div class="arena-team-pane" data-side="A">
+        <section class="arena-fighter" id="A" data-side="A"></section>
+        <div class="arena-roster-panel">
+          <div class="arena-roster" id="Aroster" hidden></div>
+          <div class="arena-actions arena-admin"><button class="arena-quiet" type="button" id="Aadd">Adicionar em A</button></div>
+          <details class="arena-disclosure arena-roster-details arena-admin">
+            <summary><span>Detalhes do poder <small id="Aledger-label"></small></span><span class="arena-plus" aria-hidden="true"></span></summary>
+            <div id="Aledger"></div>
+          </details>
+          <details class="arena-disclosure arena-roster-details arena-admin" id="Ateam-settings" hidden>
+            <summary><span>Coordenação da equipe A</span><span class="arena-plus" aria-hidden="true"></span></summary>
+            <div class="arena-team-controls" id="Ateam-controls"></div>
+          </details>
+        </div>
+      </div>
+      <div class="arena-team-pane" data-side="B">
+        <section class="arena-fighter" id="B" data-side="B"></section>
+        <div class="arena-roster-panel">
+          <div class="arena-roster" id="Broster" hidden></div>
+          <div class="arena-actions arena-admin"><button class="arena-quiet" type="button" id="Badd">Adicionar em B</button></div>
+          <details class="arena-disclosure arena-roster-details arena-admin">
+            <summary><span>Detalhes do poder <small id="Bledger-label"></small></span><span class="arena-plus" aria-hidden="true"></span></summary>
+            <div id="Bledger"></div>
+          </details>
+          <details class="arena-disclosure arena-roster-details arena-admin" id="Bteam-settings" hidden>
+            <summary><span>Coordenação da equipe B</span><span class="arena-plus" aria-hidden="true"></span></summary>
+            <div class="arena-team-controls" id="Bteam-controls"></div>
+          </details>
+        </div>
+      </div>
       <span class="arena-vs" aria-hidden="true">VS</span>
     </div>
     <div class="arena-prognosis">
@@ -35,6 +63,7 @@ export const arenaLayout = String.raw`
       <div class="arena-analysis arena-admin">
         <p id="favorite" class="arena-favorite"></p><p id="math" class="arena-hint"></p>
       </div>
+      <p id="narrative-impact" class="arena-hint arena-admin" role="status"></p>
       <div class="arena-run arena-actions">
         <button class="arena-primary" type="button" id="fight">Simular confronto</button>
         <button class="arena-quiet" type="button" id="skip" hidden>Pular animação</button>
@@ -57,6 +86,7 @@ export const arenaLayout = String.raw`
         <p id="victory-class" class="arena-victory-class"></p>
         <h2 id="arena-report" tabindex="-1"></h2>
         <p id="victory-title" class="arena-victory-title" hidden></p>
+        <div id="victory-feats" class="arena-victory-feats"></div>
         <dl class="arena-victory-values">
           <div id="winner-power" hidden><dt>Poder do vencedor</dt><dd></dd></div>
           <div id="loser-power" hidden><dt>Poder do adversário</dt><dd></dd></div>
@@ -65,6 +95,7 @@ export const arenaLayout = String.raw`
       </div>
     </div>
     <div class="arena-victory-body">
+      <div id="victory-breakdown" hidden></div>
       <h3>Relato do confronto</h3><ol class="arena-beats" id="result"></ol>
       <div class="arena-actions">
         <button class="arena-primary" type="button" id="rematch">Revanche</button>
@@ -103,6 +134,19 @@ export const arenaLayout = String.raw`
       </dl>
     </details>
   </details>
+  <details class="arena-surface arena-disclosure arena-admin" id="arena-narrative">
+    <summary><span>Influência narrativa</span><span class="arena-plus" aria-hidden="true"></span></summary>
+    <p class="arena-hint">O piso só eleva a chance natural do azarão quando os dois lados podem vencer. Os fatores abaixo entram no relato.</p>
+    <div id="arena-narrative-editor"></div>
+  </details>
+  <details class="arena-surface arena-disclosure arena-admin" id="arena-balance">
+    <summary><span>Balanceamento</span><span class="arena-plus" aria-hidden="true"></span></summary>
+    <div class="arena-actions arena-editor-actions">
+      <button class="arena-quiet" type="button" id="arena-balance-reset">Restaurar padrões</button>
+      <button class="arena-quiet" type="button" id="arena-data-export">Exportar dados da Arena</button>
+    </div>
+    <div id="arena-balance-editor"></div>
+  </details>
   <details class="arena-surface arena-disclosure arena-admin" id="catalog">
     <summary><span>Catálogo de combatentes</span><span class="arena-plus" aria-hidden="true"></span></summary>
     <div class="arena-catalog-tools">
@@ -122,6 +166,7 @@ export const arenaLayout = String.raw`
       </div>
     </div>
     <p class="arena-hint" id="catalog-status" role="status"></p>
+    <p class="arena-hint" id="catalog-destination" role="status"></p>
     <div id="catalog-editor" hidden></div>
     <div class="arena-catalog-grid" id="catalog-list"></div>
   </details>

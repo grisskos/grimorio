@@ -72,8 +72,7 @@ function catalogPortrait(entry, label) {
   return art;
 }
 function selectCatalogFighter(side,entry) {
-  fighters[side] = restoreFighter(entry);
-  bindFighter(side);setEditor();backToSetup();update();
+  replaceTeamFighter(side,entry);
 }
 function catalogCard(entry) {
   const article = arenaElement('article','arena-catalog-card');
@@ -136,7 +135,7 @@ function openCatalogEditor(entry) {
     '<div id="catalog-form"><div class="arena-fields">' + fighterInputs(prefix) +
     '<label for="catalog-field-campaign">Campanha de origem<input id="catalog-field-campaign" maxlength="100"></label>' +
     '<label class="arena-filter-check"><input type="checkbox" id="catalog-field-favorite"> Favorito</label></div>' +
-    '<div class="arena-actions"><button class="arena-primary" type="button" id="catalog-submit">Salvar no catálogo</button></div></div>';
+    '<div id="catalog-traits"></div><div class="arena-actions"><button class="arena-primary" type="button" id="catalog-submit">Salvar no catálogo</button></div></div>';
   const at = key => $(prefix + key);
   for (const field of [...fighterFields,'campaign']) at(field).value = entry[field];
   at('name').required = at('power').required = true;
@@ -177,6 +176,7 @@ function openCatalogEditor(entry) {
     }
   };
   paintCatalogPortrait(entry);
+  fighterTraitEditor($('catalog-traits'),entry,()=>{},true);
   at('name').focus?.({preventScroll:true});
   revealAt('catalog-editor');
 }

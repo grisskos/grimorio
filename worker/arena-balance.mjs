@@ -53,6 +53,7 @@ export function createArenaBalance(){
   const byId=new Map(definitions.map(definition=>[definition[0],definition]));
   const text=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
   const fold=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const traitKey=row=>'trait/'+fold(byId.get(row.preset)?.[1]||row.name);
   const number=(value,fallback,min,max)=>{
     const n=typeof value==='number'||typeof value==='string'&&value.trim()?Number(value):NaN;
     return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback;
@@ -67,6 +68,7 @@ export function createArenaBalance(){
     for(let i=1;i<defaultWeights.length;i++)weights.push(number(value?.weights?.[i],Math.min(defaultWeights[i],weights[i-1]),0,weights[i-1]));
     return {weights,
       traits:Object.fromEntries(definitions.map(([id,,,initial])=>[id,points(value?.traits?.[id],initial)])),
+      custom:selectedTraits(value?.custom).filter(row=>!row.preset),
       collective:valuesOf(collective,value?.collective,0,-100000,100000),
       coordination:valuesOf(coordination,value?.coordination,1,0,100),
       floors:valuesOf(narrativeModes.slice(1,5),value?.floors,0,0,50)};
@@ -78,7 +80,7 @@ export function createArenaBalance(){
       const definition=byId.get(row?.preset);
       const name=text(row?.name,100);
       if(!definition&&!name)return [];
-      const key=definition?'preset/'+definition[0]:'custom/'+fold(name);
+      const key=traitKey({preset:definition?.[0],name});
       if(seen.has(key))return [];
       seen.add(key);
       const mod=row?.value==null?null:points(row.value);
@@ -86,7 +88,6 @@ export function createArenaBalance(){
         category:text(row.category,60)||'Personalizadas',value:mod??0}];
     }).slice(0,100);
   }
-  const traitKey=row=>row.preset?'preset/'+row.preset:'custom/'+fold(row.name);
   function teamSettings(value){
     return {coordination:coordination.some(([id])=>id===value?.coordination)?value.coordination:'normal',
       modifiers:distinct(value?.modifiers,collective)};
@@ -97,20 +98,18 @@ export function createArenaBalance(){
   }
   const equivalent=value=>value<=100?value:100+(value-100)*10;
 
-  function individual(entry,balance,soloAgainstTeam=false){
+  function individual(entry,balance){
     const temporary=selectedTraits(entry.temporary),tempKeys=new Set(temporary.map(traitKey));
     const traits=[...selectedTraits(entry.traits).filter(row=>!tempKeys.has(traitKey(row))),...temporary];
     const modifiers=[];
-    if(entry.bonus)modifiers.push({label:'Vantagem estratégica',value:entry.bonus,active:true});
+    if(entry.bonus)modifiers.push({label:'Vantagem estratégica',value:entry.bonus});
     for(const row of traits){
       const def=byId.get(row.preset);
-      const applies=def?.[2]!=='Contra equipes'||soloAgainstTeam;
       modifiers.push({label:def?.[1]||row.name,value:row.value??balance.traits[row.preset],
-        active:applies,temporary:tempKeys.has(traitKey(row)),description:row.description||''});
+        temporary:tempKeys.has(traitKey(row)),description:row.description||''});
     }
-    const active=modifiers.filter(row=>row.active);
-    const bonuses=active.reduce((sum,{value})=>sum+Math.max(0,value),0);
-    const penalties=active.reduce((sum,{value})=>sum+Math.min(0,value),0);
+    const bonuses=modifiers.reduce((sum,{value})=>sum+Math.max(0,value),0);
+    const penalties=modifiers.reduce((sum,{value})=>sum+Math.min(0,value),0);
     const base=equivalent(entry.power),presets=new Set(traits.map(row=>row.preset));
     const warnings=[
       ['tool','special-tool','Ferramenta comum e especial foram selecionadas. Confira se são equipamentos distintos.'],
@@ -121,10 +120,10 @@ export function createArenaBalance(){
     ].filter(([a,b])=>presets.has(a)&&presets.has(b)).map(row=>row[2]);
     return {base,bonuses,penalties,effective:base+bonuses+penalties,modifiers,warnings};
   }
-  function team(entries,opponents,teamConfig,balance){
+  function team(entries,teamConfig,balance){
     const cfg=teamSettings(teamConfig),multiple=entries.length>1;
     const multiplier=multiple?balance.coordination[cfg.coordination]:1;
-    const members=entries.map((entry,index)=>({index,...individual(entry,balance,entries.length===1&&opponents>1)}))
+    const members=entries.map((entry,index)=>({index,...individual(entry,balance)}))
       .sort((a,b)=>b.effective-a.effective||a.index-b.index)
       .map((member,i)=>({...member,weight:balance.weights[i],
         contribution:i===0?member.effective:Math.max(0,member.effective)*(balance.weights[i]/100)*multiplier}));
@@ -145,8 +144,8 @@ export function createArenaBalance(){
     return {...odds,p:odds.underdog==='A'?minimum:1-minimum,floor:minimum,applied:true};
   }
   function calculate(rosters,config={}){
-    const balance=settings(config.balance),opponents={A:'B',B:'A'};
-    const teams=Object.fromEntries(sides.map(side=>[side,team(rosters[side],rosters[opponents[side]].length,config.teams?.[side],balance)]));
+    const balance=settings(config.balance);
+    const teams=Object.fromEntries(sides.map(side=>[side,team(rosters[side],config.teams?.[side],balance)]));
     const ea=teams.A.total,eb=teams.B.total,luck=number(config.luck,1,0,2);
     return {teams,ea,eb,...probability(ea,eb,Math.round(luck),config.allow,config.narrative,balance)};
   }

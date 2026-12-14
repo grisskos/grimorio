@@ -1,6 +1,9 @@
 import {arenaCatalogScript} from './arena-catalog.mjs';
+import {createArenaBalance} from './arena-balance.mjs';
+import {arenaTeamsScript} from './arena-teams.mjs';
 
-export const arenaScript = arenaCatalogScript + String.raw`
+export const arenaScript = 'const Balance = (' + createArenaBalance.toString() + ')();\n' +
+  arenaCatalogScript + arenaTeamsScript + String.raw`
 const $ = id => document.getElementById(id);
 const sides = ['A', 'B'];
 const portraits = Object.fromEntries(Array.from($('portraits').content.querySelectorAll('img'),
@@ -10,12 +13,11 @@ const bonuses = [['-30','Grande desvantagem −30'], ['-15','Desvantagem −15']
 const strategyLabel = value => bonuses.find(([key]) => Number(key) === value)?.[1] || 'Neutro';
 const fighterFields = ['name', 'power', 'rank', 'bonus', 'desc'];
 const settingFields = ['allow', 'luck', 'context'];
-const makeFighter = () => ({name:'', power:90, rank:'', img:'', bonus:0, desc:''});
+const makeFighter = () => ({name:'', power:90, rank:'', img:'', bonus:0, desc:'',traits:[],temporary:[]});
 const limitedText = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 const power = value => Math.min(99999, Math.max(1, Math.round(Number(value) || 1)));
 const safePortrait = value => typeof value === 'string' && value.length <= 300000 &&
   /^data:image\/(?:jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value);
-const effective = value => value <= 100 ? value : 100 + (value - 100) * 10;
 const fmt = p => (p * 100).toFixed((p > 0 && p < .01) || (p > .99 && p < 1) ? 2 : 1) + '%';
 function powerTier(value) {
   if (value > 100) return ['rupture', 'Além do limite'];
@@ -23,7 +25,7 @@ function powerTier(value) {
   if (value > 90) return ['apex', 'Ápice dos feiticeiros'];
   return ['common', 'Potencial comum'];
 }
-let fighters, history, last = null, initialized = false;
+let fighters, reserves, teamsConfig, balance, narrative, history, last = null, initialized = false;
 let editingSide = null, revealTimer = null, pendingVictory = false, presenting = false;
 const pencil = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15l-1 5Z"/></svg>';
 const arenaSeal = '<svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 2 5 11 12-3-4 11 10 7-11 4 1 12-9-7-4 11-4-11-9 7 1-12L2 28l10-7-4-11 12 3zM9 26q16-24 32 0-16 24-32 0Z"/><circle cx="25" cy="26" r="6"/></svg>';
@@ -36,7 +38,8 @@ function restoreFighter(value) {
   return {
     name:limitedText(value.name, 100), rank:limitedText(value.rank, 100),
     power:power(value.power), bonus:bonuses.some(([key]) => key === String(value.bonus)) ? Number(value.bonus) : 0,
-    desc:limitedText(value.desc, 2000), img:safePortrait(savedImage) ? savedImage : ''
+    desc:limitedText(value.desc, 2000), img:safePortrait(savedImage) ? savedImage : '',
+    traits:Balance.selectedTraits(value.traits),temporary:Balance.selectedTraits(value.temporary)
   };
 }
 
@@ -47,35 +50,52 @@ function savedSettings(saved) {
 function applySettings(saved) {
   for (const [field,value] of Object.entries(savedSettings(saved))) $(field).value = value;
 }
+function mapSetupFighters(setup, read) {
+  const sideMap = fn => Object.fromEntries(sides.map(side=>[side,fn(side)]));
+  return {fighters:sideMap(side=>read(setup?.fighters?.[side])),
+    reserves:sideMap(side=>Array.isArray(setup?.reserves?.[side]) ? setup.reserves[side].slice(0,4).map(read) : [])};
+}
+const roster = side => [fighters[side],...reserves[side]];
+const fieldFighter = side => roster(side)[editSlots[side]] || fighters[side];
+const allRosters = setup => Object.fromEntries(sides.map(side=>[side,[setup.fighters[side],...setup.reserves[side]]]));
+function readSetup(setup, images = []) {
+  const read = entry => restoreFighter(Number.isInteger(entry?.portrait) ? {...entry,img:images[entry.portrait]} : entry);
+  return {...savedSettings(setup),...mapSetupFighters(setup,read),balance:Balance.settings(setup?.balance),
+    teams:Object.fromEntries(sides.map(side=>[side,Balance.teamSettings(setup?.teams?.[side])])),
+    narrative:Balance.narrativeSettings(setup?.narrative)};
+}
 function snapshot() {
-  return {fighters:{A:{...fighters.A}, B:{...fighters.B}},allow:$('allow').value,luck:$('luck').value,context:$('context').value};
+  return readSetup({fighters,reserves,teams:teamsConfig,balance,narrative,allow:$('allow').value,luck:$('luck').value,context:$('context').value});
+}
+function applySetup(setup) {
+  const current=readSetup(setup);
+  ({fighters,reserves,teams:teamsConfig,balance,narrative}=current);
+  editSlots.A=editSlots.B=0;
+  catalogTarget=null;
+  applySettings(current);
 }
 
 function restoreRecord(row,images) {
   const known = row.setup?.fighters && sides.includes(row.side) &&
     Number.isFinite(row.probability) && row.probability > 0 && row.probability <= 1;
   return {winner:limitedText(row.winner,100), loser:limitedText(row.loser,100), chance:limitedText(row.chance,20),
-    beats:Array.isArray(row.beats) ? row.beats.slice(0,6).filter(line => typeof line === 'string')
+    beats:Array.isArray(row.beats) ? row.beats.slice(0,8).filter(line => typeof line === 'string')
       .map(line => limitedText(line,2200)) : [],
     ...(known ? {side:row.side,probability:row.probability,
       at:Number.isSafeInteger(row.at) && row.at > 0 ? row.at : null,
-      setup:{...savedSettings(row.setup),fighters:Object.fromEntries(sides.map(side => {
-        const entry = row.setup.fighters[side], image = Number.isInteger(entry?.portrait) ? images[entry.portrait] : entry?.img;
-        return [side,restoreFighter({...entry,img:image})];
-      }))}} : {})
+      layered:row.layered===true,setup:readSetup(row.setup,images)} : {})
   };
 }
 
 function restore(raw, archive) {
   let saved;
   try { saved = typeof raw === 'string' ? JSON.parse(raw) : null; } catch {}
-  fighters = {A:restoreFighter(saved?.fighters?.A), B:restoreFighter(saved?.fighters?.B)};
+  applySetup(saved);
   const records = Array.isArray(archive?.records) ? archive.records : saved?.history;
   const images = Array.isArray(archive?.portraits) ? archive.portraits : [];
   history = Array.isArray(records) ? records.slice(0,30).filter(row => typeof row?.winner === 'string' &&
     typeof row.loser === 'string' && typeof row.chance === 'string').map(row => restoreRecord(row,images)) : [];
   last = history[0] || null;
-  applySettings(saved);
   $('animate').checked = saved?.animate !== false;
 }
 
@@ -112,30 +132,41 @@ function revealAt(id) {
 }
 
 function bindFighter(side) {
-  const entry = fighters[side], at = field => $(side + field);
+  const entry = fieldFighter(side), at = field => $(side + field);
   $(side).innerHTML = '<div class="arena-art"><span class="arena-placeholder">' + arenaSeal + '</span>' +
     '<img id="' + side + 'img" alt="" hidden><button type="button" id="' + side + 'portrait" class="arena-art-upload arena-admin"' +
     ' aria-label="Alterar retrato de ' + side + '" title="Alterar retrato"><span>' + pencil + '</span></button></div>' +
-    '<div class="arena-fighter-top"><span class="arena-side-label">Combatente ' + side + '</span><button type="button" id="' + side +
+    '<div class="arena-fighter-top"><span class="arena-side-label" id="' + side + 'side-label">Combatente ' + side + '</span><button type="button" id="' + side +
     'edit" class="arena-edit arena-admin" aria-controls="' + side + 'editor" aria-expanded="false">' + pencil + '<span>Editar</span></button></div>' +
     '<div class="arena-fighter-bottom"><div class="arena-nameplate"><h2 id="' + side + 'namecard"></h2>' +
     '<p id="' + side + 'rankcard" hidden></p><p class="arena-strategy" id="' + side + 'strategy"></p></div>' +
-    '<div class="arena-power" id="' + side + 'powerblock">' + arenaCracks + '<span>Poder</span><strong id="' + side + 'powercard"></strong>' +
+    '<div class="arena-power" id="' + side + 'powerblock">' + arenaCracks + '<span id="' + side + 'power-label">Poder</span><strong id="' + side + 'powercard"></strong>' +
     '<small id="' + side + 'tier"></small></div></div>' + portraitInput(side);
   at('editor').innerHTML = '<section class="arena-surface" data-side="' + side + '"><div class="arena-section-head">' +
-    '<h2>Combatente ' + side + '</h2><button class="arena-quiet" type="button" id="' + side + 'done">Concluir edição</button></div>' +
+    '<h2>Combatente ' + side + ' · posição ' + (editSlots[side]+1) + '</h2><button class="arena-quiet" type="button" id="' + side + 'done">Concluir edição</button></div>' +
     '<div class="arena-fields">' + fighterInputs(side) + '</div><div class="arena-actions arena-editor-actions">' +
     '<button class="arena-quiet" type="button" id="' + side + 'change">Alterar retrato</button>' +
     '<button class="arena-quiet" type="button" id="' + side + 'remove">Remover retrato</button>' +
-    '<button class="arena-quiet" type="button" id="' + side + 'catalog">Salvar no catálogo</button></div></section>';
-  at('portrait').onclick = at('change').onclick = () => at('file').click();
-  at('edit').onclick = () => setEditor(editingSide === side ? null : side);
+    '<button class="arena-quiet" type="button" id="' + side + 'catalog">Salvar no catálogo</button>' +
+    '<button class="arena-quiet" type="button" id="' + side + 'replace">Substituir pelo catálogo</button>' +
+    '<button class="arena-quiet" type="button" id="' + side + 'kick">Remover combatente</button></div><div id="' + side + 'traits"></div></section>';
+  at('portrait').onclick = () => {
+    const index=chances().teams[side].members[0].index;
+    if(editSlots[side]!==index)openTeamFighter(side,index,false);
+    at('file').click();
+  };
+  at('change').onclick = () => at('file').click();
+  at('edit').onclick = () => editingSide===side ? setEditor() : openTeamFighter(side,chances().teams[side].members[0].index);
   at('done').onclick = () => { setEditor(); at('edit').focus?.({preventScroll:true}); revealAt('stage'); };
   at('remove').onclick = () => { at('file-status').portraitTicket = null; entry.img = ''; update(); };
   at('catalog').onclick = () => {
     setEditor();
-    openCatalogEditor(catalogDraft({...entry}));
+    openCatalogEditor(catalogDraft({...entry,temporary:[]}));
   };
+  at('replace').onclick = () => chooseCatalogSlot(side,editSlots[side]);
+  at('kick').disabled = !reserves[side].length;
+  at('kick').onclick = () => removeTeamFighter(side,editSlots[side]);
+  fighterTraitEditor(at('traits'),entry,update);
   for (const field of fighterFields) {
     const input = at(field);
     input.value = entry[field];
@@ -174,9 +205,9 @@ function preparePortrait(file) {
 }
 async function loadPortrait(side, file) {
   if (!file) return;
-  const entry = fighters[side], status = $(side + 'file-status'), ticket = Symbol();
+  const entry = fieldFighter(side), status = $(side + 'file-status'), ticket = Symbol();
   status.portraitTicket = ticket;
-  const current = () => fighters[side] === entry && status.portraitTicket === ticket;
+  const current = () => roster(side).includes(entry) && status.portraitTicket === ticket;
   try {
     const portrait = await preparePortrait(file);
     if (!current()) return;
@@ -187,38 +218,41 @@ async function loadPortrait(side, file) {
 }
 
 function chances() {
-  const ea = effective(fighters.A.power) + fighters.A.bonus, eb = effective(fighters.B.power) + fighters.B.bonus;
-  const d = ea - eb, luck = Number($('luck').value);
-  const scale = [15,25,42][luck], floor = [.0002,.002,.015][luck];
-  const base = .5 + d / (2 * (Math.abs(d) + scale));
-  const allow = $('allow').value;
-  return {p:allow === 'A' ? 0 : allow === 'B' ? 1 : base * (1 - 2 * floor) + floor, ea, eb};
+  return Balance.calculate({A:roster('A'),B:roster('B')},{balance,teams:teamsConfig,narrative,luck:$('luck').value,allow:$('allow').value});
 }
 
 function save() {
   parent.postMessage({type:'grimorio-arena:save', state:JSON.stringify({...snapshot(),
     animate:$('animate').checked})}, '*');
 }
-function saveHistory() {
+function packHistory() {
   const portraits = new Map();
   const records = history.map(row => {
     if (!row.setup) return row;
-    const entries = sides.map(side => {
-      const {img,...entry} = row.setup.fighters[side];
+    const entries = mapSetupFighters(row.setup,({img,...entry}) => {
       if (safePortrait(img) && !portraits.has(img)) portraits.set(img,portraits.size);
-      return [side,{...entry,portrait:portraits.get(img)}];
+      return {...entry,portrait:portraits.get(img)};
     });
-    return {...row,setup:{...row.setup,fighters:Object.fromEntries(entries)}};
+    return {...row,setup:{...row.setup,...entries}};
   });
-  parent.postMessage({type:'grimorio-arena:history',history:{records,portraits:[...portraits.keys()]}},'*');
+  return {records,portraits:[...portraits.keys()]};
 }
-const fighterName = side => fighters[side].name.trim() || 'Combatente ' + side;
+function saveHistory() {
+  parent.postMessage({type:'grimorio-arena:history',history:packHistory()},'*');
+}
+const displayFighter = (entry,side,index=0) => entry.name.trim() || 'Combatente ' + side + (index ? ' · ' + (index+1) : '');
+const fighterName = side => reserves[side].length ? 'Equipe ' + side : displayFighter(fighters[side],side);
 function update(persist = true) {
+  const calculation=chances();
   for (const side of sides) {
-    const entry = fighters[side], image = $(side + 'img'), rank = $(side + 'rankcard');
+    const lineup=roster(side),score=calculation.teams[side],lead=score.members[0],group=lineup.length>1;
+    const entry = lineup[lead.index], image = $(side + 'img'), rank = $(side + 'rankcard');
     const [tier,label] = powerTier(entry.power);
+    $(side).dataset.grouped=String(group);
     $(side + 'namecard').textContent = entry.name.trim() || 'Sem nome';
-    $(side + 'powercard').textContent = entry.power;
+    $(side + 'side-label').textContent=group?'Equipe '+side+' · '+lineup.length:'Combatente '+side;
+    $(side + 'power-label').textContent=group?'Poder coletivo':'Poder';
+    $(side + 'powercard').textContent = group ? arenaNumber(score.total) : entry.power;
     $(side + 'powerblock').dataset.tier = tier;
     $(side + 'tier').textContent = label;
     $(side + 'strategy').textContent = strategyLabel(entry.bonus);
@@ -229,9 +263,10 @@ function update(persist = true) {
     }
     else image.removeAttribute('src');
     image.hidden = !entry.img;
-    $(side + 'remove').disabled = !entry.img;
+    $(side + 'remove').disabled = !fieldFighter(side).img;
+    paintTeam(side,lineup,score);
   }
-  const {p, ea, eb} = chances();
+  const {p, ea, eb} = calculation;
   $('an').textContent = fighterName('A');
   $('bn').textContent = fighterName('B');
   $('ap').textContent = fmt(p);
@@ -241,7 +276,9 @@ function update(persist = true) {
   $('favorite').dataset.side = p === .5 ? '' : p > .5 ? 'A' : 'B';
   $('favorite').textContent = locked !== 'both' ? 'Trava narrativa · ' + fighterName(locked) + ' não pode vencer' :
     p === .5 ? 'Confronto equilibrado' : 'Favorito · ' + fighterName(p > .5 ? 'A' : 'B');
-  $('math').textContent = 'Poder equivalente ' + ea + ' × ' + eb + ' · Diferença de ' + Math.abs(ea - eb) + ' pontos';
+  $('math').textContent = 'Poder equivalente ' + arenaNumber(ea) + ' × ' + arenaNumber(eb) +
+    ' · Diferença de ' + arenaNumber(Math.abs(ea-eb)) + ' pontos';
+  $('narrative-impact').textContent=narrativeImpact(calculation);
   $('condition-preview').textContent = [
     $('allow').value === 'both' ? 'Ambos podem vencer' : fighterName($('allow').value) + ' não pode vencer',
     ['Realista','Narrativo','Caótico'][Number($('luck').value)],
@@ -276,14 +313,16 @@ function historyCard(row) {
   };
   const summary = arenaElement('summary'), names = arenaElement('span','arena-history-names');
   const faces = arenaElement('span','arena-history-faces');
-  const [tone,label] = victoryClass(recordProbability(row));
+  const summaryStats=recordStats(row),[tone,label] = victoryClass(recordProbability(row),row.layered);
   item.dataset.victory = tone;
   for (const [i,name] of [row.winner,row.loser].entries()) {
     const side = i === 0 ? row.side : row.side === 'A' ? 'B' : 'A';
-    const fighter = row.setup?.fighters[side];
+    const ranked=summaryStats?.teams[side];
+    const lineup=summaryStats?.lineups[side];
+    const fighter=ranked?lineup[ranked.members[0].index]:row.setup?.fighters[side];
     if (fighter?.img) faces.append(catalogPortrait(fighter));
     if (i) names.append(' × ');
-    names.append(arenaElement('b','',name),fighter ? ' · ' + fighter.power : '');
+    names.append(arenaElement('b','',name),fighter ? ' · ' + arenaNumber(lineup?.length>1?ranked.total:fighter.power) : '');
   }
   const info = arenaElement('span');
   const detailLabel = [row.winner + ' venceu',label,row.chance,row.at ? historyDate(row.at) : ''].filter(Boolean).join(' · ');
@@ -294,12 +333,13 @@ function historyCard(row) {
   const detail = arenaElement('div','arena-history-detail');
   if (row.setup) {
     const {allow,luck,context,fighters:entries} = row.setup;
-    const blocked = entries[allow]?.name || ('Combatente ' + allow);
+    const blocked = row.setup.reserves[allow]?.length?'Equipe '+allow:entries[allow]?.name || ('Combatente ' + allow);
     detail.append(arenaElement('p','arena-hint',
       [allow === 'both' ? 'Ambos podiam vencer' : blocked + ' não podia vencer',
         ['Realista','Narrativo','Caótico'][Number(luck)],
         ...sides.map(side => side + ' · ' + strategyLabel(entries[side].bonus))].join(' · ')));
     if (context) detail.append(arenaElement('p','arena-history-context','Contexto · ' + context));
+    if(summaryStats)detail.append(resultDetails(summaryStats,row));
   } else detail.append(arenaElement('p','arena-hint','Registro anterior ao salvamento de condições e poderes.'));
   const beats = arenaElement('ol','arena-beats');
   beats.append(...row.beats.map(note => arenaElement('li','',note)));
@@ -315,11 +355,20 @@ function historyCard(row) {
 function fight() {
   if (pendingVictory) return;
   setEditor();
-  const {p} = chances(), aWins = Math.random() < p;
+  const calculation=chances(),p=calculation.p, aWins = Math.random() < p;
   const wSide = aWins ? 'A' : 'B', lSide = aWins ? 'B' : 'A';
-  const w = {...fighters[wSide], name:fighterName(wSide)}, l = {...fighters[lSide], name:fighterName(lSide)};
+  const w = {...roster(wSide)[calculation.teams[wSide].members[0].index], name:fighterName(wSide)};
+  const l = {...roster(lSide)[calculation.teams[lSide].members[0].index], name:fighterName(lSide)};
   const chance = aWins ? p : 1 - p, upset = chance < .5;
-  const notes = [
+  const grouped=reserves.A.length||reserves.B.length;
+  const notes = grouped ? [
+    $('context').value.trim() || w.name+' e '+l.name+' se enfrentam.',
+    'Poder coletivo de '+arenaNumber(calculation.ea)+' para o lado A e '+arenaNumber(calculation.eb)+' para o lado B.',
+    $('allow').value!=='both'?'A trava narrativa decide quem pode vencer.':
+      calculation.applied?'O piso narrativo eleva a chance do azarão para '+fmt(calculation.floor)+'.':
+      'O confronto é decidido pelas chances calculadas para os dois lados.',
+    w.name+' vence o confronto com '+fmt(chance)+' de chance antes da simulação.'
+  ] : [
     $('context').value.trim() || 'Os dois combatentes entram em posição, avaliando o oponente.',
     upset ? l.name + ' impõe sua superioridade inicial e força ' + w.name + ' a procurar uma abertura.' :
       w.name + ' estabelece o ritmo, pressionando ' + l.name + '.',
@@ -329,10 +378,12 @@ function fight() {
     w.name + ' vence o confronto. ' + (upset ? 'O resultado demonstra que poder não é destino.' :
       chance === .5 ? 'O equilíbrio se rompe no momento decisivo.' : 'O favorito converte sua vantagem em vitória.')
   ];
-  if (w.desc) notes.splice(1,0,'Informações de ' + w.name + ': ' + w.desc);
-  if (l.desc) notes.splice(2,0,'Informações de ' + l.name + ': ' + l.desc);
+  if (!grouped&&w.desc) notes.splice(1,0,'Informações de ' + w.name + ': ' + w.desc);
+  if (!grouped&&l.desc) notes.splice(2,0,'Informações de ' + l.name + ': ' + l.desc);
+  const factors=Balance.factors.filter(([id])=>narrative.factors[wSide].includes(id)).map(row=>row[1]);
+  if(factors.length)notes.splice(notes.length-1,0,'Fatores narrativos do vencedor · '+factors.join(', ')+'.');
   last = {winner:w.name, loser:l.name, chance:fmt(chance), beats:notes, probability:chance,
-    side:wSide, at:Date.now(), setup:snapshot()};
+    side:wSide, at:Date.now(), layered:true,setup:snapshot()};
   history = [last, ...history].slice(0,30);
   renderHistory();
   saveHistory();
@@ -347,22 +398,55 @@ function fight() {
   }
 }
 
-function victoryClass(p) {
+function victoryClass(p,layered=false) {
   if (p === 1) return ['inevitable','Vitória inevitável'];
   if (p > .6) return ['expected','Vitória esperada'];
   if (p >= .4) return ['balanced','Vitória equilibrada'];
   if (p >= .1) return ['upset','Vitória improvável'];
+  if (layered&&p>0&&p<=.01) return ['miracle','Vitória milagrosa'];
   if (p > 0) return ['impossible','Vitória extremamente improvável'];
   return ['expected','Vitória'];
 }
 const recordProbability = row => row.probability ?? Number.parseFloat(row.chance.replace(',', '.')) / 100;
+
+function recordStats(row){
+  if(!row.layered||!row.setup)return null;
+  const lineups=allRosters(row.setup);
+  return {lineups,...Balance.calculate(lineups,row.setup)};
+}
+function victoryFeats(stats,side){
+  if(!stats)return [];
+  const rival=side==='A'?'B':'A', labels=[];
+  if(stats.lineups[side].length<stats.lineups[rival].length)labels.push('Vitória contra superioridade numérica');
+  if(stats.teams[side].total<stats.teams[rival].total&&stats.lineups[rival].some(member=>member.power>100))labels.push('Superação dos limites');
+  return labels;
+}
+function resultDetails(stats,row){
+  const section=arenaElement('div','arena-result-details');
+  section.append(lineOfStats([['Chance natural A',fmt(stats.natural)],['Chance natural B',fmt(1-stats.natural)],
+    ['Chance final A',fmt(stats.p)],['Chance final B',fmt(1-stats.p)]]));
+  const reason=row.setup.allow!=='both'?'Trava narrativa aplicada.':stats.applied?
+    'Piso narrativo aplicado em '+fmt(stats.floor)+'.':'A chance final segue a probabilidade natural.';
+  section.append(arenaElement('p','arena-hint',reason));
+  const grid=arenaElement('div','arena-result-teams');
+  for(const side of sides){
+    const info=arenaElement('section');info.dataset.side=side;
+    info.append(arenaElement('h4','','Lado '+side+' · Poder efetivo '+arenaNumber(stats.teams[side].total)),
+      teamBreakdown(side,stats.lineups[side],stats.teams[side],false));
+    const factors=Balance.factors.filter(([id])=>row.setup.narrative.factors[side].includes(id)).map(entry=>entry[1]);
+    if(factors.length)info.append(arenaElement('p','arena-hint','Fatores narrativos · '+factors.join(', ')));
+    grid.append(info);
+  }
+  section.append(grid);
+  return section;
+}
 
 function setScreen(screen) {
   const clash = screen === 'clash';
   $('board').dataset.screen = screen;
   $('match').hidden = screen === 'victory';
   $('report').hidden = screen !== 'victory';
-  $('editors').inert = $('conditions').inert = $('stage').inert = clash;
+  $('editors').inert = $('conditions').inert = $('stage').inert = $('arena-balance').inert = $('arena-narrative').inert = clash;
   $('skip').hidden = !clash;
   for (const id of ['fight','batch','swap','reset','last-result']) $(id).disabled = clash;
 }
@@ -390,8 +474,10 @@ function renderResult() {
   $('export').disabled = !last;
   $('last-result').hidden = !last;
   if (!last) return;
-  const [tone,label] = victoryClass(recordProbability(last)),winner = last.setup?.fighters[last.side];
-  const loser = last.setup?.fighters[last.side === 'A' ? 'B' : 'A'];
+  const stats=recordStats(last),rival=last.side==='A'?'B':'A';
+  const [tone,label] = victoryClass(recordProbability(last),last.layered);
+  const winner=stats?stats.lineups[last.side][stats.teams[last.side].members[0].index]:last.setup?.fighters[last.side];
+  const loser=stats?stats.lineups[rival][stats.teams[rival].members[0].index]:last.setup?.fighters[rival];
   $('report').dataset.victory = tone;
   $('report').dataset.side = last.side || '';
   $('victory-class').textContent = label;
@@ -399,12 +485,21 @@ function renderResult() {
   $('victory-title').textContent = winner?.rank || '';
   $('victory-title').hidden = !winner?.rank;
   $('victory-chance').textContent = last.chance;
-  for (const [id,fighter] of [['winner-power',winner],['loser-power',loser]]) {
+  $('victory-feats').replaceChildren(...victoryFeats(stats,last.side).map(feat=>arenaElement('span','',feat)));
+  $('victory-breakdown').hidden=!stats;
+  if(stats){
+    const detail=arenaDisclosure('Probabilidades e contribuições','arena-victory-details');
+    detail.append(resultDetails(stats,last));$('victory-breakdown').replaceChildren(detail);
+  }
+  for (const [id,fighter,side] of [['winner-power',winner,last.side],['loser-power',loser,rival]]) {
     const field = $(id);
     field.hidden = !fighter;
     if (fighter) {
       const value = field.querySelector?.('dd');
-      if (value) value.textContent = fighter.power;
+      const title=field.querySelector?.('dt');
+      const group=stats?.lineups[side].length>1;
+      if(title)title.textContent=group?'Poder coletivo '+side:id==='winner-power'?'Poder do vencedor':'Poder do adversário';
+      if (value) value.textContent = arenaNumber(group?stats.teams[side].total:fighter.power);
     }
   }
   const image = $('victory-image'),img = winner?.img;
@@ -420,10 +515,9 @@ function renderResult() {
 
 function useSetup(setup) {
   if (!setup) return;
-  fighters = {A:{...setup.fighters.A},B:{...setup.fighters.B}};
-  applySettings(setup);
+  applySetup(setup);
   sides.forEach(bindFighter);
-  setEditor();
+  setEditor();refreshTeamEditors();
   update();
 }
 function downloadArena(name,content,type) {
@@ -462,10 +556,9 @@ function renderBatch(side, wins, theoretical) {
 }
 function runBatch() {
   const {p} = chances();
-  let wins = 0;
-  for (let trial = 0; trial < 1000; trial++) if (Math.random() < p) wins++;
-  $('batchout').textContent = fighterName('A') + ': ' + wins + ' vitórias · ' + fighterName('B') + ': ' + (1000 - wins) + ' vitórias';
-  $('batch-chart').replaceChildren(renderBatch('A',wins,p),renderBatch('B',1000 - wins,1 - p));
+  const [wins,losses]=Balance.batch(p,1000);
+  $('batchout').textContent = fighterName('A') + ': ' + wins + ' vitórias · ' + fighterName('B') + ': ' + losses + ' vitórias';
+  $('batch-chart').replaceChildren(renderBatch('A',wins,p),renderBatch('B',losses,1 - p));
   $('batch-report').hidden = false;
   revealAt('batch-report');
 }
@@ -476,6 +569,8 @@ function togglePresentation(active) {
   $('board').dataset.presentation = String(active);
   $('leave-presentation').hidden = !active;
   $('back').textContent = active ? 'Voltar ao confronto' : 'Voltar à configuração';
+  const result=chances();
+  for(const side of sides)paintTeam(side,roster(side),result.teams[side]);
   parent.postMessage({type:'grimorio-arena:presentation',active},'*');
   $(active ? 'leave-presentation' : 'presentation').focus?.({preventScroll:true});
 }
@@ -498,19 +593,12 @@ function start(raw, archive) {
   };
   $('batch').onclick = runBatch;
   $('swap').onclick = () => {
-    [fighters.A, fighters.B] = [fighters.B, fighters.A];
-    if ($('allow').value !== 'both') $('allow').value = $('allow').value === 'A' ? 'B' : 'A';
-    sides.forEach(bindFighter);
-    setEditor();
-    update();
+    const swapped=value=>({A:value.B,B:value.A}),setup=snapshot();
+    useSetup({...setup,fighters:swapped(setup.fighters),reserves:swapped(setup.reserves),teams:swapped(setup.teams),
+      narrative:{...setup.narrative,factors:swapped(setup.narrative.factors)},allow:setup.allow==='both'?'both':setup.allow==='A'?'B':'A'});
   };
   $('reset').onclick = () => {
-    fighters = {A:makeFighter(), B:makeFighter()};
-    $('allow').value = 'both';
-    $('context').value = '';
-    sides.forEach(bindFighter);
-    setEditor();
-    update();
+    useSetup({balance,luck:$('luck').value,narrative:{...narrative,factors:{A:[],B:[]}}});
   };
   $('clear').onclick = () => {
     if (!confirm('Limpar o histórico de lutas?')) return;
@@ -522,12 +610,14 @@ function start(raw, archive) {
   $('export').onclick = () => {
     if (!last) { alert('Simule uma luta primeiro.'); return; }
     const report = last.winner + ' venceu ' + last.loser + ' (' + last.chance + ')\n' +
-      victoryClass(recordProbability(last))[1] + '\n\n' + last.beats.join('\n\n');
+      [victoryClass(recordProbability(last),last.layered)[1],...victoryFeats(recordStats(last),last.side)].join(' · ') +
+      '\n\n' + last.beats.join('\n\n');
     downloadArena('arena-relato.txt', report, 'text/plain');
   };
   $('victory-seal').innerHTML = arenaSeal;
   $('victory-effects').innerHTML = arenaCracks;
   startArenaCatalog();
+  startTeamEditor();
   setScreen('setup');
   renderHistory();
   renderResult();
