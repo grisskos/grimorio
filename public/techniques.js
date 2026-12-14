@@ -55,6 +55,7 @@ function spellExtras(a){
   if(chosenFocus(a,'Refino')){cd.push([Math.floor(bt/2),'Refino']);hit.push([Math.floor(bt/2),'Refino'])}
   if(Rules.classLevel(a,'Especialista em Técnica')>=20){cd.push([5,'O Honrado']);hit.push([5,'O Honrado'])}
   const bcd=buffSum(a,'cd');if(bcd)cd.push([bcd,'buffs e modificadores']);
+  for(const effect of gearEffects(a))if(effect.t==='spellhit')hit.push([effect.v,effect.src]);
   return {cd,hit};
 }
 function techNumbers(a,t){

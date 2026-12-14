@@ -196,7 +196,7 @@ document.addEventListener('click',e=>{
   if(act==='domainedit')domainForm(c());
   if(act==='entrynew'||act==='entryedit')entryForm(b.dataset.v);
   if(act==='entryremove'){const def=sections[characterPage()],row=c()[def.key].find(x=>x.id===b.dataset.v);openModal('Remover '+def.label.toLowerCase(),'<p>Retirar '+esc(row.name)+' desta ficha?</p><div class="entryactions">'+button('close','Voltar')+button('entryconfirm','Remover','add',row.id)+'</div>')}
-  if(act==='entryconfirm'){const k=sections[characterPage()].key;c()[k]=c()[k].filter(x=>x.id!==b.dataset.v);save();dialog.close();render()}
+  if(act==='entryconfirm'){const k=sections[characterPage()].key,a=c();a[k]=a[k].filter(x=>x.id!==b.dataset.v);if(k==='gear')reconcile(a);save();dialog.close();render()}
 });
 document.addEventListener('input',e=>{
   if(e.target.id!=='entrysearch')return;

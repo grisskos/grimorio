@@ -21,7 +21,7 @@ function featEffects(a){
   out.push(...choiceEffects(a),...martialEffectsOf(a),...extEffects(a));
   return out;
 }
-function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,buff:true});out.push(...featEffects(a));return out}
+function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,buff:true});out.push(...featEffects(a),...gearEffects(a));return out}
 function buffSum(a,t,k){let s=0;for(const e of effectsOf(a))if(e.t===t&&(k===undefined||e.k===k)){const n=Number(e.v);if(Number.isFinite(n))s+=n}return s}
 function bonusSources(a,t,k){return effectsOf(a).filter(e=>e.t===t&&(k===undefined||e.k===k)&&Number(e.v)).map(e=>e.src+' '+sign(Number(e.v)))}
 function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src});return out}

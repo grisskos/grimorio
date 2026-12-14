@@ -89,6 +89,10 @@
 .arsenal-form-preview{width:min(100%,270px);max-height:135px;object-fit:cover;border-radius:5px}
 .arsenal-editor-art{display:grid;justify-items:start;gap:7px}.arsenal-editor-art :is(label,input){min-width:0;max-width:100%}
 .arsenal-appearance-form>div,.arsenal-appearance-form>label{margin-top:7px}
+.arsenal-advanced{margin-block:4px}.arsenal-advanced>div,.arsenal-advanced>button{margin-top:8px}
+.arsenal-custom-row{display:flex;align-items:end;flex-wrap:wrap;gap:6px 8px;padding:8px;margin-bottom:6px;border:1px solid var(--line);border-radius:5px;min-width:0}
+.arsenal-custom-row label{flex:1 1 110px;min-width:0}.arsenal-custom-row :is(input,select){width:100%;min-width:0}
+.arsenal-mod-list{margin:5px 0 0;padding-left:18px}.arsenal-mod-list span{font-size:.83rem;color:var(--ink-2)}
 .arsenal-vault{margin-top:18px;padding-top:11px;border-top:1px solid color-mix(in srgb,#d9b66e 44%,var(--line))}
 .arsenal-vault-head,.arsenal-vault-head>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .arsenal-vault-head{justify-content:space-between;margin-bottom:7px}

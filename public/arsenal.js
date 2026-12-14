@@ -97,14 +97,13 @@ function arsenalFilters(a){
     '<div class="arsenal-view-switch" role="group" aria-label="Visualização do inventário">'+[['list','Lista'],['gallery','Galeria']].map(([mode,label])=>
       '<button type="button" data-act="arsenalmode" data-v="'+mode+'" class="skill-book-quiet" aria-pressed="'+(arsenalMode===mode)+'">'+label+'</button>').join('')+'</div></div>';
 }
-function arsenalInUse(x){return x.carried!==false&&x.equipped===true}
-function arsenalIsDestroyed(x){return typeOf(x)==='artifact'&&x.artifact?.cracks===5}
+function arsenalInUse(x){return Object.keys(gearModifierModes).some(mode=>gearModeActive(x,mode))}
 function arsenalMatches(x,state){
   const name=fold(x.name);
   return fold(state.search).trim().split(/\s+/).every(word=>name.includes(word))&&
     (!state.category||typeOf(x)===state.category||state.category==='amaldicoada'&&Equip.gradeIndex(x.grade)>0)&&
     (!state.grade||String(Equip.gradeIndex(x.grade))===state.grade)&&(!state.favorites||x.favorite===true)&&
-    (!state.inUse||arsenalInUse(x))&&(!state.destroyed||arsenalIsDestroyed(x));
+    (!state.inUse||arsenalInUse(x))&&(!state.destroyed||gearDestroyed(x));
 }
 function arsenalFavorite(x){
   const on=x.favorite===true,label=(on?'Retirar dos favoritos · ':'Favoritar · ')+x.name;
@@ -176,7 +175,10 @@ document.addEventListener('change',event=>{
   if(input.dataset?.arsenalFilter&&input.dataset.arsenalFilter!=='search')changeArsenalFilter(input);
   if(input.matches?.('[data-gear-file]'))void chooseGearImage(input);
   if(input.form?.id==='gearform'&&input.name==='grade'){
-    const theme=input.form.querySelector('[data-gear-theme]');if(theme)theme.hidden=!gearCanTheme({type:input.form.dataset.type,grade:input.value});
+    const theme=input.form.querySelector('[data-gear-theme]'),editor=input.form.querySelector('[data-gear-mod-editor]');
+    const themed=gearCanTheme({type:input.form.dataset.type,grade:input.value});
+    if(theme)theme.hidden=!themed;
+    if(editor)editor.hidden=!themed&&!editor.querySelector('[data-gear-mod]');
   }
 });
 document.addEventListener('toggle',event=>{
