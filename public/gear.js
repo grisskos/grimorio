@@ -255,7 +255,11 @@ document.addEventListener('submit',e=>{
   a.gear=rows;save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
 });
 // Lista do inventário
-function reopenGear(id){[...document.querySelectorAll('.gearrow')].find(el=>el.dataset.id===id)?.setAttribute('open','')}
+function reopenGear(id){
+  if(characterPage()!=='Equipamentos')return;
+  arsenalState(c()).open.add(id);
+  [...document.querySelectorAll('.gearrow')].find(el=>el.dataset.id===id)?.setAttribute('open','');
+}
 function gearMeta(x){
   const t=typeOf(x),g=x.grade&&x.grade!=='Sem grau'?' · '+x.grade:'';
   if(t==='arma'){const w=findWeapon(x.base);return 'Arma'+(w?' · '+w.name+(w.group?' ('+w.group+')':''):'')+g}
@@ -317,18 +321,18 @@ function gearRow(a,x){
   const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
   const actions=gearActions(a,x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
     button('gearcopy','Duplicar','skill-book-quiet',x.id)+button('entryremove','Remover','linkbtn',x.id);
-  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"><details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
-    ' data-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name))+'"><summary><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
+  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'">'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
+    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
     '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
     '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
     gearDetail(a,x)+bookCardActions(actions,tools)+'</div></details></article>';
 }
 function gearBody(a){
-  const rows=a.gear||[];
-  const head='<div class="skilltools"><h3>Inventário</h3>'+button('entrynew',icon('plus')+'Adicionar item','add')+'</div><div class="filters"><input id="entrysearch" aria-label="Buscar na lista" placeholder="Buscar equipamento"></div><p id="nomatch" class="empty" hidden>Nenhum resultado encontrado.</p>';
-  if(!rows.length)return head+'<p class="empty">Adicione armas, armaduras, escudos, acessórios, consumíveis e outros itens que o personagem carrega.</p>';
-  return head+gearTypes.map(([t,,plural])=>{const items=rows.filter(x=>typeOf(x)===t);return items.length?'<section class="abgroup gearsection"><div class="abgroup-head"><h3>'+plural+' <small>'+items.length+'</small></h3></div>'+items.map(x=>gearRow(a,x)).join('')+'</section>':''}).join('');
+  const favorites=(a.gear||[]).filter(x=>x.favorite===true);
+  return '<div class="arsenal-inventory-head"><h2>Inventário</h2>'+button('entrynew',icon('plus')+'Adicionar item','add')+'</div>'+arsenalFilters(a)+
+    (favorites.length?bookDisclosure('Favoritos','<div class="arsenal-quick">'+favorites.map(x=>button('arsenaljump',esc(x.name),'skill-book-quiet',x.id)).join('')+'</div>','arsenal-quick-drawer'):'')+
+    '<div id="arsenal-results">'+arsenalRows(a)+'</div>';
 }
 function wornPanel(a){
   const {uniform,shield}=wornGear(a),r=liveResources(a);

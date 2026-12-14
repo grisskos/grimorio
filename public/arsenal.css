@@ -44,6 +44,26 @@
 .arsenal-state{font-size:.78rem;color:var(--ink-2);padding:3px 5px;background:var(--paper-2);border-radius:4px}
 .arsenal-item-detail{padding:13px 15px 16px;border-top:1px solid var(--line)}
 .arsenal-item-facts{padding-bottom:8px}.arsenal-item-facts b{color:var(--ink)}
+.arsenal-inventory-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.arsenal-inventory-head h2{font:700 26px/1.1 var(--display)}
+.arsenal-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 0;margin:8px 0;border-bottom:1px solid var(--line)}
+.arsenal-search{display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 188px;color:var(--ink-2)}
+.arsenal-search input{width:100%;min-width:0}
+.arsenal-toolbar select{max-width:100%}
+.arsenal-filter-checks{display:flex;flex-wrap:wrap;gap:7px 12px;color:var(--ink-2);font-size:.85rem}
+.arsenal-filter-checks label{display:flex;align-items:center;gap:5px}
+.arsenal-filter-checks input{width:15px;height:15px;margin:0;accent-color:var(--blood)}
+.arsenal-group{margin-top:15px}
+.arsenal-group>h3{padding-bottom:6px;border-bottom:1px solid var(--line);font:700 20px/1.1 var(--display)}
+.arsenal-group>h3 small{font:.77em var(--session-ui);color:var(--ink-2)}
+.arsenal-item>details>summary{padding-inline-end:47px}
+.arsenal-star{position:absolute;z-index:1;right:6px;top:6px;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;background:transparent;color:var(--ink-2)}
+.arsenal-star:hover{background:var(--paper-2)}
+.arsenal-star[aria-pressed=true]{color:color-mix(in srgb,#d9b66e 73%,var(--ink))}
+.arsenal-star[aria-pressed=true] .ico{fill:currentColor}
+.arsenal-quick-drawer{padding:5px 0}
+.arsenal-quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.arsenal-quick button{overflow-wrap:anywhere;text-align:left}
 @media(max-width:510px){.arsenal-item>details>summary{grid-template-columns:auto minmax(0,1fr) auto}.arsenal-item>details>summary>.arsenal-state{grid-column:2;justify-self:start}.arsenal-item>details>summary>.skill-book-expand{grid-row:1;grid-column:3}}
 @media(max-width:790px){.arsenal-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.arsenal-intro .intro-right{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:2px 0 5px}.arsenal-intro .intro-right>a{flex:none}}

@@ -128,6 +128,7 @@ function toggleSheetPin(key){
 }
 
 function revealSheetEntry(key){
+  if(key.startsWith('gear:')&&focusArsenalItem(key.slice(5)))return;
   if(key.startsWith('spell:')&&$('#skill-library')?.dispatchEvent){bookJumpTo(key.slice(6));return}
   const current=[...document.querySelectorAll('#main [data-sheet-entry]')].find(node=>node.dataset.sheetEntry===key);
   if(!current)return;
