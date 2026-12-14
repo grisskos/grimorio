@@ -208,7 +208,13 @@ document.addEventListener('click',e=>{
   if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
-  if(act==='gearequip'){const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;x.equipped=!x.equipped;if(x.equipped)for(const o of a.gear)if(o!==x&&o.type===x.type)o.equipped=false;save();render();reopenGear(x.id);notify(x.equipped?(x.type==='armadura'?'Vestindo ':'Empunhando ')+x.name:x.name+(x.type==='armadura'?' tirado':' guardado'))}
+  if(act==='gearequip'){
+    const x=(a?.gear||[]).find(o=>o.id===b.dataset.v);
+    if(!x||x.carried===false||!['arma','armadura','escudo'].includes(typeOf(x)))return;
+    x.equipped=!x.equipped;
+    if(x.equipped&&typeOf(x)!=='arma')for(const o of a.gear)if(o!==x&&o.type===x.type)o.equipped=false;
+    save();render();reopenGear(x.id);notify(x.equipped?'Em uso · '+x.name:'Desequipado · '+x.name);
+  }
   if(act==='wstrike'||act==='wdamage'||act==='wcrit'){
     const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;
     const ref='w:'+x.id;
@@ -282,8 +288,9 @@ function gearDetail(a,x){
 }
 function gearActions(a,x){
   const t=typeOf(x);
-  if(t==='arma')return weaponControls(a,x);
-  if(t==='armadura'||t==='escudo')return button('gearequip',x.equipped?(t==='armadura'?'Tirar':'Guardar'):(t==='armadura'?'Vestir':'Empunhar'),'btn',x.id);
+  const equip=x.carried!==false&&['arma','armadura','escudo'].includes(t)?button('gearequip',x.equipped?'Desequipar':'Equipar','btn',x.id):'';
+  if(t==='arma')return weaponControls(a,x)+equip;
+  if(t==='armadura'||t==='escudo')return equip;
   if(t==='consumivel'&&x.carried!==false&&Number(x.qty)>0)return button('consumeitem','Usar 1','add',x.id);
   return '';
 }
@@ -298,12 +305,16 @@ function gearBody(a){
   return head+gearTypes.map(([t,,plural])=>{const items=rows.filter(x=>typeOf(x)===t);return items.length?'<section class="abgroup gearsection"><div class="abgroup-head"><h3>'+plural+' <small>'+items.length+'</small></h3></div>'+items.map(x=>gearRow(a,x)).join('')+'</section>':''}).join('');
 }
 function wornPanel(a){
-  const {uniform,shield}=wornGear(a),rows=[],r=liveResources(a);
-  if(uniform)rows.push(stat('shield',esc(uniform.name),uniform.protection==='rd'?'RD '+r.armorRd:'+'+uniformStats(uniform).def+' Defesa'));
-  if(shield)rows.push(stat('shield',esc(shield.name),'RD '+r.shieldRd));
+  const {uniform,shield}=wornGear(a),r=liveResources(a);
+  const rows=[uniform,shield,...(a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.carried!==false&&x.equipped===true)].filter(Boolean).map(x=>{
+    const type=typeOf(x),info=type==='arma'?damageLine(a,x):type==='escudo'?'RD '+r.shieldRd:
+      x.protection==='rd'?'RD '+r.armorRd:sign(uniformStats(x).def)+' Defesa';
+    return '<li><span class="arsenal-worn-icon">'+icon(gearTypeInfo(type)[3])+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
+      '<small>'+esc([x.grade==='Sem grau'?'':x.grade,info].filter(Boolean).join(' · '))+'</small></div>'+button('gearequip',icon('minus'),'skill-book-quiet',x.id,'Desequipar '+x.name)+'</li>';
+  });
   const pen=(uniform?uniformStats(uniform).pen:0)+(shield?shieldStats(shield).pen:0);
-  if(pen)rows.push(stat('DES','Perícias de Destreza','−'+pen));
-  return panel(title('shield','Equipado')+(rows.length?rows.join(''):'<p class="empty">Marque “Vestindo” ou “Empunhando” para equipar uma proteção.</p>'));
+  return '<section class="panel pad arsenal-worn"><div class="arsenal-side-heading">'+icon('swords')+'<h2>Arsenal em uso</h2></div>'+
+    (rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="empty">Nenhum equipamento em uso.</p>')+(pen?stat('DES','Perícias de Destreza','−'+pen):'')+'</section>';
 }
 // Armas na aba Ataques
 function weaponControls(a,x){

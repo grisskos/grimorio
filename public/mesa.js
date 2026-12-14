@@ -22,8 +22,15 @@ function inventory(a){
 }
 function loadPanel(a){
   const load=inventory(a),{used,limit,max,overloaded:over}=load;
-  const status=used>max?'Acima do máximo':over?'Sobrecarregado':'Dentro do limite';
-  return panel(title('layers','Capacidade de carga')+'<div class="loadsummary"><b>'+fmt(used)+' <small>/ '+fmt(limit)+' espaços</small></b><span class="tag">'+status+'</span></div><div class="track"><i style="width:'+Math.min(100,used/Math.max(1,limit)*100)+'%"></i></div>'+stat('FOR','Modificador de Força',sign(Rules.mod(a.attrs.FOR)))+stat('layers','Máximo com sobrecarga',fmt(max)+' espaços')+'<p class="sectionhint">Deslocamento atual: '+fmt(movement(a,load))+' m. Acima do limite de 8 + 2 × modificador de Força, a CA cai em 5 e o deslocamento diminui 4,5 m. Livro, p. 129.</p>');
+  const status=used>max?'Acima do máximo':over?'Sobrecarregado':'Dentro do limite',tone=used>max?'over':over?'heavy':'normal';
+  const fill=max?Math.min(100,Math.max(0,used/max*100)):used>0?100:0;
+  return '<section class="panel pad arsenal-load" data-load="'+tone+'"><h2>Capacidade de carga</h2><div class="arsenal-load-total"><strong>'+fmt(used)+'</strong><span>espaços utilizados</span></div>'+
+    '<p class="arsenal-load-state">'+status+'</p><div class="arsenal-meter" aria-hidden="true"><span style="width:'+fill+'%"></span><i></i></div>'+
+    '<div class="arsenal-meter-labels"><span>0</span><span>'+fmt(limit)+' normal</span><span>'+fmt(max)+' máximo</span></div><dl class="arsenal-readouts">'+
+    [['Espaços livres',fmt(Math.max(0,limit-used))],['Força',sign(Rules.mod(a.attrs.FOR))],['Deslocamento',fmt(movement(a,load))+' m'],
+      ...(over?[['Penalidade de CA',sign(-load.defensePenalty)],['Penalidade de deslocamento',fmt(-load.movementPenalty)+' m']]:[])].map(([label,value])=>
+      '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+    bookDisclosure('Regra de carga','<p class="sectionhint">A capacidade normal é 8 + 2 × modificador de Força. O máximo é o dobro. Acima da capacidade normal, a CA cai em 5 e o deslocamento diminui 4,5 m (p. 129).</p>')+'</section>';
 }
 const domainAllowed=a=>!Rules.isRestricted(a)&&Number(a?.level)>=8&&techList(a).length>0;
 const domainEffectLimit=4;

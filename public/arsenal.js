@@ -4,3 +4,12 @@ function renderArsenal(a){
     '</div></div><div class="arsenal-layout"><aside class="arsenal-sidebar" aria-label="Arsenal em uso e carga">'+wornPanel(a)+loadPanel(a)+
     '</aside><section class="panel pad arsenal-inventory" aria-label="Inventário">'+gearBody(a)+'</section></div></div>';
 }
+function focusArsenalItem(id){
+  const row=[...document.querySelectorAll('#main .gearrow')].find(node=>node.dataset.id===id);
+  if(!row)return false;
+  row.open=true;row.querySelector('summary')?.focus({preventScroll:true});row.scrollIntoView({block:'nearest'});return true;
+}
+document.addEventListener('click',event=>{
+  const control=event.target.closest('[data-act]');
+  if(control?.dataset.act==='arsenaljump')focusArsenalItem(control.dataset.v);
+});
