@@ -218,3 +218,102 @@ document.addEventListener('submit',async event=>{
   if(index<0)links.push(entry);else links[index]=entry;
   saveRegistryLinks(a,links);
 });
+
+const registryPrivateFields={secrets:'Segredos narrativos',potential:'Potencial observado',unknown:'Informações desconhecidas pelo personagem',
+  behavior:'Observações comportamentais',hooks:'Ganchos narrativos',future:'Planejamento de acontecimentos futuros',restricted:'Informações restritas da campanha'};
+const registryCanReadPrivate=a=>Boolean(a&&canEditRegistryStatus()&&typeof account==='string'&&account);
+const registryTabsFor=a=>registryCanReadPrivate(a)?{...registryTabs,private:['Confidencial']}:registryTabs;
+function registryPrivatePath(a){
+  const editing=typeof gmEdit!=='undefined'?gmEdit:null;
+  const key=editing?.key||'escudo/'+encodeURIComponent(account)+'/'+a.id;
+  return '/api/master/registry?key='+encodeURIComponent(key);
+}
+
+async function loadPrivateRegistry(a){
+  if(!registryCanReadPrivate(a))return;
+  const view=registryView(a);
+  if(view.privateData||view.privateLoad||view.privateFailed)return;
+  const controller=new AbortController();view.privateLoad=controller;
+  const active=()=>registryActiveView===view&&registryCanReadPrivate(c());
+  try{
+    const response=await apiFetch(registryPrivatePath(a),{cache:'no-store',signal:controller.signal});
+    if(!response.ok)throw Error();
+    const data=await response.json();if(active())view.privateData=data;
+  }catch{if(active()&&!controller.signal.aborted)view.privateFailed=true}
+  finally{view.privateLoad=null;if(active()&&view.tab==='private'&&!dialog.open)render()}
+}
+function registryPrivateContent(notes){
+  return Object.entries(registryPrivateFields).filter(([key])=>registryHasText(notes?.[key])).map(([key,label])=>
+    '<section class="registry-private-entry"><h3>'+esc(label)+'</h3>'+registryRichText(notes[key])+'</section>').join('');
+}
+function registryPrivatePanel(a,interactive){
+  if(!registryCanReadPrivate(a))return '';
+  const view=registryView(a),content=registryPrivateContent(view.privateData?.notes);
+  return '<section class="registry-private"><div class="registry-annex-heading"><h2 class="registry-confidential-stamp">'+icon('shield')+'Confidencial</h2>'+
+    (interactive&&view.privateData?'<div class="registry-row-actions">'+button('registryprivateedit','Editar anotações','registry-quiet')+
+      (content?button('registryprivateprint','Imprimir anexo confidencial','registry-quiet'):'')+'</div>':'')+'</div>'+
+    (content||(view.privateData?'<p class="registry-empty">Nenhuma anotação confidencial registrada.</p>':view.privateFailed?
+      '<p class="registry-empty">Não foi possível acessar o anexo. '+button('registryprivateretry','Tentar novamente','registry-quiet')+'</p>':
+      '<p class="registry-empty" role="status">Carregando o anexo reservado…</p>'))+'</section>';
+}
+function registryPrivateForm(a){
+  const data=registryView(a).privateData;if(!registryCanReadPrivate(a)||!data)return;
+  openModal('Anotações confidenciais','<form id="registryprivateform" class="form" data-sheet="'+esc(a.id)+'" data-revision="'+esc(data.revision||'')+'">'+
+    Object.entries(registryPrivateFields).map(([key,label])=>'<label>'+esc(label)+'<textarea autocomplete="off" name="'+key+'" rows="3" maxlength="8000">'+esc(data.notes?.[key])+'</textarea></label>').join('')+
+    '<p class="attackerror" role="alert"></p><div data-registry-conflict></div><div class="entryactions">'+button('close','Cancelar','btn')+
+    '<button class="add" type="submit">Salvar anotações</button></div></form>');
+}
+
+document.addEventListener('click',event=>{
+  const control=event.target.closest('[data-act]');if(!control?.dataset.act?.startsWith('registryprivate'))return;
+  const a=c();if(!registryCanReadPrivate(a)||characterPage()!=='Registro'||registryView(a).tab!=='private')return;
+  const {act}=control.dataset;
+  if(act==='registryprivateretry'){registryView(a).privateFailed=false;render()}
+  if(act==='registryprivateedit')registryPrivateForm(a);
+  if(act==='registryprivateprint'&&registryView(a).privateData){
+    openModal('Imprimir anexo confidencial','<p>Este PDF ou impresso incluirá as anotações reservadas desta ficha.</p><div class="entryactions">'+
+      button('close','Cancelar','btn')+button('registryprivateprintconfirm','Imprimir anexo','add')+'</div>');
+  }
+  if(act==='registryprivateprintconfirm'&&registryView(a).privateData){
+    dialog.close();registryPrintHtml(registryPaper(a,'private',false,'registry-print-title-private'));
+  }
+});
+
+document.addEventListener('submit',async event=>{
+  const form=event.target;if(form.id!=='registryprivateform')return;
+  event.preventDefault();const a=c();
+  if(a?.id!==form.dataset.sheet||!registryCanReadPrivate(a)||form.dataset.saving||registryView(a).tab!=='private')return;
+  const data=new FormData(form),view=registryView(a),notes={};
+  if(!view.privateData)return;
+  const active=()=>registryActiveView===view&&registryCanReadPrivate(c())&&dialog.open&&$('#registryprivateform')===form;
+  const error=form.querySelector('[role="alert"]'),submit=form.querySelector('[type="submit"]');
+  for(const key of Object.keys(registryPrivateFields)){
+    const value=String(data.get(key)||'').trim();if(value.length>8000){error.textContent='Limite de 8.000 caracteres por anotação.';return}
+    if(value)notes[key]=value;
+  }
+  if(Object.keys(registryPrivateFields).every(key=>notes[key]===view.privateData.notes?.[key])){dialog.close();return}
+  const path=registryPrivatePath(a);
+  form.dataset.saving='true';submit.disabled=true;error.textContent='';
+  try{
+    const response=await apiFetch(path,{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},
+      body:JSON.stringify({revision:form.dataset.revision||null,notes})});
+    if(registryActiveView!==view||!registryCanReadPrivate(c()))return;
+    if(response.status===409&&active()){
+      const fresh=await apiFetch(path,{cache:'no-store'});
+      if(!fresh.ok)throw Error();
+      const latest=await fresh.json();if(!active())return;
+      view.privateData=latest;form.dataset.revision=latest.revision||'';
+      form.querySelector('[data-registry-conflict]').innerHTML='<details open><summary>Versão salva em outra sessão</summary>'+
+        (registryPrivateContent(latest.notes)||'<p>O anexo foi esvaziado.</p>')+'</details>';
+      error.textContent='Seu texto continua no formulário. Revise a versão salva antes de substituir.';
+      submit.textContent='Salvar minha versão';return;
+    }
+    if(!response.ok)throw Error();
+    const saved=await response.json();
+    if(registryActiveView!==view||!registryCanReadPrivate(c()))return;
+    view.privateData=saved;
+    if(active()){dialog.close();render();notify('Anotações confidenciais salvas.')}
+    else if(!dialog.open&&view.tab==='private')render();
+  }catch{if(active())error.textContent='Não foi possível salvar as anotações. O texto continua no formulário.'}
+  finally{delete form.dataset.saving;submit.disabled=false}
+});

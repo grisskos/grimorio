@@ -183,6 +183,10 @@
 .registry-bond h3 { font: 700 1.08em/1.2 var(--reg-type) }
 .registry-link-meta { margin-top: 3px; font-size: .79em; color: var(--reg-accent) }
 .registry-link-text { margin-top: 5px; white-space: pre-wrap }
+.registry-private { --reg-accent: #7b232b; position: relative; border-top: 2px solid var(--reg-accent); padding: 17px 0 4px }
+.registry-paper .registry-confidential-stamp { display: inline-flex; gap: 7px; align-items: center; color: var(--reg-accent); text-transform: uppercase; border: 4px double currentColor; padding: 4px 9px; letter-spacing: .1em; transform: rotate(-2deg) }
+.registry-private-entry { border-top: 1px solid var(--reg-line); padding: 10px 0 4px; margin-top: 10px }
+.registry-private-entry h3 { color: var(--reg-accent); font: 700 1em/1.35 var(--reg-type); margin-bottom: 5px }
 .registry-footer {
   width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 15px;
   margin: clamp(25px, 4vw, 50px) 0 0; padding: 0; border: 0; color: inherit; font: inherit;
@@ -224,6 +228,7 @@
   body.registry-printing > #registry-print { display: block }
   body:has(> #main .registry-page) > #main, .registry-page { width: auto; max-width: none; margin: 0; padding: 0 }
   .registry-tools, .registry-tabs, .registry-section-tools, .registry-quiet, .registry-row-actions { display: none !important }
+  #main .registry-private-paper { display: none !important }
   .registry-paper { page: registry; margin: 0; padding: 0; border: 0; box-shadow: none; border-radius: 0; background: #fff; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact }
   #registry-print .registry-paper + .registry-paper { break-before: page }
   .registry-paper :is(h1,h2,h3,h4,dt) { break-after: avoid }

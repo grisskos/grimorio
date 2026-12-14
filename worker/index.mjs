@@ -6,6 +6,7 @@ import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
+import {readPrivateRegistry, savePrivateRegistry} from './registry.mjs';
 import {tableRolls} from './table-rolls.mjs';
 import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled,tableRollPublisher} from './realtime.mjs';
 
@@ -208,6 +209,18 @@ export default {async fetch(request,env,ctx){
   }
   if(path==='/api/master'||path.startsWith('/api/master/')){
     if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    if(path==='/api/master/registry'){
+      if(!['GET','PUT'].includes(request.method))return reply({},405);
+      if(request.method==='PUT'&&!sameOrigin())return reply({},403);
+      const key=url.searchParams.get('key');
+      if(!KEY.test(key||''))return reply({},400);
+      const sheet=await env.BUCKET.head(key);
+      if(!sheet)return reply({},404);
+      if(removed(sheet))return reply({},410);
+      if(request.method==='GET')return reply(await readPrivateRegistry(env.BUCKET,key));
+      const [data,fail]=await readJson(request);if(fail)return fail;
+      return reply(...await savePrivateRegistry(env.BUCKET,key,data));
+    }
     if(path==='/api/master/owlbear'){
       if(request.method==='GET')return reply(await owlbearDirectory(env.BUCKET,url.searchParams));
       if(request.method==='POST'){

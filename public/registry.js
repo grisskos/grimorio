@@ -14,10 +14,10 @@ const registryTabs={identity:['Registro',''],profile:['Perfil','Anexo A · Perfi
 let registryActiveView=null;
 function registryView(a){
   const key=JSON.stringify([typeof account==='string'?account:'',typeof gmEdit!=='undefined'?gmEdit?.key:'',a.id,sheetCampaign(a)?.id]);
-  if(registryActiveView?.key!==key)registryActiveView={key,tab:'identity'};
+  if(registryActiveView?.key!==key){registryLeave();registryActiveView={key,tab:'identity'}}
   return registryActiveView;
 }
-function registryLeave(){registryActiveView=null}
+function registryLeave(){registryActiveView?.privateLoad?.abort();registryActiveView=null}
 const registryPhotoFilters={bw:'Preto e branco',original:'Colorido original',sepia:'Sépia'};
 const registryStatuses={active:'Em atividade',training:'Em formação',away:'Afastado',missing:'Desaparecido',retired:'Aposentado',
   deceased:'Falecido',fugitive:'Foragido',suspended:'Suspenso',unknown:'Situação desconhecida'};
@@ -125,13 +125,16 @@ function registryAnnex(a,tab,interactive){
   if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
   if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
     (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>'+registryTimeline(a,interactive);
+  if(tab==='private')return registryPrivatePanel(a,interactive);
   return registryBonds(a,interactive);
 }
 
 function registryPaper(a,tab,interactive=true,id='registry-title'){
   const campaign=sheetCampaign(a),brand=registryBrand(campaign);
-  return '<article class="registry-paper" aria-labelledby="'+id+'" style="--reg-brand:'+brand.color+'">'+
-    registryHeader(a,campaign,brand,registryTabs[tab]?.[1],id)+registryAnnex(a,tab,interactive)+registryFooter(campaign,brand,a.registry||{})+'</article>';
+  const restricted=tab==='private';
+  return '<article class="registry-paper'+(restricted?' registry-private-paper':'')+'" aria-labelledby="'+id+'" style="--reg-brand:'+brand.color+'">'+
+    registryHeader(a,campaign,brand,restricted?'Anexo reservado · Mestre':registryTabs[tab]?.[1],id)+registryAnnex(a,tab,interactive)+
+    registryFooter(campaign,brand,restricted?(registryView(a).privateData||{}):a.registry||{})+'</article>';
 }
 
 function registryPrintControls(tab){
@@ -141,15 +144,23 @@ function registryPrintControls(tab){
     registryOptions(choices,active)+'</select></label>'+button('registryprint','Imprimir / PDF','btn')+'</div>';
 }
 
-function registryPrintHtml(markup){
+function prepareRegistryPrint(markup){
   if($('#registry-print'))return;
   const output=document.createElement('div');
   output.id='registry-print';output.innerHTML=markup;document.body.append(output);
   document.body.classList.add('registry-printing');
   const cleanup=()=>{output.remove();document.body.classList.remove('registry-printing')};
   window.addEventListener('afterprint',cleanup,{once:true});
+  return cleanup;
+}
+function registryPrintHtml(markup){
+  const cleanup=prepareRegistryPrint(markup);if(!cleanup)return;
   try{window.print()}catch{window.removeEventListener('afterprint',cleanup);cleanup();notify('Não foi possível abrir a impressão.')}
 }
+window.addEventListener('beforeprint',()=>{
+  if(registryActiveView?.tab==='private'&&characterPage()==='Registro'&&c()&&!$('#registry-print'))
+    prepareRegistryPrint(registryPaper(c(),'identity',false,'registry-print-title-identity'));
+});
 
 async function printPublicRegistry(a,scope){
   const pages=scope==='all'?Object.keys(registryTabs):[scope];
@@ -161,12 +172,15 @@ async function printPublicRegistry(a,scope){
 }
 
 function renderRegistry(a){
-  const {tab}=registryView(a),brand=registryBrand(sheetCampaign(a));
+  const view=registryView(a),brand=registryBrand(sheetCampaign(a)),tabs=registryTabsFor(a);
+  if(!Object.hasOwn(tabs,view.tab))view.tab='identity';
+  const {tab}=view;
   $('#main').innerHTML='<div class="registry-page" style="--reg-brand:'+brand.color+'"><nav class="registry-tools" aria-label="Controles do Registro">'+
     '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+registryPrintControls(tab)+'</nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
-    Object.entries(registryTabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
+    Object.entries(tabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
     '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';
   if(tab==='links'&&registryNeedsDirectory(a))void loadRegistryDirectory(a);
+  if(tab==='private')void loadPrivateRegistry(a);
 }
 
 function registryForm(a,section){
@@ -199,7 +213,7 @@ document.addEventListener('click',e=>{
       registryOptions({'':'Sem carimbo',...registryStatuses},a.registry?.status||'')+'</select></label>'+
       '<div class="entryactions">'+button('close','Cancelar','btn')+'<button class="add" type="submit">Salvar situação</button></div></form>');
   }
-  if(btn.dataset.act==='registrytab'&&!dialog.open&&Object.hasOwn(registryTabs,btn.dataset.v)){
+  if(btn.dataset.act==='registrytab'&&!dialog.open&&Object.hasOwn(registryTabsFor(a),btn.dataset.v)){
     registryView(a).tab=btn.dataset.v;
     render();$('#registry-tabs [aria-selected="true"]')?.focus?.({preventScroll:true});
   }

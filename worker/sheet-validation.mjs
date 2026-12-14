@@ -127,15 +127,17 @@ const validRelationships = value => {
   }
   return true;
 };
-const sheetFields = fields({
-  level:number, kind:string, origin:string, className:string, notes:string, clan:string, technique:string,
-  registry:fields({fullName:textUpTo(150),alias:textUpTo(120),age:textUpTo(64),birthDate:textUpTo(100),height:textUpTo(40),
+const registryPublicFields={fullName:textUpTo(150),alias:textUpTo(120),age:textUpTo(64),birthDate:textUpTo(100),height:textUpTo(40),
     weight:textUpTo(40),affiliation:textUpTo(160),occupation:textUpTo(160),grade:textUpTo(100),birthPlace:textUpTo(160),
     scars:textUpTo(2000),appearance:textUpTo(6000),fears:textUpTo(6000),personality:textUpTo(6000),motivations:textUpTo(6000),
     goals:textUpTo(6000),convictions:textUpTo(6000),ideals:textUpTo(6000),flaws:textUpTo(6000),likes:textUpTo(6000),
     dislikes:textUpTo(6000),habits:textUpTo(6000),vulnerabilities:textUpTo(6000),quote:textUpTo(500),story:textUpTo(12000),
     photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
-    events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)}),
+    events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)};
+const registryPublicShape=fields(registryPublicFields);
+const sheetFields = fields({
+  level:number, kind:string, origin:string, className:string, notes:string, clan:string, technique:string,
+  registry:value=>registryPublicShape(value)&&Object.keys(value).every(key=>Object.hasOwn(registryPublicFields,key)),
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),
