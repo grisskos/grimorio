@@ -1,9 +1,8 @@
 import {arenaCatalogScript} from './arena-catalog.mjs';
-import {createArenaBalance} from './arena-balance.mjs';
+import {arenaBalanceScript} from './arena-balance.mjs';
 import {arenaTeamsScript} from './arena-teams.mjs';
 
-export const arenaScript = 'const Balance = (' + createArenaBalance.toString() + ')();\n' +
-  arenaCatalogScript + arenaTeamsScript + String.raw`
+export const arenaScript = arenaBalanceScript + arenaCatalogScript + arenaTeamsScript + String.raw`
 const $ = id => document.getElementById(id);
 const sides = ['A', 'B'];
 const portraits = Object.fromEntries(Array.from($('portraits').content.querySelectorAll('img'),

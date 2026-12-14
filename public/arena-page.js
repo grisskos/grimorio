@@ -1,6 +1,7 @@
 const $=selector=>document.querySelector(selector);
 const masterPage=true;
 let account='',authenticated=false,arenaFrame=null,savedArena=null,savedHistory=null;
+let arenaLoad=null;
 let arenaDatabase=null;
 let arenaCatalogQueue=Promise.resolve();
 let arenaHistoryQueue=Promise.resolve();
@@ -14,6 +15,21 @@ function openArenaError(){
   status.hidden=false;
   status.innerHTML='Não foi possível abrir a Arena. <button class="linkbtn" type="button">Tentar novamente</button>';
   status.querySelector('button').onclick=loadArena;
+}
+
+function finishArenaLoad(load){
+  if(arenaLoad!==load)return false;
+  clearTimeout(load.timer);
+  arenaLoad=null;
+  return true;
+}
+
+function failArenaLoad(load){
+  if(!finishArenaLoad(load))return;
+  load.controller.abort();
+  arenaFrame?.remove();
+  arenaFrame=null;
+  openArenaError();
 }
 
 function legacyPortraitQuery(raw){
@@ -31,23 +47,31 @@ function legacyPortraitQuery(raw){
 }
 
 async function loadArena(){
+  if(arenaLoad)return;
   const status=$('#arena-status'),owner=account;
+  const controller=new AbortController();
+  const load={controller,timer:setTimeout(()=>failArenaLoad(load),15000)};
+  arenaLoad=load;
   status.textContent='Carregando Arena…';
   status.hidden=false;
-  try{savedArena=localStorage.getItem(arenaKey())}catch{savedArena=null}
+  let state=null;
+  try{state=localStorage.getItem(arenaKey())}catch{}
   try{
     const [match,archive]=await Promise.all([
       arenaTransaction('match','readonly',store=>store.get(owner)).catch(()=>null),
       arenaTransaction('history','readonly',store=>store.get(owner)).catch(()=>null)
     ]);
+    if(arenaLoad!==load)return;
     let fallbackTime=0;
-    try{fallbackTime=Number(JSON.parse(savedArena||'null')?.savedAt)||0}catch{}
-    if(typeof match?.state==='string'&&(match.updatedAt||0)>=fallbackTime)savedArena=match.state;
-    const response=await apiFetch('/api/master/arena'+legacyPortraitQuery(savedArena),{cache:'no-store'});
-    if(response.status===403||response.status===401){location.replace('/');return}
+    try{fallbackTime=Number(JSON.parse(state||'null')?.savedAt)||0}catch{}
+    if(typeof match?.state==='string'&&(match.updatedAt||0)>=fallbackTime)state=match.state;
+    const response=await apiFetch('/api/master/arena'+legacyPortraitQuery(state),{cache:'no-store',signal:controller.signal});
+    if(arenaLoad!==load)return;
+    if(response.status===403||response.status===401){finishArenaLoad(load);location.replace('/');return}
     if(!response.ok)throw Error();
     const html=await response.text();
-    if(!authenticated||owner!==account)return;
+    if(arenaLoad!==load||!authenticated||owner!==account)return;
+    savedArena=state;
     savedHistory=archive?.history||null;
     arenaFrame=document.createElement('iframe');
     arenaFrame.className='arena-frame';
@@ -55,7 +79,7 @@ async function loadArena(){
     arenaFrame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals');
     arenaFrame.srcdoc=html;
     status.after(arenaFrame);
-  }catch{openArenaError()}
+  }catch{failArenaLoad(load)}
 }
 
 async function startAccount(){
@@ -251,6 +275,7 @@ window.addEventListener('message',event=>{
     window.scrollTo({top:0,behavior:'instant'});
   }
   if(data?.type==='grimorio-arena:resize'&&Number.isInteger(data.height)&&data.height>0&&data.height<=20000){
+    if(arenaLoad)finishArenaLoad(arenaLoad);
     arenaFrame.style.height=(data.height+2)+'px';
     $('#arena-status').hidden=true;
   }

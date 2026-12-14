@@ -1,5 +1,6 @@
-// A fábrica inteira também é executada no iframe isolado da Arena.
-export function createArenaBalance(){
+// A CSP do iframe usa o hash do script. Mantenha este código como texto para preservar os mesmos bytes no build.
+export const arenaBalanceScript = String.raw`
+const Balance = (() => {
   const definitions=[
     ['technique','Uso de técnica amaldiçoada','Técnicas amaldiçoadas',5],
     ['diverse','Técnicas diversas','Técnicas amaldiçoadas',5],
@@ -156,4 +157,5 @@ export function createArenaBalance(){
   }
   return {definitions,collective,factors,coordination,narrativeModes,settings,selectedTraits,traitKey,teamSettings,
     narrativeSettings,equivalent,individual,calculate,batch};
-}
+})();
+`;

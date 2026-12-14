@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {build} from 'esbuild';
 import worker from './index.mjs';
 
 const local = path => readFileSync(new URL('../'+path, import.meta.url), 'utf8');
@@ -88,6 +89,28 @@ test('Arena fica privada, carrega sem cartas padrão e conserva retratos legados
   assert.ok(local('public/_headers').split('/mestre/arena/')[1].includes(hash));
   assert.match(local('public/gm-dashboard.js'),/href="\/mestre\/arena\/" target="_blank"/);
   assert.doesNotMatch(local('public/mestre/arena/index.html'),/src="\/(?:account|combat-tracker|gm)\.js"/);
+});
+
+test('CSP da Arena autoriza o script emitido pelo Worker empacotado', async ()=>{
+  const entry=new URL('./arena.mjs',import.meta.url).href;
+  const arenaModules={name:'arena-test-modules',setup(plugin){
+    plugin.onResolve({filter:/\.mjs$/},args=>({
+      path:new URL(args.path,args.importer||entry).href,namespace:'arena-test'
+    }));
+    plugin.onLoad({filter:/.*/,namespace:'arena-test'},args=>({contents:readFileSync(new URL(args.path),'utf8')}));
+  }};
+  const parentPolicy=local('public/_headers').split('/mestre/arena/')[1].split(/\r?\n/)[1];
+  for(const minify of [false,true]){
+    const compiled=await build({entryPoints:[entry],bundle:true,format:'esm',target:'es2022',
+      write:false,minify,plugins:[arenaModules]});
+    const moduleUrl='data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].contents).toString('base64');
+    const {masterArena}=await import(moduleUrl);
+    const html=await masterArena(new URLSearchParams()).text();
+    const script=html.match(/<script>([\s\S]+)<\/script>/)[1];
+    const hash="'sha256-"+createHash('sha256').update(script).digest('base64')+"'";
+    assert.ok(html.includes('script-src '+hash));
+    assert.ok(parentPolicy.includes(hash));
+  }
 });
 
 test('Arena preserva as probabilidades, a trava narrativa e o histórico do pacote', async t=>{

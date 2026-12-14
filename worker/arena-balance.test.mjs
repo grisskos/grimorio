@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createArenaBalance} from './arena-balance.mjs';
+import {runInThisContext} from 'node:vm';
+import {arenaBalanceScript} from './arena-balance.mjs';
 
-const rules=createArenaBalance(),fighter=(power,extra={})=>({power,bonus:0,...extra});
+const rules=runInThisContext('(() => {\n'+arenaBalanceScript+'\nreturn Balance;\n})()');
+const fighter=(power,extra={})=>({power,bonus:0,...extra});
 const team=(count,power)=>Array.from({length:count},()=>fighter(power));
 const odds=(a,b,config)=>rules.calculate({A:a,B:b},config);
 
