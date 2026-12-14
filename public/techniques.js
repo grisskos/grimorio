@@ -120,7 +120,7 @@ function spellDetails(x,passive,meta,hint){
     (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
     (x.description?'<p class="skill-book-text">'+esc(x.description)+'</p>':'');
 }
-function spellRow(a,x,soul,kind='active',base=null){
+function spellRow(a,x,soul,kind='active',base=null,state=null){
   const level=spellLevel(x.level),mark=kind!=='passive'&&a.origin==='Inato'&&(base?base.signature:x.signature);
   const pricing=spellEntryPricing(a,kind,level,mark,base),{cost}=pricing;
   const passive=kind==='passive',displayCost=passive?(cost?'−'+cost:'0')+' PE':cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
@@ -129,6 +129,7 @@ function spellRow(a,x,soul,kind='active',base=null){
     variants?variants+(variants===1?' variante':' variantes'):'',mark?'Marca Registrada':'',level>spellAccess(a)?'Acima do acesso':''];
   return bookCard({id:x.id,name:x.name,symbol:passive?'shield':base?'layers':'bolt',level:'Nível '+level,
     kind:passive?'Passivo':base?'Variante de '+base.name:'',tone:'level-'+level,labels,
+    favorite:bookFavorite({record:x}),open:state?.open.has(x.id),
     attrs:sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+(base?' '+base.name:'')))+'"',
     detail:spellDetails(x,passive,meta,spellPricingHint(pricing))+spellActions(x,kind,kind==='active'&&level<5)});
 }
@@ -173,21 +174,14 @@ function maximumSpellPanel(a,t,soul){
     (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+
     spellActions(x,'maximum')+'</section>';
 }
-function spellsPanel(a,t,soul){
-  const entries=techniqueSpells(t).filter(x=>x.kind!=='maximum'||!maximumAccessError(a));
-  const rows=kind=>entries.filter(x=>x.kind===kind).map(({spell,base})=>spellRow(a,spell,soul,kind,base)).join('');
-  const groups=[
-    ['Ativos','active','Cadastre os feitiços que o personagem pode conjurar.'],
-    ['Feitiços variantes','variant','Abra um feitiço ativo abaixo do nível 5 para criar uma versão mais forte. Variantes não ocupam espaço.'],
-    ['Feitiços passivos','passive','Os passivos reduzem permanentemente o máximo de PE conforme seu nível.']
-  ];
-  return '<section class="panel pad technique-spells"><div class="skilltools"><h3>Feitiços de '+esc(t.name||'esta técnica')+'</h3>'+
-    '<div class="entryactions">'+button('spellnew',icon('plus')+'Adicionar feitiço','add')+
-    button('spellpassive',icon('plus')+'Adicionar passivo','btn')+'</div></div>'+
-    (soul.cost?'<p class="rstatus soul">'+esc(soul.label)+': cada conjuração custa +'+soul.cost+' '+costUnit(a)+'.</p>':'')+
-    (entries.length?'<div class="filters"><input id="entrysearch" aria-label="Buscar feitiço" placeholder="Buscar feitiço"></div><p id="nomatch" class="empty" hidden>Nenhum resultado encontrado.</p>':'')+
-    groups.map(([label,kind,empty])=>'<section class="spell-group"><h4>'+label+'</h4>'+(rows(kind)||'<p class="empty">'+empty+'</p>')+'</section>').join('')+
-    maximumSpellPanel(a,t,soul)+'</section>';
+function spellLibrary(a,t,soul){
+  const entries=techniqueSpells(t).filter(entry=>entry.kind!=='maximum').map(({spell,kind,base})=>({record:spell,category:kind,base,
+    level:spellLevel(spell.level),search:fold([spell.name,spell.description,base?.name].filter(Boolean).join(' '))}));
+  return {scope:bookLibraryScope(a,'technique',t.id),title:'Biblioteca de feitiços',entries,levels:spellLevels,
+    categories:[['','Todas as categorias'],['active','Ativos'],['passive','Passivos'],['variant','Variantes']],
+    actions:button('spellnew',icon('plus')+'Adicionar feitiço','add')+button('spellpassive',icon('plus')+'Adicionar passivo','btn'),
+    note:soul.cost?'<p class="rstatus soul">'+esc(soul.label)+': cada conjuração custa +'+soul.cost+' '+costUnit(a)+'.</p>':'',
+    empty:'Esta técnica ainda não tem feitiços cadastrados.',row:({record,category,base},state)=>spellRow(a,record,soul,category,base,state)};
 }
 function renderTechniquePage(a){
   const t=techActive(a);if(t)techTab=t.id;
@@ -205,8 +199,10 @@ function renderTechniquePage(a){
     return;
   }
   const soul=soulState(a);
+  const library=spellLibrary(a,t,soul);
   const actions=button('techedit',icon('edit')+'Editar técnica','skill-book-quiet',t.id);
-  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n,{actions})+spellsPanel(a,t,soul)+'</div>';
+  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n,{actions})+bookLibrary(library)+maximumSpellPanel(a,t,soul)+'</div>';
+  bindBookLibrary(library);
 }
 function techniqueForm(a,t){
   const attr=techAttr(a,t),name=t?.name||(!techList(a).length?a.technique:'')||'';

@@ -47,3 +47,114 @@ function bookCard({id,name,symbol,level,tone='',labels=[],kind,detail,attrs='',f
 function bookCardActions(rolls,tools){
   return (rolls?'<div class="entryactions skill-book-rolls">'+rolls+'</div>':'')+'<div class="entryactions skill-book-admin">'+tools+'</div>';
 }
+
+const skillLibraryStates=new Map();
+function bookLibraryScope(a,kind,id){
+  return JSON.stringify([gmEdit?.key||account,a.id,a.coreId||'primary',kind,id]);
+}
+function bookLibraryState(scope){
+  if(!skillLibraryStates.has(scope)){
+    if(skillLibraryStates.size>=32)skillLibraryStates.delete(skillLibraryStates.keys().next().value);
+    skillLibraryStates.set(scope,{query:'',level:'',category:'',favorites:false,open:new Set(),branches:new Set(),quick:false});
+  }
+  return skillLibraryStates.get(scope);
+}
+
+function bookSelect(label,name,value,options){
+  return '<label><span class="sr-only">'+esc(label)+'</span><select name="'+name+'">'+options.map(([key,text])=>
+    '<option value="'+esc(key)+'"'+(String(key)===value?' selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>';
+}
+function bookFavorite(entry){
+  const label=(entry.record.favorite?'Retirar dos favoritos · ':'Favoritar · ')+(entry.record.name||'Sem nome');
+  return '<button type="button" class="skill-book-star" data-book-favorite="'+esc(entry.record.id)+'" aria-pressed="'+(entry.record.favorite===true)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('star')+'</button>';
+}
+function bookQuickLinks(config,state){
+  const entries=[...config.entries,...(config.extra||[])].filter(entry=>entry.record.favorite===true);
+  return entries.length?'<details class="skill-book-disclosure skill-book-quick" data-book-quick'+(state.quick?' open':'')+'><summary><span>'+icon('star')+'Favoritos</span>'+bookExpandMark()+'</summary><div class="skill-book-quick-links">'+
+    entries.map(({record})=>'<button type="button" class="skill-book-quiet" data-book-jump="'+esc(record.id)+'">'+esc(record.name||'Sem nome')+'</button>').join('')+'</div></details>':'';
+}
+function bookVisibleEntries(config,state){
+  const words=fold(state.query).trim().split(/\s+/).filter(Boolean);
+  return config.entries.filter(entry=>(!state.level||String(entry.level)===state.level)&&
+    (!state.category||entry.category===state.category)&&(!state.favorites||entry.record.favorite===true)&&
+    words.every(word=>entry.search.includes(word)));
+}
+function bookResults(config,state){
+  const entries=bookVisibleEntries(config,state);
+  const row=entry=>config.row(entry,state);
+  if(!entries.length)return '<p class="empty" role="status">'+(config.entries.length?'Nenhuma habilidade corresponde aos filtros.':esc(config.empty))+'</p>';
+  if(!config.levels.length)return entries.map(row).join('');
+  return config.levels.map(level=>{
+    const rows=entries.filter(entry=>entry.level===level);
+    return rows.length?'<section class="skill-book-level-group" data-book-tone="level-'+level+'"><h4>Nível '+level+'</h4>'+rows.map(row).join('')+'</section>':'';
+  }).join('');
+}
+function bookLibrary(config){
+  const state=bookLibraryState(config.scope);
+  return '<section class="panel pad skill-book-library" id="skill-library"><div class="skill-book-library-head"><h3>'+esc(config.title)+'</h3><div class="entryactions">'+config.actions+'</div></div>'+
+    (config.note||'')+'<div class="skill-book-toolbar"><label class="skill-book-search"><span class="sr-only">Buscar habilidades</span>'+icon('search')+
+    '<input name="query" type="search" maxlength="120" placeholder="Buscar por nome ou descrição" value="'+esc(state.query)+'"></label>'+
+    (config.levels.length?bookSelect('Nível da habilidade','level',state.level,[['','Todos os níveis'],...config.levels.map(level=>[level,'Nível '+level])]):'')+
+    bookSelect('Categoria da habilidade','category',state.category,config.categories)+
+    '<label class="skill-book-favorite-filter"><input type="checkbox" name="favorites"'+(state.favorites?' checked':'')+'> Só favoritos</label>'+
+    '<div class="skill-book-tools"><button type="button" class="skill-book-quiet" data-book-open="1">'+icon('plus')+'Expandir</button><button type="button" class="skill-book-quiet" data-book-open="0">'+icon('minus')+'Recolher</button></div></div>'+
+    '<div data-book-links>'+bookQuickLinks(config,state)+'</div><div data-book-results>'+bookResults(config,state)+'</div></section>';
+}
+function bookRevealEntry(row,{focus=true}={}){
+  if(!row)return;
+  if(row.matches('details'))row.open=true;
+  const branch=row.closest('[data-book-branch]');if(branch)branch.open=true;
+  if(focus)(row.querySelector('summary,h3,h4,button')||row).focus({preventScroll:true});
+  row.scrollIntoView({block:'nearest'});
+}
+function bookJumpTo(id){
+  const root=$('#skill-library');
+  if(!root?.dispatchEvent)return;
+  root.dispatchEvent(new CustomEvent('book-jump',{detail:id}));
+}
+function bindBookLibrary(config){
+  const root=$('#skill-library'),state=bookLibraryState(config.scope);
+  if(!root)return;
+  const results=root.querySelector('[data-book-results]'),links=root.querySelector('[data-book-links]');
+  const redraw=()=>{results.innerHTML=bookResults(config,state);links.innerHTML=bookQuickLinks(config,state)};
+  const resetFilters=()=>{
+    Object.assign(state,{query:'',level:'',category:'',favorites:false});
+    for(const key of ['query','level','category']){const control=root.querySelector('[name="'+key+'"]');if(control)control.value=''}
+    root.querySelector('[name="favorites"]').checked=false;
+    redraw();
+  };
+  const jump=id=>{
+    const find=()=>[...results.querySelectorAll('[data-book-entry]')].find(row=>row.dataset.bookEntry===id);
+    let row=find();
+    if(!row&&config.entries.some(entry=>entry.record.id===id)){resetFilters();row=find()}
+    row??=[...document.querySelectorAll('[data-book-special]')].find(record=>record.dataset.bookSpecial===id);
+    bookRevealEntry(row);
+  };
+  root.addEventListener('book-jump',event=>jump(event.detail));
+  const filter=event=>{
+    const {name,value,checked}=event.target;
+    if(!['query','level','category','favorites'].includes(name))return;
+    state[name]=name==='favorites'?checked:value;
+    results.innerHTML=bookResults(config,state);
+  };
+  root.addEventListener('input',event=>{if(event.target.name==='query')filter(event)});
+  root.addEventListener('change',event=>{if(event.target.name!=='query')filter(event)});
+  root.addEventListener('toggle',event=>{
+    const row=event.target;if(!row.isConnected)return;
+    if(row.hasAttribute('data-book-quick'))state.quick=row.open;
+    for(const [id,group] of [[row.dataset.bookEntry,state.open],[row.dataset.bookBranch,state.branches]]){
+      if(id!=null){if(row.open)group.add(id);else group.delete(id)}
+    }
+  },true);
+  root.addEventListener('click',event=>{
+    const control=event.target.closest('button');if(!control)return;
+    const {bookJump,bookOpen,bookFavorite:id}=control.dataset;
+    if(bookJump!=null){jump(bookJump);return}
+    if(bookOpen!=null){for(const detail of results.querySelectorAll('[data-book-branch],[data-book-entry]'))detail.open=bookOpen==='1';return}
+    if(id==null)return;
+    const entry=config.entries.find(x=>x.record.id===id);if(!entry)return;
+    if(entry.record.favorite)delete entry.record.favorite;else entry.record.favorite=true;
+    save();redraw();
+    ([...results.querySelectorAll('[data-book-favorite]')].find(button=>button.dataset.bookFavorite===id)||root.querySelector('[name="favorites"]'))?.focus();
+  });
+}

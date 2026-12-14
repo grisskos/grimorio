@@ -45,6 +45,34 @@ details[open]>summary .skill-book-expand .ico:last-child{display:block}
 .skill-book-rolls,.skill-book-admin{margin-top:14px}
 .skill-book-admin{padding-top:11px;border-top:1px solid var(--line)}
 #spellform>details>.fgrid{margin-top:8px}
+[data-book-tone="level-0"]{--card-color:#a6afbf}
+[data-book-tone="level-1"]{--card-color:#8fa9eb}
+[data-book-tone="level-2"]{--card-color:#80c5ac}
+[data-book-tone="level-3"]{--card-color:#b99ae5}
+[data-book-tone="level-4"]{--card-color:#eac46d}
+[data-book-tone="level-5"]{--card-color:#ff5365}
+.skill-book-library-head,.skill-book-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 13px}
+.skill-book-library-head{justify-content:space-between}
+.skill-book-library-head .entryactions{margin:0}
+.skill-book-toolbar{margin-block:13px;padding-block:11px;border-block:1px solid var(--line)}
+.skill-book-search{flex:1 1 220px;display:flex;align-items:center;gap:6px;color:var(--ink-2);min-width:0}
+.skill-book-search input{min-width:0;width:100%}
+.skill-book-toolbar select{width:auto;max-width:100%}
+.skill-book-favorite-filter{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--ink-2);font-size:.9rem}
+.skill-book-favorite-filter input{accent-color:#c99136;margin:0;width:16px;height:16px}
+.skill-book-tools{display:flex;flex-wrap:wrap;gap:5px}
+.skill-book-level-group:not(:first-child){margin-top:17px}
+.skill-book-level-group>h4{color:color-mix(in srgb,var(--card-color) 62%,var(--ink));font:700 20px/1.1 var(--display);padding:6px 0 7px;border-bottom:1px solid color-mix(in srgb,var(--card-color) 35%,var(--line))}
+.skill-book-card:has(>.skill-book-star)>details>summary{padding-inline-end:51px}
+.skill-book-star{position:absolute;z-index:1;inset:8px 7px auto auto;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:var(--ink-2);border-radius:5px}
+.skill-book-star[aria-pressed=true]{color:color-mix(in srgb,#d9b66e 74%,var(--ink))}
+.skill-book-star[aria-pressed=true] .ico{fill:currentColor}
+.skill-book-star:hover{background:var(--paper)}
+.skill-book-quick{padding:8px 0 10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.skill-book-quick summary>span:first-child{display:flex;align-items:center;gap:7px}
+.skill-book-quick summary .ico{color:color-mix(in srgb,#d9b66e 73%,var(--ink))}
+.skill-book-quick-links{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:9px}
+.skill-book-quick-links button{overflow-wrap:anywhere;text-align:left}
 @media(max-width:620px){
   .skill-book-banner{gap:10px;padding:15px}
   .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}
