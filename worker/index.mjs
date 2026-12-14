@@ -6,6 +6,7 @@ import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
+import {gearImage, validGearImage} from './gear-images.mjs';
 import {readPrivateRegistry, savePrivateRegistry} from './registry.mjs';
 import {tableRolls} from './table-rolls.mjs';
 import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled,tableRollPublisher} from './realtime.mjs';
@@ -94,6 +95,17 @@ export default {async fetch(request,env,ctx){
   }
   const prefix='escudo/'+encodeURIComponent(user)+'/';
   const sameOrigin=()=>request.headers.get('origin')===url.origin&&request.headers.get('X-Grimorio-Account')===user;
+  if(path==='/api/gear-images'){
+    if(!['GET','PUT'].includes(request.method))return reply({},405);
+    const id=url.searchParams.get('id'),target=url.searchParams.get('key');
+    if(!validGearImage(id)||(target!==null&&!KEY.test(target)))return reply({},400);
+    if(target!==null&&!gm)return reply({},403);
+    if(request.method==='PUT'&&!sameOrigin())return reply({},403);
+    if(target!==null&&request.method==='PUT'){
+      const row=await env.BUCKET.head(target);if(!row||removed(row))return reply({},404);
+    }
+    return gearImage(env.BUCKET,request,target?.split('/')[1]||encodeURIComponent(user),id);
+  }
   if(path==='/api/table-rolls'||path==='/api/master/rolls'){
     const master=path==='/api/master/rolls',table=url.searchParams.get('table'),sheet=url.searchParams.get('id');
     if(master&&!gm)return reply({},403);

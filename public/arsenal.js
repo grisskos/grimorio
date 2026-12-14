@@ -3,6 +3,84 @@ const arsenalModeKey='grimorio-arsenal-visao';
 let arsenalMode='list';
 try{if(localStorage.getItem(arsenalModeKey)==='gallery')arsenalMode='gallery'}catch{}
 let arsenalView=null;
+const gearImageDrafts=new WeakMap(),gearImageCache=new Map(),gearImageUploads=new Set();
+const validArsenalImage=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
+const gearImagePath=(id,key)=>'/api/gear-images?id='+id+(key?'&key='+encodeURIComponent(key):'');
+let gearImageObserver;
+
+function gearArt(x,css=''){
+  return validArsenalImage(x.gearImage)?'<img class="'+css+'" data-gear-image="'+x.gearImage+'" alt="" decoding="async" loading="lazy">':'';
+}
+function showGearImage(img){
+  if(img.src||!img.isConnected||!authenticated||!validArsenalImage(img.dataset.gearImage))return;
+  const id=img.dataset.gearImage,key=gmEdit?.key||'',scope=(key.split('/')[1]||encodeURIComponent(account))+'/'+id;
+  if(!gearImageCache.has(scope)){
+    const pending=apiFetch(gearImagePath(id,key),{cache:'default'}).then(async response=>{
+      if(!response.ok)throw Error();return URL.createObjectURL(await response.blob());
+    }).catch(()=>{gearImageCache.delete(scope);return null});
+    gearImageCache.set(scope,pending);
+  }
+  gearImageCache.get(scope).then(url=>{if(url&&img.isConnected&&img.dataset.gearImage===id)img.src=url});
+}
+function watchGearImages(root){
+  if(!root?.querySelectorAll||typeof IntersectionObserver==='undefined')return;
+  gearImageObserver??=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting&&entry.target.isConnected)continue;
+      gearImageObserver.unobserve(entry.target);showGearImage(entry.target);
+    }
+  },{rootMargin:'100px'});
+  for(const image of root.querySelectorAll('[data-gear-image]'))if(!image.src)gearImageObserver.observe(image);
+}
+window.addEventListener('pagehide',event=>{if(!event.persisted)for(const image of gearImageCache.values())image.then(url=>{if(url)URL.revokeObjectURL(url)})});
+
+const gearCanTheme=x=>typeOf(x)==='amaldicoada'||typeOf(x)==='artifact'||Equip.gradeIndex(x.grade)===5;
+const gearDefaultColor=x=>typeOf(x)==='artifact'?'#D9B66E':'#A886E5';
+function gearAppearanceFields(x){
+  const kind=gearTypeInfo(typeOf(x));
+  return bookDisclosure('Aparência e procedência','<div class="arsenal-editor-art"><label>Imagem opcional<input type="file" data-gear-file accept="image/jpeg,image/png,image/webp,image/gif"></label>'+
+    '<div data-gear-preview>'+gearArt(x,'arsenal-form-preview')+'</div>'+button('gearclearimage','Remover imagem','skill-book-quiet')+
+    '<p class="sectionhint" role="status" data-gear-image-status></p></div>'+
+    '<label>Origem<textarea name="gearOrigin" rows="2" maxlength="1000">'+esc(x.gearOrigin)+'</textarea></label>'+
+    '<label>História<textarea name="gearHistory" rows="3" maxlength="6000">'+esc(x.gearHistory)+'</textarea></label>'+
+    '<div data-gear-theme'+(gearCanTheme(x)?'':' hidden')+'>'+hexColorEditor({value:x.gearColor,fallback:gearDefaultColor(x),legend:'Cor temática',sample:icon(kind[3])})+'</div>','arsenal-appearance-form');
+}
+function releaseGearImage(form){
+  const job=gearImageDrafts.get(form);if(job?.preview)URL.revokeObjectURL(job.preview);
+  gearImageDrafts.delete(form);
+}
+dialog.addEventListener('close',()=>{const form=$('#gearform');if(!dialog.open&&form)releaseGearImage(form)});
+async function chooseGearImage(input){
+  const form=input.form,file=input.files?.[0];if(!form||!file)return;
+  const status=form.querySelector('[data-gear-image-status]'),submit=form.querySelector('[type="submit"]');
+  const old=gearImageDrafts.get(form),job={pending:true,blob:old?.blob,preview:old?.preview,clear:old?.clear};gearImageDrafts.set(form,job);
+  if(submit)submit.disabled=true;status.textContent='Preparando imagem…';
+  try{
+    let blob;
+    for(const side of [690,470,300]){
+      const data=await shrinkPortrait(file,side);
+      if(!form.isConnected||gearImageDrafts.get(form)!==job)return;
+      const [header,encoded]=data.split(',');
+      const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+      if(bytes.length<=120000){blob=new Blob([bytes],{type:header.startsWith('data:image/webp')?'image/webp':'image/jpeg'});break}
+    }
+    if(!blob)throw Error('Escolha uma imagem menor.');
+    if(job.preview)URL.revokeObjectURL(job.preview);
+    job.blob=blob;job.clear=false;job.preview=URL.createObjectURL(blob);
+    const image=document.createElement('img');image.src=job.preview;image.alt='Prévia';image.className='arsenal-form-preview';
+    form.querySelector('[data-gear-preview]').replaceChildren(image);status.textContent='';
+  }catch(error){if(gearImageDrafts.get(form)===job)status.textContent=error.message}
+  finally{if(gearImageDrafts.get(form)===job){job.pending=false;if(submit)submit.disabled=false}}
+}
+async function uploadGearImage(blob,previous){
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()));
+  const id=Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('');
+  const key=gmEdit?.key||'',scope=(key.split('/')[1]||encodeURIComponent(account))+'/'+id;
+  if(id===previous||gearImageUploads.has(scope))return id;
+  const response=await apiFetch(gearImagePath(id,key),{method:'PUT',headers:{'Content-Type':blob.type,'X-Grimorio-Account':account},body:blob});
+  if(!response.ok)throw Error('Não foi possível salvar a imagem. Tente novamente.');
+  gearImageUploads.add(scope);return id;
+}
 function arsenalState(a){
   const scope=JSON.stringify([gmEdit?.key||'',a.id,a.coreId||'primary']);
   if(arsenalView?.scope!==scope)arsenalView={scope,...arsenalDefaults,open:new Set()};
@@ -46,6 +124,7 @@ function renderArsenal(a){
     '</div><h1>Equipamentos</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'equipamentos')+
     '</div></div><div class="arsenal-layout"><aside class="arsenal-sidebar" aria-label="Arsenal em uso e carga">'+wornPanel(a)+loadPanel(a)+
     '</aside><section class="panel pad arsenal-inventory" data-arsenal-mode="'+arsenalMode+'" aria-label="Inventário">'+gearBody(a)+'</section></div></div>';
+  watchGearImages($('#main'));
 }
 function focusArsenalItem(id){
   const a=c();if(!a||!(a.gear||[]).some(x=>x.id===id))return false;
@@ -59,6 +138,13 @@ function focusArsenalItem(id){
 }
 document.addEventListener('click',event=>{
   const control=event.target.closest('[data-act]');
+  if(control?.dataset.act==='gearclearimage'){
+    const form=control.form;if(!form)return;
+    releaseGearImage(form);gearImageDrafts.set(form,{clear:true});
+    form.querySelector('[data-gear-preview]').replaceChildren();form.querySelector('[data-gear-file]').value='';
+    form.querySelector('[data-gear-image-status]').textContent='A imagem será removida ao salvar.';
+    form.querySelector('[type="submit"]').disabled=false;
+  }
   if(control?.dataset.act==='arsenaljump')focusArsenalItem(control.dataset.v);
   if(control?.dataset.act==='arsenalmode'&&['list','gallery'].includes(control.dataset.v)&&arsenalMode!==control.dataset.v){
     arsenalMode=control.dataset.v;try{localStorage.setItem(arsenalModeKey,arsenalMode)}catch{}
@@ -76,9 +162,17 @@ function changeArsenalFilter(input){
   const key=input.dataset?.arsenalFilter,a=c();if(!a||!Object.hasOwn(arsenalDefaults,key))return;
   const state=arsenalState(a);state[key]=input.type==='checkbox'?input.checked:input.value;
   const rows=$('#arsenal-results');if(rows)rows.innerHTML=arsenalRows(a);
+  watchGearImages(rows);
 }
 document.addEventListener('input',event=>{if(event.target.dataset?.arsenalFilter==='search')changeArsenalFilter(event.target)});
-document.addEventListener('change',event=>{if(event.target.dataset?.arsenalFilter&&event.target.dataset.arsenalFilter!=='search')changeArsenalFilter(event.target)});
+document.addEventListener('change',event=>{
+  const input=event.target;
+  if(input.dataset?.arsenalFilter&&input.dataset.arsenalFilter!=='search')changeArsenalFilter(input);
+  if(input.matches?.('[data-gear-file]'))void chooseGearImage(input);
+  if(input.form?.id==='gearform'&&input.name==='grade'){
+    const theme=input.form.querySelector('[data-gear-theme]');if(theme)theme.hidden=!gearCanTheme({type:input.form.dataset.type,grade:input.value});
+  }
+});
 document.addEventListener('toggle',event=>{
   const row=event.target,a=c();if(!a||!row.isConnected||!row.matches?.('.gearrow'))return;
   const state=arsenalState(a);if(row.open)state.open.add(row.dataset.id);else state.open.delete(row.dataset.id);

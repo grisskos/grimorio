@@ -1,3 +1,4 @@
+import {validGearImage} from './gear-images.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
 const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -159,7 +160,8 @@ const sheetFields = fields({
   soulMaxBonus:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
   pvAdjust:number, peAdjust:number, defenseAdjust:number, soulAdjust:number,
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
-  gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable})(value)&&
+  gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable,
+    gearImage:validGearImage,gearColor:themeColor,gearHistory:textUpTo(6000),gearOrigin:textUpTo(1000),favorite:value=>typeof value==='boolean'})(value)&&
     (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable)))),
   spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
     maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),

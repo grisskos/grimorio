@@ -64,7 +64,8 @@ test('sobrecarga aplica CA e penalidade de movimento só acima da capacidade',()
   assert.equal(run('liveResources(actor).defense'),run('defense-5'));
   assert.equal(run('liveResources(actor).movementPenalty'),4.5);
   assert.equal(run('liveResources(actor).movement'),4.5);
-  assert.match(run('loadPanel(actor)'),/Deslocamento atual: 4,5 m/);
+  assert.match(run('loadPanel(actor)'),/Deslocamento<\/dt><dd>4,5 m/);
+  assert.match(run('loadPanel(actor)'),/data-load="heavy"[\s\S]*Penalidade de CA<\/dt><dd>-5/);
   assert.match(run('conditionsHtml(actor)'),/−5 na Defesa e −4,5 m/);
   assert.equal(run('summary(actor).ca'),run('defense-5'));
   run('actor.gear[0].carried=false');

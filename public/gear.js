@@ -36,8 +36,9 @@ const armorText=x=>x?.protection==='rd'&&(!x.mod||x.mod==='comum')?'Sem bônus d
 const enchantText=(e,x)=>e.name==='Blindado'&&x.protection==='rd'?'+2 na RD da armadura.':e.text;
 function uniqueRow(u={}){return '<div class="uniquerow"><div class="uniquehead"><span class="micro">Encantamento único</span>'+button('gearuniqueremove','Remover','tinytext')+'</div><input name="uname" maxlength="80" placeholder="Nome (opcional)" value="'+esc(u.name||'')+'"><textarea name="utext" maxlength="2000" placeholder="Efeito do encantamento">'+esc(u.text||'')+'</textarea></div>'}
 function uniqueBox(x){return '<fieldset class="uniquebox"><legend>Encantamentos únicos (homebrew)</legend><div id="uniquelist">'+(x.unique||[]).map(uniqueRow).join('')+'</div>'+button('gearunique',icon('plus')+'Encantamento único','btn')+'</fieldset>'}
-function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required')+field('Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>Anotações<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label><p class="attackerror" id="gearerror" role="alert"></p><button class="add">Salvar</button>'}
+function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required')+field('Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>Anotações<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+'<p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
 function gearFields(a,type,x){
+  x={...x,type};
   if(type==='arma'){
     const w=findWeapon(x.base);
     return '<label>Arma do livro<select name="base">'+weaponOptions(x.base||'')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
@@ -79,7 +80,7 @@ function gearFields(a,type,x){
 function gearForm(id){
   const a=c(),x=(a.gear||[]).find(o=>o.id===id),type=x?typeOf(x):gearDraftType;
   openModal(x?'Editar '+x.name:'Adicionar equipamento',(x?'':'<div class="cattabs geartabs" role="tablist" aria-label="Tipo de equipamento">'+gearTypes.map(([k,l])=>'<button type="button" role="tab" class="cattab" data-act="geartype" data-v="'+k+'" aria-selected="'+(k===type)+'">'+l+'</button>').join('')+'</div>')+'<form class="form" id="gearform" data-id="'+esc(x?.id||'')+'" data-type="'+type+'">'+gearFields(a,type,x||{})+'</form>');
-  const f=$('#gearform');f.dataset.base=x?.base||'';gearSync(f,'',x);
+  const f=$('#gearform');f.dataset.base=x?.base||'';gearSync(f,'',x);watchGearImages(f);
 }
 function gearDraft(f){
   const fd=new FormData(f),d=Object.fromEntries(fd),el=f.elements;
@@ -207,7 +208,7 @@ document.addEventListener('input',e=>{const f=e.target.form;if(f?.id!=='gearform
   if(f.dataset.type==='arma'){const a=c(),item=draftToItem(gearDraft(f),'arma'),st=weaponStats(a,item);$('#gearpreview').innerHTML='<b>Dano final:</b> '+esc(damageLine(a,item,st))+' · <b>Crítico:</b> '+st.crit+(st.fatal?' (Fatal d'+st.fatal+')':'')+(st.mortal?' (Mortal d'+st.mortal+')':'')+(st.hit?' · <b>Acerto:</b> +'+st.hit:'')}});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,a=c();
-  if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
+  if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');releaseGearImage(f);f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
   if(act==='gearcopy'){
@@ -235,8 +236,9 @@ document.addEventListener('click',e=>{
     }catch(err){notify(err.message)}
   }
 });
-document.addEventListener('submit',e=>{
+document.addEventListener('submit',async e=>{
   const f=e.target;if(f.id!=='gearform')return;e.preventDefault();
+  const artwork=gearImageDrafts.get(f);if(artwork?.pending||f.dataset.saving)return;
   const a=c(),type=f.dataset.type,draft=gearDraft(f),item=draftToItem(draft,type);
   if(!item.name){$('#gearerror').textContent='Dê um nome ao item.';return}
   if(type==='arma'&&item.damage&&!Equip.parseDice(item.damage)){$('#gearerror').textContent='Use um dano como 1d8, 2d6 ou 1d12 + 1d4.';return}
@@ -250,6 +252,18 @@ document.addEventListener('submit',e=>{
   const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
   const old=inventory(a),next=inventory({...a,gear:[...rows.filter(x=>x!==existing),item]});
   if(next.used>next.max&&next.used>old.used){$('#gearerror').textContent='Carga de '+fmt(next.used)+' espaços acima do máximo de '+fmt(next.max)+'. Reduza a quantidade ou desmarque “Carregado pelo personagem”.';return}
+  for(const [key,max] of [['gearOrigin',1000],['gearHistory',6000]])if(typeof draft[key]==='string')item[key]=draft[key].trim().slice(0,max);
+  if(gearCanTheme(item)&&typeof draft.themeColor==='string'){
+    const color=bookHex(draft.themeColor);if(!color){$('#gearerror').textContent='Informe uma cor HEX válida.';return}
+    item.gearColor=color===gearDefaultColor(item)?null:color;
+  }
+  if(artwork?.blob){
+    f.dataset.saving='true';f.inert=true;
+    try{item.gearImage=await uploadGearImage(artwork.blob,existing?.gearImage)}
+    catch(error){$('#gearerror').textContent=error.message;return}
+    finally{delete f.dataset.saving;f.inert=false}
+    if(c()!==a||!f.isConnected||!dialog.open)return;
+  }else if(artwork?.clear)item.gearImage=null;
   if(item.equipped&&(type==='armadura'||type==='escudo'))for(const o of rows)if(o!==existing&&o.type===type)o.equipped=false;
   if(existing)Object.assign(existing,item);else rows.push({...item,id:uid()});
   a.gear=rows;save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
@@ -313,12 +327,14 @@ function gearRow(a,x){
   const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
   const actions=gearActions(a,x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
     button('gearcopy','Duplicar','skill-book-quiet',x.id)+button('entryremove','Remover','linkbtn',x.id);
-  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'">'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
-    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+'</span><span class="arsenal-item-icon">'+icon(symbol)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
+  const theme=gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
+  const provenance=[['Origem',x.gearOrigin],['História',x.gearHistory]].filter(([,value])=>value).map(([label,value])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(value)+'</p></section>').join('');
+  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
+    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
     '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
     '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
-    gearDetail(a,x)+bookCardActions(actions,tools)+'</div></details></article>';
+    gearArt(x,'arsenal-detail-art')+gearDetail(a,x)+provenance+bookCardActions(actions,tools)+'</div></details></article>';
 }
 function gearBody(a){
   const favorites=(a.gear||[]).filter(x=>x.favorite===true);
@@ -331,7 +347,7 @@ function wornPanel(a){
   const rows=[uniform,shield,...(a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.carried!==false&&x.equipped===true)].filter(Boolean).map(x=>{
     const type=typeOf(x),info=type==='arma'?damageLine(a,x):type==='escudo'?'RD '+r.shieldRd:
       x.protection==='rd'?'RD '+r.armorRd:sign(uniformStats(x).def)+' Defesa';
-    return '<li><span class="arsenal-worn-icon">'+icon(gearTypeInfo(type)[3])+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
+    return '<li><span class="arsenal-worn-icon">'+icon(gearTypeInfo(type)[3])+gearArt(x)+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
       '<small>'+esc([x.grade==='Sem grau'?'':x.grade,info].filter(Boolean).join(' · '))+'</small></div>'+button('gearequip',icon('minus'),'skill-book-quiet',x.id,'Desequipar '+x.name)+'</li>';
   });
   const pen=(uniform?uniformStats(uniform).pen:0)+(shield?shieldStats(shield).pen:0);
