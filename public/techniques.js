@@ -142,9 +142,9 @@ function techTabs(a,showDomain){
   const list=techList(a),cur=techActive(a);
   const tabs=list.map(t=>{
     const selected=!showDomain&&t===cur,id=esc(t.id);
-    return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab skill-book-tab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'"'+bookColorStyle('technique',t)+'>'+icon('bolt')+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
+    return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab skill-book-tab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'"'+bookColorStyle('technique',t)+'>'+bookSymbol('technique',t)+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
   }).join('');
-  const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab skill-book-tab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'"'+bookColorStyle('domain',a.domains[0])+'>'+icon('layers')+'<span>Expansão de domínio</span></button>':'';
+  const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab skill-book-tab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'"'+bookColorStyle('domain',a.domains[0])+'>'+bookSymbol('domain',a.domains[0])+'<span>Expansão de domínio</span></button>':'';
   const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
   return '<div class="tech-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
     '<div class="tech-nav-actions">'+
@@ -169,7 +169,7 @@ function maximumSpellPanel(a,t,soul){
   const stats=[['Custo',displayCost],['Recarga',maximumCooldown(a)+' rodadas'],['Alcance',x.range],['Ação',x.action]];
   return '<section class="skill-book-special skill-book-maximum"'+bookColorStyle('maximum',x)+'>'+bookFavorite({record:x},'spellfavorite')+
     '<details class="maximum-card entryrow skill-book-disclosure" data-book-special="'+esc(x.id)+'"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'"><summary class="skill-book-banner">'+
-    '<span class="skill-book-mark">'+icon('orbit')+'</span><span class="skill-book-identity"><span class="skill-book-label">Técnica Máxima</span><strong>'+esc(x.name)+'</strong>'+
+    bookCoverArt(x)+'<span class="skill-book-mark">'+bookSymbol('maximum',x)+'</span><span class="skill-book-identity"><span class="skill-book-label">Técnica Máxima</span><strong>'+esc(x.name)+'</strong>'+
     '<span class="skill-book-special-cost">'+esc(displayCost)+'</span>'+(x.description?'<span class="skill-book-teaser">'+esc(x.description)+'</span>':'')+'</span>'+bookExpandMark()+'</summary>'+
     '<div class="skill-book-card-body">'+spellDetails(x,false,stats,'')+spellActions(x,'maximum')+'</div></details></section>';
 }
@@ -211,7 +211,7 @@ function techniqueForm(a,t){
     '<label>Atributo da técnica<select name="attr">'+Object.entries(Rules.attrs).map(([key,value])=>'<option value="'+key+'" '+(key===attr?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label></div>'+
     '<label>Funcionamento básico<textarea name="basics" rows="5" maxlength="8000" placeholder="Conceito, benefícios e limitações da técnica">'+esc(t?.basics||'')+'</textarea></label>'+
     '<p class="sectionhint">Os feitiços seguem o funcionamento básico (p. 197). Benefícios devem ser simples e combinar com a técnica. Limitações podem fortalecê-los (p. 198).</p>'+
-    bookColorEditor('technique',t)+
+    bookColorEditor('technique',t)+bookArtworkEditor('technique',t)+
     '<div class="entryactions"><button class="add">Salvar técnica</button>'+(t?button('techremove',icon('trash')+'Remover técnica','skill-book-quiet',t.id):'')+'</div></form>');
 }
 function spellForm(id,requestedKind='active'){
@@ -239,7 +239,7 @@ function spellForm(id,requestedKind='active'){
     '<p class="sectionhint" id="spell-pricing"'+(hint?'':' hidden')+'>'+esc(hint)+'</p>'+
     '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(x.description||'')+'</textarea></label>'+
     bookDisclosure('Outros detalhes','<div class="fgrid">'+spellExtraFields.map(([key,label])=>field(label,key,x[key]||'','text','maxlength="160"')).join('')+'</div>')+
-    (maximum?bookColorEditor('maximum',x):'')+
+    (maximum?bookColorEditor('maximum',x)+bookArtworkEditor('maximum',x):'')+
     (passive?'':spellRollEditor(a,x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
   const f=$('#spellform');if(!passive&&!x.attack)f.elements.attackAttr.value=techAttr(a,t);
 }
@@ -303,13 +303,14 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='techform'){
-    e.preventDefault();const a=c(),f=e.target;if(!a||Rules.isRestricted(a))return;
+    e.preventDefault();const a=c(),f=e.target;if(!a||Rules.isRestricted(a)||bookArtworkPending(f))return;
     const d=Object.fromEntries(new FormData(f)),list=techList(a),old=list.find(t=>t.id===f.dataset.id);
     const name=String(d.name||'').trim().slice(0,80);
     if(!name||!Object.hasOwn(Rules.attrs,d.attr)||(f.dataset.id&&!old)||(!old&&list.length>=TECH_MAX))return;
     const entry={name,attr:d.attr,basics:String(d.basics||'').trim().slice(0,8000)};
     const t=old||{id:uid(),spells:[]};Object.assign(t,entry);if(!old)list.push(t);
     bookStoreColor(t,d.themeColor,'technique');
+    bookStoreArtwork(f,t,d);
     techTab=t.id;domainTabFor=null;techSave();dialog.close();render();focusSelectedTechTab();return;
   }
   const f=e.target;if(f.id!=='spellform')return;e.preventDefault();
@@ -331,6 +332,7 @@ document.addEventListener('submit',e=>{
     fail('Ajuste as variantes antes de elevar este feitiço ao mesmo nível ou acima delas.');return;
   }
   if(kind==='maximum'){
+    if(bookArtworkPending(f))return;
     const error=maximumAccessError(a);
     if(error){fail(error);return}
     if(!old&&t.maximumSpell){fail('Esta técnica já tem uma Técnica Máxima.');return}
@@ -350,7 +352,7 @@ document.addEventListener('submit',e=>{
   else if(kind==='maximum')t.maximumSpell={...entry,id};
   else if(base)(base.variants??=[]).push({...entry,id});
   else (t.spells??=[]).push({...entry,id});
-  if(kind==='maximum')bookStoreColor(t.maximumSpell,d.themeColor,'maximum');
+  if(kind==='maximum'){bookStoreColor(t.maximumSpell,d.themeColor,'maximum');bookStoreArtwork(f,t.maximumSpell,d)}
   techSave();dialog.close();render();notify('Feitiço salvo');
   bookJumpTo(id);
 });

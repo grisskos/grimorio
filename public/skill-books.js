@@ -4,12 +4,88 @@ const bookColorPalette=['#E45463','#D9B66E','#8FA9EB','#80C5AC','#B99AE5','#A6AF
 const bookHex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value.trim())?value.trim().toUpperCase():'';
 const bookColor=(kind,record)=>bookHex(record?.themeColor)||bookThemes[kind];
 const bookColorStyle=(kind,record)=>' style="--book-color:'+bookColor(kind,record)+'"';
+const bookSymbols={wind:['Vento','DES'],fire:['Fogo','flame'],water:['Água','water'],lightning:['Raio','bolt'],
+  blood:['Sangue','blood'],shadow:['Sombra','moon'],ice:['Gelo','ice'],gravity:['Gravidade','orbit'],
+  eye:['Olho','SAB'],star:['Estrela','star'],sword:['Espada','sword'],hand:['Mão','hand'],
+  barrier:['Barreira','shield'],gem:['Cristal','gem'],spark:['Centelha','sparkles'],combat:['Combate','swords']};
+const bookCustomIcons={water:'<path d="M2 10q2.5-4 5 0t5 0 5 0 5 0M2 16q2.5-4 5 0t5 0 5 0 5 0"/>',
+  blood:'<path d="M12 3c-2 4-7 8-7 12a7 7 0 0 0 14 0c0-4-5-8-7-12zM8 16a4 4 0 0 0 3 3"/>',
+  ice:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4M3 11l5-1-1-5m10 14-1-5 5-1M3 13l5 1-1 5m10-14-1 5 5 1"/>',
+  hand:'<path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-3-4a1.7 1.7 0 0 1 2.5-2l1.5 1.5"/>'};
+const maxBookCoverLength=96000;
+const bookCover=({bookCover:value}={})=>typeof value==='string'&&value.length<=maxBookCoverLength?safePortrait(value):null;
+const bookArtworkJobs=new WeakMap();
+
+function bookSymbol(kind,record){
+  const name=Object.hasOwn(bookSymbols,record?.bookSymbol)?bookSymbols[record.bookSymbol][1]:bookIcons[kind];
+  return Object.hasOwn(bookCustomIcons,name)?'<svg aria-hidden="true" class="ico" viewBox="0 0 24 24">'+bookCustomIcons[name]+'</svg>':icon(name);
+}
+function bookCoverArt(record){
+  const source=bookCover(record);
+  return source?'<img class="skill-book-cover" src="'+esc(source)+'" alt="">':'';
+}
 
 function bookHero({kind,title,label,actions='',metrics='',body='',record={}}){
   return '<section class="skill-book-hero" data-book-kind="'+kind+'"'+bookColorStyle(kind,record)+'>'+
-    '<div class="skill-book-banner"><div class="skill-book-mark">'+icon(bookIcons[kind])+'</div>'+
+    '<div class="skill-book-banner">'+bookCoverArt(record)+'<div class="skill-book-mark">'+bookSymbol(kind,record)+'</div>'+
     '<div class="skill-book-identity"><p class="skill-book-label">'+esc(label)+'</p><h2>'+esc(title)+'</h2></div>'+actions+'</div>'+metrics+body+'</section>';
 }
+
+function bookArtworkEditor(kind,record={}){
+  const preview=bookCover(record);
+  return '<fieldset class="skill-book-artwork" data-book-artwork="'+kind+'"><legend>Símbolo e capa</legend><div class="skill-book-artwork-fields">'+
+    '<label>Símbolo<select name="bookSymbol"><option value="">Padrão</option>'+Object.entries(bookSymbols).map(([key,[label]])=>
+      '<option value="'+key+'"'+(record.bookSymbol===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
+    '<span class="skill-book-icon-preview" data-book-art-symbol>'+bookSymbol(kind,record)+'</span>'+
+    '<label>Capa opcional<input type="file" data-book-file accept="image/jpeg,image/png,image/webp,image/gif"></label></div>'+
+    '<img data-book-art-preview alt="Prévia da capa"'+(preview?' src="'+esc(preview)+'"':' hidden')+'>'+
+    '<button type="button" class="skill-book-quiet" data-book-remove-cover'+(preview?'':' hidden')+'>Remover capa</button><p class="sectionhint" data-book-art-status role="status"></p></fieldset>';
+}
+function paintBookArtwork(editor,source){
+  const image=editor.querySelector('[data-book-art-preview]');
+  if(source){image.src=source;image.hidden=false}else{image.removeAttribute('src');image.hidden=true}
+  editor.querySelector('[data-book-remove-cover]').hidden=!source;
+}
+async function chooseBookCover(input){
+  const editor=input.closest('[data-book-artwork]'),file=input.files?.[0];if(!file)return;
+  const status=editor.querySelector('[data-book-art-status]'),submit=input.form.querySelector('button[type="submit"],button.add:not([type])');
+  const old=bookArtworkJobs.get(editor)?.source;
+  const job={pending:true,source:old};bookArtworkJobs.set(editor,job);
+  if(submit)submit.disabled=true;
+  status.textContent='Preparando a capa…';
+  try{
+    let source=null;
+    for(const size of [600,400,250]){
+      source=bookCover({bookCover:await shrinkPortrait(file,size)});
+      if(!editor.isConnected||bookArtworkJobs.get(editor)!==job)return;
+      if(source)break;
+    }
+    if(!source)throw Error('Escolha uma imagem menor para a capa.');
+    job.source=source;paintBookArtwork(editor,source);status.textContent='';
+  }catch(error){if(bookArtworkJobs.get(editor)===job)status.textContent=error.message}
+  finally{if(bookArtworkJobs.get(editor)===job){job.pending=false;if(submit)submit.disabled=false}}
+}
+function bookArtworkPending(form){return bookArtworkJobs.get(form.querySelector?.('[data-book-artwork]'))?.pending===true}
+function bookStoreArtwork(form,record,data){
+  if(typeof data.bookSymbol==='string'){
+    if(Object.hasOwn(bookSymbols,data.bookSymbol))record.bookSymbol=data.bookSymbol;
+    else if(!data.bookSymbol)delete record.bookSymbol;
+  }
+  const source=bookArtworkJobs.get(form.querySelector?.('[data-book-artwork]'))?.source;
+  if(source===null)delete record.bookCover;else if(source)record.bookCover=source;
+}
+document.addEventListener('change',event=>{
+  const input=event.target;if(input.matches?.('[data-book-file]'))void chooseBookCover(input);
+  if(!input.matches?.('[data-book-artwork] select[name="bookSymbol"]'))return;
+  const editor=input.closest('[data-book-artwork]');editor.querySelector('[data-book-art-symbol]').innerHTML=bookSymbol(editor.dataset.bookArtwork,{bookSymbol:input.value});
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-book-remove-cover]');if(!button)return;
+  const editor=button.closest('[data-book-artwork]');
+  bookArtworkJobs.set(editor,{source:null});paintBookArtwork(editor,null);
+  editor.querySelector('[data-book-file]').value='';editor.querySelector('[data-book-art-status]').textContent='';
+  const submit=button.form.querySelector('button[type="submit"],button.add:not([type])');if(submit)submit.disabled=false;
+});
 
 function bookColorEditor(kind,record){
   const color=bookColor(kind,record);

@@ -73,7 +73,7 @@ function renderMartialPage(a){
   const create=button('mstylenew',icon('plus')+'Novo estilo marcial','techadd');
   if(!m){$('#main').innerHTML=intro+panel('<p>Crie um estilo para adicionar suas técnicas marciais.</p>'+create,'emptystate');return}
   const tabs='<div class="tech-nav"><div class="techtabs" id="martial-tablist" role="tablist" aria-label="Estilos marciais">'+martialStyles(a).map(style=>
-    '<button type="button" id="martial-tab-'+esc(style.id)+'" role="tab" class="techtab skill-book-tab" data-act="mstyletab" data-v="'+esc(style.id)+'" aria-controls="martial-view" tabindex="'+(style.id===m.id?0:-1)+'" aria-selected="'+(style.id===m.id)+'"'+bookColorStyle('martial',style)+'>'+icon('swords')+'<span>'+esc(style.name||'Sem nome')+'</span><small>'+(style.techniques||[]).length+'</small></button>').join('')+'</div>'+create+'</div>';
+    '<button type="button" id="martial-tab-'+esc(style.id)+'" role="tab" class="techtab skill-book-tab" data-act="mstyletab" data-v="'+esc(style.id)+'" aria-controls="martial-view" tabindex="'+(style.id===m.id?0:-1)+'" aria-selected="'+(style.id===m.id)+'"'+bookColorStyle('martial',style)+'>'+bookSymbol('martial',style)+'<span>'+esc(style.name||'Sem nome')+'</span><small>'+(style.techniques||[]).length+'</small></button>').join('')+'</div>'+create+'</div>';
   const techniques=m.techniques||[];
   const values=[['Técnicas do estilo',String(techniques.length)],['Níveis liberados','1'+(acc>1?' a '+acc:'')],['Recurso',esc(costUnit(a))]];
   if(restricted&&L>=4)values.push(['Implemento Celeste','+'+(2+[8,16].filter(n=>L>=n).length)+' na CD']);
@@ -96,6 +96,7 @@ function martialStyleForm(m){
     field('Nome do estilo','name',m?.name||'','text','required maxlength="80" placeholder="Ex.: Estilo do Esmagador"')+
     '<label>Fundamento marcial<textarea name="basics" rows="5" maxlength="6000" placeholder="Propósito do estilo, modo de lutar e efeitos">'+esc(m?.basics||'')+'</textarea></label>'+
     '<p class="sectionhint">Equivale ao Funcionamento Básico (p. 247) e não muda os atributos de ataques ou testes de resistência (p. 248).</p>'+
+    bookArtworkEditor('martial',m)+
     '<div class="entryactions"><button class="add">Salvar estilo</button>'+(m?button('mstyleremove',icon('trash')+'Remover estilo','skill-book-quiet',m.id):'')+'</div></form>');
 }
 function martialForm(id){
@@ -171,12 +172,13 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{
   if(e.target.id==='martialstyleform'){
-    e.preventDefault();const a=c(),f=e.target;if(!a||!martialAllowed(a))return;
+    e.preventDefault();const a=c(),f=e.target;if(!a||!martialAllowed(a)||bookArtworkPending(f))return;
     const d=Object.fromEntries(new FormData(f)),name=String(d.name||'').trim().slice(0,80);
     if(!name)return;
     const list=editableMartialStyles(a),old=list.find(m=>m.id===f.dataset.id);if(f.dataset.id&&!old)return;
     const style=old||{id:uid(),techniques:[]};
     Object.assign(style,{name,basics:String(d.basics||'').trim().slice(0,6000)});if(!old)list.push(style);
+    bookStoreArtwork(f,style,d);
     martialTab=style.id;save();dialog.close();render();return;
   }
   const f=e.target;if(f.id!=='martialform')return;e.preventDefault();

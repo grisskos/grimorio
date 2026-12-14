@@ -2,6 +2,7 @@
 // sobrescrevam silenciosamente as alterações um do outro.
 let account='',syncLabel='Carregando fichas…',timer,busy=false,polling=false;
 const revisions=new Map(), knownBodies=new Map(), drafts=new Map(), removedIds=new Set();
+const committedBookCovers=new Map();
 const characterCampaigns=new Map();
 const storagePrefix=()=>key+':pending:'+account+':';
 function statusLabel(label){
@@ -22,6 +23,9 @@ function hasLegacy(){
   try{return !!localStorage.getItem(key)&&!localStorage.getItem(key+':imported')}catch{return false}
 }
 function payload(sheet){return JSON.stringify({sheet,portrait:portraitOf(sheet)})}
+function rememberBookCoverBody(id,body){
+  if(body.includes('"bookCover":"data:image/'))committedBookCovers.set(id,body);else committedBookCovers.delete(id);
+}
 function persist(d){
   try{localStorage.setItem(storagePrefix()+d.token,JSON.stringify(d));return true}catch{return false}
 }
@@ -70,11 +74,13 @@ function updateCharacterCampaign(id,campaign){
   if(campaign)characterCampaigns.set(id,campaign);else characterCampaigns.delete(id);
   return true;
 }
-function install(sheet,portrait,campaign){
+function install(sheet,portrait,campaign,{draft=false}={}){
   updateCharacterCampaign(sheet.id,campaign);
   const i=state.sheets.findIndex(a=>a.id===sheet.id);
   if(i<0)state.sheets.push(sheet);else state.sheets[i]=sheet;
-  portraitCache.set(sheet.id,portrait||null);knownBodies.set(sheet.id,payload(sheet));ensureThumb(sheet.id,portrait||null);
+  portraitCache.set(sheet.id,portrait||null);
+  const body=payload(sheet);knownBodies.set(sheet.id,body);if(!draft)rememberBookCoverBody(sheet.id,body);
+  ensureThumb(sheet.id,portrait||null);
 }
 function copyConflict(sheet){
   const copy={...sheet,id:uid(),name:sheet.name+' (cópia recuperada)'};
@@ -93,6 +99,7 @@ function dropSheet(id){
   const d=drafts.get(id);if(d){drafts.delete(id);discard(d)}
   const gone=state.sheets.find(x=>x.id===id);removedIds.add(id);
   characterCampaigns.delete(id);
+  committedBookCovers.delete(id);
   state.sheets=state.sheets.filter(x=>x.id!==id);knownBodies.delete(id);portraitCache.delete(id);
   if(state.active===id){state.active=state.sheets[0]?.id??null;lastRoll=null;if(location.hash&&location.hash!=='#ficha')location.hash='ficha'}
   if(gone)notify('O mestre apagou a ficha de '+gone.name+'.');
@@ -104,8 +111,14 @@ async function flush(){
     for(const [id,d] of drafts){
       const {sheet,portrait}=JSON.parse(d.body);
       if(portrait)await ensureThumb(id,portrait);
+      const previous=committedBookCovers.get(id);
+      let content={sheet};
+      if(previous){
+        const {omitUnchangedBookCovers}=await import('./skill-book-covers.mjs');
+        content=omitUnchangedBookCovers(sheet,JSON.parse(previous).sheet);
+      }
       const r=await apiFetch('/api/characters',{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},
-        body:JSON.stringify({sheet,portrait,summary:summary(sheet),revision:d.revision})});
+        body:JSON.stringify({...content,portrait,summary:summary(sheet),revision:d.revision})});
       if(r.status===410){dropSheet(id);if(!gmView)render();continue}
       if(r.status===409){
         const remote=await fetchRecord(id);
@@ -113,7 +126,7 @@ async function flush(){
         if(!remote?.sheet)throw Error('Reabra a página para atualizar as fichas.');
         const latest=drafts.get(id);
         const duplicate=JSON.stringify({sheet:remote.sheet,portrait:remote.portrait})===d.body;
-        if(duplicate&&latest!==d){revisions.set(id,remote.revision);latest.revision=remote.revision;persist(latest);continue}
+        if(duplicate&&latest!==d){revisions.set(id,remote.revision);rememberBookCoverBody(id,d.body);latest.revision=remote.revision;persist(latest);continue}
         let copy;
         if(!duplicate){
           const local=JSON.parse(latest.body);copy=copyConflict(local.sheet);
@@ -125,6 +138,7 @@ async function flush(){
       }
       if(!r.ok)throw Error(r.status===401||r.status===403?'Sessão alterada · entre novamente':r.status===413?'Ficha grande demais · reduza o retrato':'Envio pendente · tentando novamente');
       const {revision}=await r.json();revisions.set(id,revision);
+      rememberBookCoverBody(id,d.body);
       const latest=drafts.get(id);
       if(latest===d){drafts.delete(id);discard(d)}else{latest.revision=revision;persist(latest)}
     }
@@ -225,7 +239,7 @@ function restoreDrafts(){
     if(drafts.has(sheet.id)||(revisions.get(sheet.id)||null)!==d.revision){
       sheet=copyConflict(sheet);d.body=JSON.stringify({sheet,portrait});d.revision=null;persist(d);
     }
-    install(sheet,portrait);drafts.set(sheet.id,d);
+    install(sheet,portrait,undefined,{draft:true});drafts.set(sheet.id,d);
   }
 }
 function importLegacy(){

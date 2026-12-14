@@ -1,4 +1,5 @@
-import {isThumbnail, validRollOrigins, validSheet} from './sheet-validation.mjs';
+import {isBookCover, isThumbnail, validRollOrigins, validSheet} from './sheet-validation.mjs';
+import {restoreBookCovers, validRetainedBookCovers} from '../public/skill-book-covers.mjs';
 import {assignmentsExist, campaignForKey, characterKey as KEY, cleanMesas, detachDeletedSheet, putMesas, readMesas} from './mesas.mjs';
 import {owlbearDirectory, owlbearLinked, owlbearMetadata} from './owlbear.mjs';
 import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
@@ -151,10 +152,17 @@ export default {async fetch(request,env,ctx){
     if(!sameOrigin())return reply({},403);
     const [data,fail]=await readJson(request);if(fail)return fail;
     if(!validSheet(data))return reply({},400);
-    const {sheet,portrait,summary,revision}=data;
+    const {sheet,portrait,summary,revision,retainedBookCovers}=data;
+    if(retainedBookCovers!==undefined&&!validRetainedBookCovers(retainedBookCovers))return reply({},400);
     // Ficha apagada pelo mestre não volta, nem com uma revisão antiga.
-    const current=await env.BUCKET.head(prefix+sheet.id);
+    const current=await (retainedBookCovers?env.BUCKET.get(prefix+sheet.id):env.BUCKET.head(prefix+sheet.id));
     if(removed(current))return reply({error:'Ficha apagada pelo mestre.',removed:true},410);
+    let previousSheet;
+    if(retainedBookCovers){
+      if(!current||current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+      previousSheet=(await current.json()).sheet;
+      if(!restoreBookCovers(sheet,previousSheet,retainedBookCovers,isBookCover))return reply({},400);
+    }
     if(soulMaxChanged(current?.customMetadata,sheet)){
       if(current&&current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
       if(!gm)return reply({error:'Somente o mestre pode ajustar a integridade máxima da alma.'},403);
@@ -170,9 +178,12 @@ export default {async fetch(request,env,ctx){
       let previous=[];
       if(current){
         if(current.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
-        const saved=await env.BUCKET.get(prefix+sheet.id);
-        if(!saved||saved.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
-        previous=(await saved.json()).sheet?.relationships||[];
+        if(!previousSheet){
+          const saved=await env.BUCKET.get(prefix+sheet.id);
+          if(!saved||saved.etag!==revision)return reply({error:'Ficha alterada em outro aparelho.'},409);
+          previousSheet=(await saved.json()).sheet;
+        }
+        previous=previousSheet?.relationships||[];
       }
       const byLink=relation=>relation.kind==='npc'?'npc/'+relation.id:'player/'+relation.target;
       const pointLimits=new Map(previous.map(relation=>[byLink(relation),legacyPointCount(relation)]));
@@ -184,7 +195,9 @@ export default {async fetch(request,env,ctx){
     }
     const record={...snapshot(summary,identity.email),sheet,portrait:portrait||null};
     const metadata=sheetMetadata(record);
-    const result=await env.BUCKET.put(prefix+sheet.id,JSON.stringify(record),{onlyIf:revision?{etagMatches:revision}:{etagDoesNotMatch:'*'},customMetadata:metadata});
+    const serialized=JSON.stringify(record);
+    if(retainedBookCovers&&new TextEncoder().encode(serialized).length>MAX_JSON_BYTES)return reply({},413);
+    const result=await env.BUCKET.put(prefix+sheet.id,serialized,{onlyIf:revision?{etagMatches:revision}:{etagDoesNotMatch:'*'},customMetadata:metadata});
     if(result)announceSheet(env,ctx,prefix+sheet.id,result.etag,current?.customMetadata?.owlbear!==metadata.owlbear);
     return result?reply({revision:result.etag}):reply({error:'Ficha alterada em outro aparelho.'},409);
   }
@@ -227,14 +240,22 @@ export default {async fetch(request,env,ctx){
       if(request.method==='PUT'){
         const [data,fail]=await readJson(request);if(fail)return fail;
         if(!validSheet(data)||!KEY.test(data.key||'')||data.key.split('/')[2]!==data.sheet.id||typeof data.revision!=='string')return reply({},400);
+        const {retainedBookCovers}=data;
+        if(retainedBookCovers!==undefined&&!validRetainedBookCovers(retainedBookCovers))return reply({},400);
         const old=await env.BUCKET.get(data.key);if(!old)return reply({},404);
         const prev=await old.json();if(prev.removed)return reply({},410);
+        if(retainedBookCovers){
+          if(old.etag!==data.revision)return reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
+          if(!restoreBookCovers(data.sheet,prev.sheet,retainedBookCovers,isBookCover))return reply({},400);
+        }
         if(soulMaxChanged(prev.sheet,data.sheet)&&
           !campaignForKey(await readMesas(env.BUCKET),data.key)?.house?.lockedSoul)
           return reply({error:'A campanha precisa usar a alma com base fixa.'},409);
         const record={...snapshot(data.summary,prev.owner),sheet:data.sheet,portrait:data.portrait||null};
         const metadata=sheetMetadata(record);
-        const result=await env.BUCKET.put(data.key,JSON.stringify(record),{onlyIf:{etagMatches:data.revision},customMetadata:metadata});
+        const serialized=JSON.stringify(record);
+        if(retainedBookCovers&&new TextEncoder().encode(serialized).length>MAX_JSON_BYTES)return reply({},413);
+        const result=await env.BUCKET.put(data.key,serialized,{onlyIf:{etagMatches:data.revision},customMetadata:metadata});
         if(result)announceSheet(env,ctx,data.key,result.etag,old.customMetadata?.owlbear!==metadata.owlbear);
         return result?reply({revision:result.etag}):reply({error:'O jogador alterou a ficha ao mesmo tempo.'},409);
       }

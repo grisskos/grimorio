@@ -9,6 +9,8 @@ export const isKokusenCue = value => isRecord(value) && typeof value.id === 'str
   /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.id) && Number.isSafeInteger(value.at) && value.at > 0;
 const string = value => typeof value === 'string';
 const themeColor=value=>string(value)&&/^#[0-9a-f]{6}$/i.test(value);
+export const isBookCover=value=>isPortrait(value)&&value.length<=96000;
+const bookArt={bookCover:isBookCover,bookSymbol:value=>['wind','fire','water','lightning','blood','shadow','ice','gravity','eye','star','sword','hand','barrier','gem','spark','combat'].includes(value)};
 const textUpTo = limit => value => string(value) && value.length <= limit;
 const number = value => Number.isFinite(value) || (string(value) && numeric.test(value.trim()) && Number.isFinite(Number(value)));
 const strings = value => Array.isArray(value) && value.every(string);
@@ -33,11 +35,11 @@ const spell = value => spellData(value)&&
   (value.variants==null||list(variant=>activeSpell(variant)&&string(variant.id)&&idPattern.test(variant.id)&&
     validSpellLevel(variant.level)&&Number(variant.level)>(validSpellLevel(value.level)?Number(value.level):1))(value.variants));
 const domainEffect=fields({name:string,description:string});
-const domain=fields({...entry, themeColor, guaranteed:domainEffect,
+const domain=fields({...entry, ...bookArt,themeColor, guaranteed:domainEffect,
   effects:value=>Array.isArray(value)&&value.length<=4&&value.every(domainEffect)});
 const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack,
   favorite:value=>typeof value==='boolean',bookCategory:value=>['ofensiva','defensiva','mobilidade','reacao','controle','postura'].includes(value)});
-const martialStyle = fields({...entry, basics:string, techniques:list(martialTechnique)});
+const martialStyle = fields({...entry,...bookArt,basics:string, techniques:list(martialTechnique)});
 const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
 const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,
   target:textUpTo(120),reach:textUpTo(60),area:textUpTo(60),duration:textUpTo(60),damageType:textUpTo(60),
@@ -136,8 +138,8 @@ const sheetFields = fields({
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
   gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable})(value)&&
     (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable)))),
-  spells:list(spell), techniques:list(fields({...entry, basics:string, attr:string, themeColor, spells:list(spell),
-    maximumSpell:value=>activeSpell(value)&&fields({themeColor})(value)})),
+  spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
+    maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),
   domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost})),
   buffs:list(value=>buffDefinition(value)&&(value.roundsLeft==null||value.active===true&&roundCount(value.rounds)&&value.roundsLeft<=value.rounds)),
   summons:list(summon),

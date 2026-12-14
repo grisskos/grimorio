@@ -5,6 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 import worker from './index.mjs';
+import {omitUnchangedBookCovers} from '../public/skill-book-covers.mjs';
 
 const local = path => readFileSync(new URL('../'+path, import.meta.url), 'utf8');
 const sheet = {
@@ -59,6 +60,42 @@ function withWorker(t) {
     }
   };
 }
+
+test('capas de habilidades permanecem na revisão da ficha e só são reenviadas quando mudam',async t=>{
+  const api=withWorker(t),data=payload(),original='data:image/webp;base64,YQ==',replacement='data:image/webp;base64,Yg==';
+  data.sheet.techniques=[{id:'vento',name:'Vento',bookSymbol:'wind',themeColor:'#000000',bookCover:original,spells:[],
+    maximumSpell:{id:'corte',name:'Corte',themeColor:'#FFFFFF',bookCover:original}}];
+  data.sheet.domains=[{id:'barreira',name:'Barreira',bookCover:original}];
+  data.sheet.martial.bookCover=original;
+  const put=(content,user='jogador',master=false)=>api.request(master?'/api/master/sheet':'/api/characters',{
+    method:'PUT',body:JSON.stringify({...content,...(master?{key}:{})}),user
+  });
+  const created=await put(data);assert.equal(created.status,200);
+  const first=(await created.json()).revision;
+  const confirm=async()=>{
+    const read=await api.request('/api/characters?id='+data.sheet.id);
+    return (await read.json()).record;
+  };
+  const edited=structuredClone(data.sheet);
+  edited.techniques[0].maximumSpell.bookCover=replacement;
+  delete edited.domains[0].bookCover;
+  const content=omitUnchangedBookCovers(edited,data.sheet);
+  assert.equal(content.retainedBookCovers.length,2);
+  assert.equal(JSON.stringify(content).includes(original),false);
+  assert.equal(JSON.stringify(content).includes(replacement),true);
+  assert.equal((await put({...data,...content,revision:'antiga'})).status,409);
+  const invalid={...content,retainedBookCovers:[...content.retainedBookCovers,'["primary","domain","de-outra-ficha"]']};
+  assert.equal((await put({...data,...invalid,revision:first})).status,400);
+  assert.equal((await put({...data,...content,revision:first})).status,200);
+  const saved=await confirm();
+  assert.equal(saved.sheet.techniques[0].bookCover,original);
+  assert.equal(saved.sheet.techniques[0].maximumSpell.bookCover,replacement);
+  assert.equal(saved.sheet.domains[0].bookCover,undefined);
+  const master=omitUnchangedBookCovers({...saved.sheet,notes:'Alteração do mestre'},saved.sheet);
+  assert.equal((await put({...data,...master,revision:saved.revision},'outra-conta',true)).status,403);
+  assert.equal((await put({...data,...master,revision:saved.revision},'mestre',true)).status,200);
+  assert.equal((await confirm()).sheet.martial.bookCover,original);
+});
 
 test('Arena fica privada, carrega sem cartas padrão e conserva retratos legados quando solicitados', async t=>{
   const api=withWorker(t),path='/api/master/arena';

@@ -53,7 +53,7 @@ function domainPanel(a){
   const archive=all.length>1?bookDisclosure('Registros anteriores ('+(all.length-1)+')',
     all.slice(1).map(y=>bookDisclosure(y.name||'Expansão sem nome','<div class="domain-content">'+domainDetails(y)+'</div>')).join(''),'domain-archive'):'';
   return '<article class="panel domain-card" data-book-kind="domain"'+bookColorStyle('domain',x)+'><div class="skill-book-banner">'+
-    '<div class="skill-book-mark">'+icon('layers')+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
+    bookCoverArt(x)+'<div class="skill-book-mark">'+bookSymbol('domain',x)+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
     button('domainedit',icon('edit')+'Editar expansão','skill-book-quiet')+'</div>'+
     '<div class="domain-content">'+domainDetails(x)+archive+'</div></article>';
 }
@@ -68,7 +68,7 @@ function domainForm(a){
     field('Nome da expansão','name',x.name||'','text','maxlength="100" required')+
     '<div class="domain-editor-meta">'+sections['Expansão de domínio'].fields.map(([k,t])=>field(t,k,x[k]||'','text','maxlength="160"')).join('')+'</div>'+
     '<label>Descrição do domínio<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+
-    bookColorEditor('domain',x)+
+    bookColorEditor('domain',x)+bookArtworkEditor('domain',x)+
     '<fieldset class="domain-editor-effects"><legend>Efeitos opcionais</legend><div class="form topgap">'+
     Array.from({length:domainEffectLimit},(_,index)=>{
       const effect=x.effects?.[index]||{};
@@ -79,7 +79,7 @@ function domainForm(a){
     '<button class="add">Salvar expansão</button></form>');
 }
 document.addEventListener('submit',e=>{
-  const f=e.target;if(f.id!=='domainform')return;e.preventDefault();const a=c();if(!domainAllowed(a))return;
+  const f=e.target;if(f.id!=='domainform')return;e.preventDefault();const a=c();if(!domainAllowed(a)||bookArtworkPending(f))return;
   const data=Object.fromEntries(new FormData(f)),value=k=>String(data[k]||'').trim();
   if(!value('name'))return;
   const effect=prefix=>({name:value(prefix+'Name'),description:value(prefix+'Description')});
@@ -88,6 +88,7 @@ document.addEventListener('submit',e=>{
     effects:Array.from({length:domainEffectLimit},(_,index)=>effect('effect'+index)),guaranteed:effect('guaranteed')};
   delete record.effect;
   bookStoreColor(record,data.themeColor,'domain');
+  bookStoreArtwork(f,record,data);
   rows[0]=record;a.domains=rows;selectDomainTab(a);save();dialog.close();render();focusSelectedTechTab();notify('Expansão salva');
 });
 function renderCharacterPage(a,page){

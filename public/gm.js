@@ -407,7 +407,7 @@ async function gmPut(g,body){
   try{
     const {sheet,portrait}=JSON.parse(body);
     const thumb=portrait?await ensureThumb(sheet.id,portrait):null;
-    const {response:r,snapshot}=await gmWriteSheet(g.key,g.revision,sheet,portrait,thumb);
+    const {response:r,snapshot}=await gmWriteSheet(g.key,g.revision,sheet,portrait,thumb,g.lastBody);
     if(r.status===409){
       const fresh=await apiFetch('/api/master/sheet?key='+encodeURIComponent(g.key),{cache:'no-store'});
       if(fresh.status===410){notify('A ficha foi apagada.');gmClose(g);return true}
@@ -430,10 +430,15 @@ async function gmPut(g,body){
     return true;
   }catch{gmStatus('Falha ao salvar · tentando de novo');return false}
 }
-async function gmWriteSheet(key,revision,sheet,portrait,thumb){
+async function gmWriteSheet(key,revision,sheet,portrait,thumb,previousBody=JSON.stringify({sheet})){
   const snapshot={...summary(sheet),thumb:thumb||undefined};
+  let content={sheet};
+  if(previousBody.includes('"bookCover":"data:image/')){
+    const {omitUnchangedBookCovers}=await import('./skill-book-covers.mjs');
+    content=omitUnchangedBookCovers(sheet,JSON.parse(previousBody).sheet);
+  }
   const response=await apiFetch('/api/master/sheet',{method:'PUT',headers:{'Content-Type':'application/json','X-Grimorio-Account':account},
-    body:JSON.stringify({key,revision,sheet,portrait,summary:snapshot})});
+    body:JSON.stringify({key,revision,...content,portrait,summary:snapshot})});
   return {response,snapshot};
 }
 function gmUpdateSheetSummary(key,revision,sheet,snapshot){

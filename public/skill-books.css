@@ -133,6 +133,14 @@ details[open]>summary .skill-book-expand .ico:last-child{display:block}
 .skill-book-martial .skill-book-capacity progress{accent-color:#cb754c}
 .skill-book-martial .skill-book-capacity progress::-webkit-progress-value{background:#cb754c}
 .skill-book-martial .skill-book-capacity progress::-moz-progress-bar{background:#cb754c}
+.skill-book-cover{position:absolute;inset:0 0 0 auto;z-index:-2;width:min(64%,640px);height:100%;object-fit:cover;object-position:center 44%;opacity:.48;mask-image:linear-gradient(90deg,transparent 0%,#000 68%);pointer-events:none}
+.skill-book-special .skill-book-cover,.domain-card[data-book-kind] .skill-book-cover{opacity:.42}
+.skill-book-artwork{display:grid;gap:8px;justify-items:start}
+.skill-book-artwork-fields{display:flex;align-items:end;flex-wrap:wrap;gap:8px 12px;max-width:100%}
+.skill-book-artwork-fields :is(label,input,select){max-width:100%;min-width:0}
+.skill-book-icon-preview{display:grid;place-items:center;width:39px;height:39px;border:1px solid var(--line);border-radius:6px;color:var(--ink-2)}
+.skill-book-artwork img{width:min(100%,240px);height:90px;object-fit:cover;border-radius:6px}
+.skill-book-artwork [role=status]:empty{display:none}
 @media(max-width:620px){
   .skill-book-banner{gap:10px;padding:15px}
   .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}
