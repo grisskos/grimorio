@@ -52,8 +52,9 @@ export async function relationshipDirectory(bucket, params, prefix, gm) {
   if (cursor !== null && params.get('revision') !== revision) return [{}, 409];
   const table = assign[source];
   const current = tables.find(entry => entry.id === table);
-  if (!campaignRelationshipsEnabled(current)) return [{error:'Relações desativadas nesta campanha.'}, 403];
-  const self = params.get('bonds') === '1' ? await relationshipRef(source) : null;
+  const mechanics=campaignRelationshipsEnabled(current);
+  if (!mechanics && params.get('registry') !== '1') return [{error:'Relações desativadas nesta campanha.'}, 403];
+  const self = mechanics && params.get('bonds') === '1' ? await relationshipRef(source) : null;
   if (!table) {
     const directory = {players: [], assigned: false, cursor: null};
     if (self) {

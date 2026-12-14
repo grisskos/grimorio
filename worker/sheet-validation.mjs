@@ -45,6 +45,12 @@ const registryEvent=value=>fields({period:textUpTo(140),description:textUpTo(600
   session:session=>Number.isInteger(session)&&session>=0&&session<=999999})(value)&&
   string(value.id)&&idPattern.test(value.id)&&textUpTo(120)(value.title)&&Boolean(value.title.trim());
 const registryEvents=value=>Array.isArray(value)&&value.length<=120&&value.every(registryEvent)&&new Set(value.map(entry=>entry.id)).size===value.length;
+const registryLink=value=>fields({nature:textUpTo(90),description:textUpTo(4000),notes:textUpTo(4000),
+  level:level=>Number.isInteger(level)&&level>=1&&level<=3,points:points=>Number.isInteger(points)&&points>=0&&points<=3})(value)&&
+  string(value.id)&&idPattern.test(value.id)&&(value.target!=null?
+    value.name==null&&value.thumb==null&&string(value.target)&&(value.kind==='player'?/^[a-f0-9]{64}$/.test(value.target):value.kind==='npc'&&idPattern.test(value.target)):
+    value.kind==='npc'&&textUpTo(100)(value.name)&&Boolean(value.name.trim())&&(value.thumb==null||isThumbnail(value.thumb)));
+const registryLinks=value=>Array.isArray(value)&&value.length<=80&&value.every(registryLink)&&new Set(value.map(entry=>entry.id)).size===value.length;
 const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
 const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,
   target:textUpTo(120),reach:textUpTo(60),area:textUpTo(60),duration:textUpTo(60),damageType:textUpTo(60),
@@ -128,7 +134,8 @@ const sheetFields = fields({
     scars:textUpTo(2000),appearance:textUpTo(6000),fears:textUpTo(6000),personality:textUpTo(6000),motivations:textUpTo(6000),
     goals:textUpTo(6000),convictions:textUpTo(6000),ideals:textUpTo(6000),flaws:textUpTo(6000),likes:textUpTo(6000),
     dislikes:textUpTo(6000),habits:textUpTo(6000),vulnerabilities:textUpTo(6000),quote:textUpTo(500),story:textUpTo(12000),
-    photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,events:registryEvents}),
+    photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
+    events:registryEvents,links:registryLinks}),
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),

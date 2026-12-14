@@ -217,9 +217,10 @@ function activeRelationshipForm(form,editor){
   return relationshipsEnabled(editor.a)&&dialog.open&&$('#relationshipform')===form&&c()===editor.a&&account===editor.account&&gmEdit===editor.gmEdit;
 }
 
-async function readRelationshipDirectory(a,edit,isCurrent,portraits=true){
+async function readRelationshipDirectory(a,edit,isCurrent,portraits=true,registry=false){
   const params=new URLSearchParams(edit?{key:edit.key}:{id:a.id});
   if(portraits)params.set('portraits','1');
+  if(registry)params.set('registry','1');
   params.set('bonds','1');
   const directory={players:[],npcs:[],npcPoints:{},assigned:false,session:null};
   do{

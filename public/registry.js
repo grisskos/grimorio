@@ -120,7 +120,7 @@ function registryAnnex(a,tab,interactive){
   if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
   if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
     (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>'+registryTimeline(a,interactive);
-  return '<p class="registry-empty">Nenhum vínculo pessoal registrado.</p>';
+  return registryBonds(a,interactive);
 }
 
 function registryPaper(a,tab,interactive=true,id='registry-title'){
@@ -135,6 +135,7 @@ function renderRegistry(a){
     '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
     Object.entries(registryTabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
     '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';
+  if(tab==='links'&&registryNeedsDirectory(a))void loadRegistryDirectory(a);
 }
 
 function registryForm(a,section){
