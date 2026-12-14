@@ -972,8 +972,8 @@ test('variante herda a técnica e a Marca Registrada, exige nível maior e não 
   assert.equal(a.run('base.variants[0].cost'),4);
   assert.equal(a.run('actor.techniques[0].spells.length'),2);
   assert.equal(a.run('allSpells(actor).length'),3);
-  assert.match(a.node('#main').innerHTML,/Feitiços variantes[\s\S]*Variante de Corte/);
-  assert.match(a.node('#main').innerHTML,/<b>2<\/b>\/\d+<\/span>/);
+  assert.match(a.node('#main').innerHTML,/data-book-branch="original"[\s\S]*Variante de Corte/);
+  assert.match(a.node('#main').innerHTML,/aria-valuetext="2 de \d+ utilizados"/);
   a.submit({...form,dataset:{technique:'t',id:'original'},data:{name:'Corte',level:'2'}});
   assert.match(error.textContent,/Ajuste as variantes/);
   a.click('spellremove','original');
@@ -1452,6 +1452,8 @@ test('estilo legado continua disponível e um novo estilo recebe técnicas no se
   assert.match(a.node('#main').innerHTML,/Estilo antigo/);
   assert.equal(a.run('actor.martialStyles'),undefined);
   a.click('mstylenew');
+  assert.equal(a.run('actor.martialStyles'),undefined);
+  a.submit({id:'martialstyleform',dataset:{id:''},data:{name:'Novo estilo'}});
   const second=a.run('martialActive(actor).id');
   a.click('mstyletab','estilo-legado');
   a.submit({
@@ -1973,7 +1975,7 @@ test('o Restringido registra o estilo marcial e oculta os feitiços guardados da
   assert.equal(a.run("sheetEntryIndex(actor).has('spell:mana')"),false);
   assert.equal(a.run('domainAllowed(actor)'),false);
   a.run(`form.querySelectorAll=()=>[];submitCharacterEditor(form,data);location.hash='#tecnica/'+actor.id;render()`);
-  assert.match(a.node('#main').innerHTML,/<h1>Técnica marcial<\/h1>.*Estilo da Montanha/);
+  assert.match(a.node('#main').innerHTML,/<h1>Artes marciais<\/h1>.*Estilo da Montanha/);
   assert.equal(a.run("actor.techniques[0].name"),'Técnica guardada');
   a.run(`location.hash='#registro/'+actor.id;render()`);
   assert.match(a.node('#main').innerHTML,/<dt>Técnica marcial<\/dt><dd>Estilo da Montanha<\/dd>/);

@@ -35,7 +35,8 @@ const spell = value => spellData(value)&&
 const domainEffect=fields({name:string,description:string});
 const domain=fields({...entry, themeColor, guaranteed:domainEffect,
   effects:value=>Array.isArray(value)&&value.length<=4&&value.every(domainEffect)});
-const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack});
+const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack,
+  favorite:value=>typeof value==='boolean',bookCategory:value=>['ofensiva','defensiva','mobilidade','reacao','controle','postura'].includes(value)});
 const martialStyle = fields({...entry, basics:string, techniques:list(martialTechnique)});
 const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
 const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,

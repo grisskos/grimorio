@@ -7,6 +7,7 @@
    - Passivas (p. 249) reduzem o máximo de estamina (ou energia) em 2 × nível. */
 const martialCosts=[0,2,5,8,12];
 const martialKinds=[['ataque','Ataque'],['auxiliar','Auxiliar'],['passiva','Passiva']];
+const martialCategories=[['ofensiva','Ofensiva'],['defensiva','Defensiva'],['mobilidade','Mobilidade'],['reacao','Reação'],['controle','Controle'],['postura','Postura']];
 const martialEffects=[['acerto','Bônus de acerto'],['dano','Dano adicional'],['rd','Ignorar redução de dano'],['condicao','Aplicar condição']];
 const condTiers=['Fraca','Média','Forte','Extrema'];
 function martialAllowed(a){return Rules.isRestricted(a)||house(a,'martialAll')}
@@ -14,7 +15,7 @@ let martialTab=null;
 function martialStyles(a){
   if(Array.isArray(a.martialStyles))return a.martialStyles;
   const m=a.martial;
-  return m?[{id:'estilo-legado',name:m.name||'',basics:m.basics||'',techniques:Array.isArray(m.techniques)?m.techniques:[]}]:[];
+  return m?[{...m,id:m.id||'estilo-legado',name:m.name||'',basics:m.basics||'',techniques:Array.isArray(m.techniques)?m.techniques:[]}]:[];
 }
 function martialActive(a){
   const styles=martialStyles(a);
@@ -47,45 +48,55 @@ function martialBuild(t){
   }
   return out;
 }
-function martialSummary(a,t){
-  const parts=['Nível '+t.level,martialCostText(a,t.level),(martialKinds.find(k=>k[0]===t.kind)||martialKinds[0])[1]];
-  if(t.kind==='passiva')parts.push('reduz o máximo em '+2*t.level);
-  if(t.kind==='ataque'){const b=martialBuild(t);parts.push('ação '+b.action.toLowerCase(),b.attacks+(b.attacks===1?' ataque':' ataques'))}
-  return parts;
-}
 // Passivas reduzem o máximo de estamina ou energia.
 function martialEffectsOf(a){if(!martialAllowed(a))return [];return allMartialTechniques(a).filter(t=>t.kind==='passiva').map(t=>({t:'pemax',v:-2*clamp(Number(t.level)||1,1,4),src:'Técnica marcial passiva: '+t.name}))}
-function martialRow(a,t){
-  const b=t.kind==='ataque'?martialBuild(t):null,over=Number(t.level)>martialAccess(a);
-  return '<details class="ability entryrow martialrow" data-name="'+esc(t.name.toLocaleLowerCase())+'"><summary><span class="iconbox">'+icon(t.kind==='passiva'?'shield':t.kind==='auxiliar'?'sparkles':'swords')+'</span><span><span class="micro">'+esc(martialSummary(a,t).join(' · '))+'</span><strong>'+esc(t.name)+'</strong></span>'+(over?'<span class="abpend">Nível '+esc(t.level)+' libera no '+esc(martialUnlock[t.level])+'º</span>':'')+'</summary><div class="detail">'+
-    (b?'<ul class="mlines">'+[...b.lines,...b.warn.map(w=>'⚠ '+w)].map(l=>'<li>'+esc(l)+'</li>').join('')+(b.lines.length?'':'<li>Sem efeito adicional escolhido.</li>')+'</ul>':'')+
-    (t.description?'<p class="entrydesc">'+esc(t.description)+'</p>':'')+
-    '<div class="entryactions">'+(t.attack?button('mstrike',pricedRollLabel(a,'Rolar acerto',t.attack.peCost),'btn',t.id)+button('mdamage','Rolar dano','add',t.id)+button('mcrit',criticalLabel(a,'m:'+t.id),'',t.id):'')+button('buffnew',icon('sparkles')+'Criar buff','btn','Técnica marcial|'+t.name)+button('medit','Editar','',t.id)+button('mremove','Remover','',t.id)+'</div></div></details>';
+function martialRow(a,t,state){
+  const b=t.kind==='ataque'?martialBuild(t):null,level=clamp(Number(t.level)||1,1,4),passive=t.kind==='passiva';
+  const category=martialCategories.find(([key])=>key===t.bookCategory),kind=(martialKinds.find(([key])=>key===t.kind)||martialKinds[0])[1];
+  const available=level>martialAccess(a)?'Libera no '+martialUnlock[level]+'º nível':'';
+  const cost=passive?'−'+2*level+' '+costUnit(a)+' máx.':martialCostText(a,level);
+  const rolls=t.attack?button('mstrike',pricedRollLabel(a,'Rolar acerto',t.attack.peCost),'btn',t.id)+button('mdamage','Rolar dano','add',t.id)+button('mcrit',criticalLabel(a,'m:'+t.id),'btn',t.id):'';
+  const tools=button('medit',icon('edit')+'Editar','skill-book-quiet',t.id)+
+    button('buffnew',icon('sparkles')+'Criar buff','skill-book-quiet','Técnica marcial|'+t.name)+button('mremove','Remover','linkbtn',t.id);
+  const detail=bookFacts([[passive?'Redução permanente':'Custo',cost],['Tipo',kind],['Categoria',category?.[1]],['Ação',b?.action],['Ataques',b?.attacks],['Dano',t.attack?damagePreview(t.attack):''],['Requisitos',t.requirements]])+
+    (b?'<ul class="mlines">'+[...b.lines,...b.warn.map(w=>'⚠ '+w)].map(line=>'<li>'+esc(line)+'</li>').join('')+(b.lines.length?'':'<li>Sem efeito adicional escolhido.</li>')+'</ul>':'')+
+    (t.description?'<p class="skill-book-text">'+esc(t.description)+'</p>':'')+bookCardActions(rolls,tools);
+  return bookCard({id:t.id,name:t.name,kind:category?.[1]||kind,symbol:passive?'shield':t.kind==='auxiliar'?'sparkles':'swords',level:'Nível '+level,
+    tone:category?.[0]||'martial',labels:[cost,b?.action,available],detail,favorite:bookFavorite({record:t}),open:state?.open.has(t.id)});
 }
 function renderMartialPage(a){
   const m=martialActive(a),lim=martialLimit(a),acc=martialAccess(a),restricted=Rules.isRestricted(a),L=Number(a.level)||1;
-  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica marcial</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'marcial')+'</div></div>';
+  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Artes marciais</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'marcial')+'</div></div>';
   if(!martialAllowed(a)){
     $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('swords')+'<p>O estilo marcial é do Restringido (p. 124). O mestre pode liberar “Técnica marcial para todos” nas regras da campanha.</p></section>';return;
   }
   const create=button('mstylenew',icon('plus')+'Novo estilo marcial','techadd');
   if(!m){$('#main').innerHTML=intro+panel('<p>Crie um estilo para adicionar suas técnicas marciais.</p>'+create,'emptystate');return}
-  const tabs='<div class="techtabs" role="tablist" aria-label="Estilos marciais">'+martialStyles(a).map(style=>
-    '<button type="button" role="tab" class="techtab" data-act="mstyletab" data-v="'+esc(style.id)+'" aria-selected="'+(style.id===m.id)+'">'+icon('swords')+'<span>'+esc(style.name||'Sem nome')+'</span><small>'+(style.techniques||[]).length+'</small></button>').join('')+create+'</div>';
+  const tabs='<div class="tech-nav"><div class="techtabs" id="martial-tablist" role="tablist" aria-label="Estilos marciais">'+martialStyles(a).map(style=>
+    '<button type="button" id="martial-tab-'+esc(style.id)+'" role="tab" class="techtab skill-book-tab" data-act="mstyletab" data-v="'+esc(style.id)+'" aria-controls="martial-view" tabindex="'+(style.id===m.id?0:-1)+'" aria-selected="'+(style.id===m.id)+'"'+bookColorStyle('martial',style)+'>'+icon('swords')+'<span>'+esc(style.name||'Sem nome')+'</span><small>'+(style.techniques||[]).length+'</small></button>').join('')+'</div>'+create+'</div>';
   const techniques=m.techniques||[];
-  const style=panel(title('swords','Estilo marcial')+'<label class="fieldlabel" for="martialname">Nome do estilo</label><input id="martialname" class="wide" maxlength="80" value="'+esc(m.name)+'" placeholder="Ex.: Estilo do Esmagador">'+
-    '<label class="fieldlabel" for="martialbasics">Fundamento marcial</label><textarea id="martialbasics" rows="8" maxlength="6000" placeholder="Primeiro o conceito: o propósito do estilo e como ele luta. Depois a parte mecânica, com até dois efeitos (um ativo e um passivo, por exemplo).">'+esc(m.basics)+'</textarea>'+
-    '<p class="sectionhint">Equivale ao Funcionamento Básico de uma técnica (p. 247). O fundamento não muda o atributo de testes de resistência nem de ataques (p. 248).</p>'+
-    '<div class="entryactions">'+button('mstyleremove',icon('trash')+'Remover estilo','btn small quiet',m.id)+'</div>','martialstyle');
-  const prog=panel(title('layers','Progressão')+
-    '<div class="progress compact">'+progRow('Técnicas marciais',allMartialTechniques(a).length,lim,'Total de todos os estilos. Começa com 2 e ganha mais uma nos níveis ímpares, do 3º ao 19º (p. 124).')+'</div>'+
-    stat('layers','Níveis liberados','1'+(acc>1?' a '+acc:''))+
-    stat('bolt','Custo dos níveis 1 a 4',martialCosts.slice(1).join(' / ')+' '+costUnit(a))+
-    (restricted&&L>=4?stat('award','Implemento Celeste','+'+(2+[8,16].filter(n=>L>=n).length)+' na CD'):'')+
-    (restricted?'':'<p class="sectionhint">A técnica usa o recurso disponível na ficha.</p>'),'martialprog');
-  const list='<section class="panel pad"><div class="skilltools"><h3>Técnicas marciais</h3>'+button('mnew',icon('plus')+'Nova técnica marcial','add')+'</div>'+
-    (techniques.length?techniques.map(t=>martialRow(a,t)).join(''):'<div class="emptystate">'+icon('swords')+'<p>Crie técnicas de ataque (com o montador da p. 250), auxiliares ou passivas, seguindo o fundamento do estilo.</p>'+button('mnew',icon('plus')+'Criar a primeira técnica','btn')+'</div>')+'</section>';
-  $('#main').innerHTML=intro+tabs+'<div class="booklayout"><div class="col">'+style+prog+'</div><div class="col">'+list+'</div></div>';
+  const values=[['Técnicas do estilo',String(techniques.length)],['Níveis liberados','1'+(acc>1?' a '+acc:'')],['Recurso',esc(costUnit(a))]];
+  if(restricted&&L>=4)values.push(['Implemento Celeste','+'+(2+[8,16].filter(n=>L>=n).length)+' na CD']);
+  const style=bookHero({kind:'martial',record:m,title:m.name||'Estilo sem nome',label:'Estilo marcial',
+    actions:button('mstyleedit',icon('edit')+'Editar estilo','skill-book-quiet',m.id),metrics:bookMetrics(values),body:
+    bookCapacity('Técnicas cadastradas em todos os estilos',allMartialTechniques(a).length,lim)+
+    bookProse('Fundamento marcial',m.basics,'Descreva como este estilo luta.')+
+    bookDisclosure('Progressão e custos','<p class="sectionhint">Níveis 1 a 4 · '+martialCosts.slice(1).join(' / ')+' '+esc(costUnit(a))+'.</p><p class="sectionhint">Dois espaços iniciais, mais um por nível ímpar, do 3º ao 19º (p. 124).</p>','skill-book-note')});
+  const library={scope:bookLibraryScope(a,'martial',m.id),title:'Técnicas marciais',levels:[1,2,3,4],
+    entries:techniques.map(t=>({record:t,level:clamp(Number(t.level)||1,1,4),category:t.bookCategory||'uncategorized',
+      search:fold([t.name,t.description,t.requirements,...Object.values(t.conditions||{})].filter(Boolean).join(' '))})),
+    categories:[['','Todas as categorias'],...martialCategories,['uncategorized','Sem categoria']],
+    actions:button('mnew',icon('plus')+'Nova técnica marcial','add'),empty:'Adicione técnicas de ataque, auxiliares ou passivas seguindo o estilo.',
+    row:({record},state)=>martialRow(a,record,state)};
+  $('#main').innerHTML=intro+tabs+'<div class="skill-book skill-book-martial" id="martial-view" role="tabpanel" aria-labelledby="martial-tab-'+esc(m.id)+'">'+style+bookLibrary(library)+'</div>';
+  bindBookLibrary(library);
+}
+function martialStyleForm(m){
+  openModal(m?'Editar estilo marcial':'Novo estilo marcial','<form class="form" id="martialstyleform" data-id="'+esc(m?.id||'')+'">'+
+    field('Nome do estilo','name',m?.name||'','text','required maxlength="80" placeholder="Ex.: Estilo do Esmagador"')+
+    '<label>Fundamento marcial<textarea name="basics" rows="5" maxlength="6000" placeholder="Propósito do estilo, modo de lutar e efeitos">'+esc(m?.basics||'')+'</textarea></label>'+
+    '<p class="sectionhint">Equivale ao Funcionamento Básico (p. 247) e não muda os atributos de ataques ou testes de resistência (p. 248).</p>'+
+    '<div class="entryactions"><button class="add">Salvar estilo</button>'+(m?button('mstyleremove',icon('trash')+'Remover estilo','skill-book-quiet',m.id):'')+'</div></form>');
 }
 function martialForm(id){
   const a=c(),m=martialActive(a);if(!m||!martialAllowed(a))return;
@@ -94,13 +105,15 @@ function martialForm(id){
   const acc=martialAccess(a);
   const lvOpts=[1,2,3,4].map(n=>'<option value="'+n+'" '+(Number(t.level)===n?'selected':'')+'>Nível '+n+' · '+martialCostText(a,n)+(n>acc?' · libera no '+martialUnlock[n]+'º':'')+'</option>').join('');
   openModal(t.id?'Editar técnica marcial':'Nova técnica marcial','<form class="form" id="martialform" data-id="'+esc(t.id||'')+'" data-style="'+esc(m.id)+'">'+field('Nome','name',t.name||'','text','required maxlength="90"')+
-    '<div class="fgrid"><label>Nível<select name="level">'+lvOpts+'</select></label><label>Tipo<select name="kind">'+martialKinds.map(([k,l])=>'<option value="'+k+'" '+(t.kind===k?'selected':'')+'>'+l+'</option>').join('')+'</select></label></div>'+
+    '<div class="fgrid"><label>Nível<select name="level">'+lvOpts+'</select></label><label>Tipo<select name="kind">'+martialKinds.map(([k,l])=>'<option value="'+k+'" '+(t.kind===k?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<label>Categoria visual<select name="bookCategory">'+[['','Sem categoria'],...martialCategories].map(([key,label])=>'<option value="'+key+'"'+(t.bookCategory===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
     '<fieldset class="mattack"'+(t.kind==='ataque'?'':' hidden')+'><legend>Montar o ataque (p. 250–251)</legend><div class="fgrid"><label>Ação<select name="action">'+['Comum','Completa','Bônus'].map(x=>'<option '+(t.action===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'+field('Ataques a menos','fewer',t.fewer||0,'number','min="0" max="4"')+'</div>'+
     '<div class="mfx">'+martialEffects.map(([k,l])=>'<label class="carrycheck"><input type="checkbox" name="fx" value="'+k+'" '+((t.effects||[]).includes(k)?'checked':'')+'> '+l+'</label>').join('')+'</div>'+
     '<div class="mconds"'+((t.effects||[]).includes('condicao')?'':' hidden')+'><p class="sectionhint">Escolha uma condição para cada grau que a técnica alcança.</p><div class="fgrid">'+condTiers.map(n=>field('Condição '+n.toLowerCase(),'cond_'+n,(t.conditions||{})[n]||'','text','maxlength="40"')).join('')+'</div></div>'+
     '<p class="mbuild" id="mbuild" role="status"></p></fieldset>'+
     '<p class="sectionhint mpassive"'+(t.kind==='passiva'?'':' hidden')+'>Passiva: reduz o máximo de '+(resourceClass(a)==='Restringido'?'estamina':'energia')+' em 2 × nível enquanto estiver na ficha (p. 249).</p>'+
     '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(t.description||'')+'</textarea></label>'+
+    field('Requisitos','requirements',t.requirements||'','text','maxlength="160"')+
     '<fieldset><legend>Rolagem</legend><label class="carrycheck"><input type="checkbox" name="enableAttack" '+(t.attack?'checked':'')+'> Configurar acerto e dano</label>'+attackFields(a,t.attack||{damage:'1d8',attr:'FOR',damageAttr:'FOR'},false).replace('class="attackfields"','class="attackfields" '+(t.attack?'':'hidden'))+'<p class="sectionhint">No modo automático, o bônus de acerto e o dano adicional da técnica entram na rolagem.</p></fieldset>'+
     '<button class="add">Salvar técnica</button></form>');
   updateMartialPreview($('#martialform'));
@@ -126,23 +139,12 @@ function martialRoll(a,t,damage,crit=false,kokusen=null,random=rnd){
 document.addEventListener('change',e=>{const f=e.target.form;if(f?.id==='martialform')updateMartialPreview(f)});
 document.addEventListener('input',e=>{
   const f=e.target.form;if(f?.id==='martialform'&&e.target.name==='fewer')updateMartialPreview(f);
-  if(e.target.id==='martialbasics'||e.target.id==='martialname'){
-    const a=c(),id=martialActive(a)?.id;if(!id)return;
-    const style=editableMartialStyles(a).find(m=>m.id===id);
-    if(e.target.id==='martialname'){
-      style.name=e.target.value.slice(0,80);
-      const tab=$('.techtab[aria-selected=true] span');if(tab)tab.textContent=style.name||'Sem nome';
-    }else style.basics=e.target.value.slice(0,6000);
-    save();
-  }
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
-  if(act==='mstylenew'&&a&&martialAllowed(a)){
-    const style={id:uid(),name:'Novo estilo',basics:'',techniques:[]};
-    editableMartialStyles(a).push(style);martialTab=style.id;save();render();$('#martialname')?.select?.();
-  }
-  if(act==='mstyletab'){martialTab=v;render()}
+  if(act==='mstylenew'&&a&&martialAllowed(a))martialStyleForm();
+  if(act==='mstyleedit'&&a&&martialAllowed(a)){const style=martialStyles(a).find(m=>m.id===v);if(style)martialStyleForm(style)}
+  if(act==='mstyletab'){martialTab=v;render();$('#martial-tablist [aria-selected="true"]')?.focus?.()}
   if(act==='mstyleremove'){
     const style=martialStyles(a).find(m=>m.id===v);if(!style)return;
     openModal('Remover estilo marcial','<p>Remover '+esc(style.name||'este estilo')+' e suas técnicas?</p><div class="entryactions">'+button('close','Voltar')+button('mstyleconfirm','Remover estilo','add',style.id)+'</div>');
@@ -168,6 +170,15 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='martialstyleform'){
+    e.preventDefault();const a=c(),f=e.target;if(!a||!martialAllowed(a))return;
+    const d=Object.fromEntries(new FormData(f)),name=String(d.name||'').trim().slice(0,80);
+    if(!name)return;
+    const list=editableMartialStyles(a),old=list.find(m=>m.id===f.dataset.id);if(f.dataset.id&&!old)return;
+    const style=old||{id:uid(),techniques:[]};
+    Object.assign(style,{name,basics:String(d.basics||'').trim().slice(0,6000)});if(!old)list.push(style);
+    martialTab=style.id;save();dialog.close();render();return;
+  }
   const f=e.target;if(f.id!=='martialform')return;e.preventDefault();
   const a=c(),m=martialStyles(a).find(style=>style.id===f.dataset.style),t=readMartialForm(f);
   if(!m||!t.name||!martialAllowed(a))return;
@@ -175,7 +186,12 @@ document.addEventListener('submit',e=>{
   if(t.kind!=='ataque'){delete t.action;delete t.fewer;t.effects=[];t.conditions={}}
   const list=[...(m.techniques||[])],i=list.findIndex(x=>x.id===f.dataset.id);
   if(f.dataset.id&&i<0)return;
-  if(i>=0)list[i]={...list[i],...t};else list.push({...t,id:uid()});
+  const entry={...list[i],...t,id:list[i]?.id||uid()};
+  const category=f.elements.bookCategory?.value;
+  if(martialCategories.some(([key])=>key===category))entry.bookCategory=category;
+  else if(typeof category==='string')delete entry.bookCategory;
+  if(f.elements.requirements)entry.requirements=f.elements.requirements.value.trim().slice(0,160);
+  if(i>=0)list[i]=entry;else list.push(entry);
   editableMartialStyles(a).find(style=>style.id===m.id).techniques=list;
-  reconcile(a);save();dialog.close();render();notify('Técnica marcial salva');
+  reconcile(a);save();dialog.close();render();notify('Técnica marcial salva');bookJumpTo(entry.id);
 });

@@ -344,13 +344,13 @@ test('CSP da ficha autoriza tema inicial e mantém as entradas do Owlbear separa
 test('scripts da ficha renderizam as páginas principais com dados válidos', ()=>{
   const nodes=new Map();
   const node=key=>{
-    if(!nodes.has(key))nodes.set(key,{innerHTML:'',dataset:{},addEventListener(){},setAttribute(){}});
+    if(!nodes.has(key))nodes.set(key,{innerHTML:'',dataset:{},addEventListener(){},setAttribute(){},querySelector:node});
     return nodes.get(key);
   };
   const context=vm.createContext({
     document:{querySelector:node, querySelectorAll:()=>[], addEventListener(){}, documentElement:node('html')},
     localStorage:{getItem:()=>null}, location:{hash:''}, crypto:globalThis.crypto, structuredClone,
-    addEventListener(){}, setInterval(){}, setTimeout(){}, matchMedia:()=>({matches:true}), syncLabel:'Salvo na conta'
+    addEventListener(){}, setInterval(){}, setTimeout(){}, matchMedia:()=>({matches:true}), account:'teste',syncLabel:'Salvo na conta'
   });
   context.window=context;
   for(const [,file] of local('public/index.html').matchAll(/<script defer src="([^"]+)"/g)){
