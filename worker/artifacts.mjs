@@ -4,6 +4,26 @@ const text=(value,max)=>typeof value==='string'&&value.length<=max;
 const gearTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','initiative','attention','hit','damage','cd','spellhit','movement']);
 const gearModes=new Set(['equipped','held','active','manual']);
 const pair=value=>record(value)&&Object.keys(value).every(key=>key==='name'||key==='value')&&text(value.name,90)&&value.name.trim()&&text(value.value,360)&&value.value.trim();
+const finiteInt=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
+const resets=new Set(['manual','short','long']);
+const statKeys=new Set(['training','level','FOR','DES','CON','INT','SAB','PRE']);
+const validTime=value=>finiteInt(value,1,8640000000000000);
+function validCounters(value){
+  if(!Array.isArray(value)||value.length>12)return false;
+  const seen=new Set();
+  return value.every(x=>{
+    if(!record(x)||!text(x.id,64)||!/^[a-z0-9-]+$/i.test(x.id)||seen.has(x.id)||!text(x.name,80)||!x.name.trim()||
+       !finiteInt(x.min,-999999,999999)||x.max!=null&&!finiteInt(x.max,x.min,999999)||!finiteInt(x.value,x.min,x.max??999999)||
+       !resets.has(x.reset)||!['number','bar','segments'].includes(x.display)||x.color!=null&&!(typeof x.color==='string'&&/^#[0-9a-f]{6}$/i.test(x.color))||
+       x.unit!=null&&!text(x.unit,35)||x.description!=null&&!text(x.description,360))return false;
+    seen.add(x.id);return true;
+  });
+}
+function validUsage(value){
+  if(!record(value)||!resets.has(value.reset)||!finiteInt(value.count,0,999999)||(value.lastAt!=null&&!validTime(value.lastAt)))return false;
+  if(value.mode==='stat')return statKeys.has(value.stat)&&value.limit==null;
+  return ['fixed','manual'].includes(value.mode)&&value.stat==null&&(value.limit==null?value.mode==='manual':finiteInt(value.limit,0,999999));
+}
 
 export function validGearMods(modifiers){
   if(!Array.isArray(modifiers)||modifiers.length>20)return false;
@@ -24,6 +44,10 @@ export function validArtifact(item){
   if(item.type!=='artifact')return item.artifact==null;
   if(!text(item.id,64)||!/^[a-z0-9-]+$/i.test(item.id)||!text(item.name,100)||!item.name.trim()||item.qty!==1||
     !Number.isFinite(item.slots)||item.slots<0||item.slots>999||!Number.isInteger(item.slots*2)||!record(item.artifact))return false;
-  return Object.entries(item.artifact).every(([key,value])=>key==='properties'?Array.isArray(value)&&value.length<=24&&value.every(pair):
-    Object.hasOwn(textLimits,key)&&text(value,textLimits[key]));
+  return Object.entries(item.artifact).every(([key,value])=>{
+    if(key==='properties')return Array.isArray(value)&&value.length<=24&&value.every(pair);
+    if(key==='counters')return validCounters(value);
+    if(key==='usage')return validUsage(value);
+    return Object.hasOwn(textLimits,key)&&text(value,textLimits[key]);
+  });
 }

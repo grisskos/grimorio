@@ -213,6 +213,13 @@ document.addEventListener('click',e=>{
   if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');releaseGearImage(f);f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
+  if(act==='gearqty'){
+    const [id,change]=b.dataset.v.split('/'),x=a?.gear?.find(o=>o.id===id);if(!x||typeOf(x)!=='consumivel')return;
+    const qty=Number(x.qty??1),next=qty+(change==='up'?1:-1);if(!['up','down'].includes(change)||!Number.isInteger(next)||next<0||next>999)return;
+    const old=inventory(a),load=inventory({...a,gear:a.gear.map(row=>row===x?{...x,qty:next}:row)});
+    if(load.used>load.max&&load.used>old.used){notify('A unidade adicional excederia a carga máxima.');return}
+    x.qty=next;save();render();reopenGear(x.id);
+  }
   if(act==='gearcopy'){
     const x=a?.gear?.find(o=>o.id===b.dataset.v);if(!x||typeOf(x)==='artifact')return;
     const item={...structuredClone(x),id:uid(),name:String(x.name).slice(0,90)+' · Cópia',qty:1,equipped:false};
@@ -306,7 +313,7 @@ function enchantList(type,x){
 }
 function gearDetail(a,x){
   const t=typeOf(x),meta=[],note=x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'';
-  if(t==='artifact')return artifactDetails(x);
+  if(t==='artifact')return artifactDetails(a,x);
   if(t==='arma'){const st=weaponStats(a,x),w=st.w;
     meta.push(['Dano',damageLine(a,x,st)+(st.flat.length?' ('+st.flat.map(([v,l])=>'+'+v+' '+l).join(', ')+')':'')],['Crítico',st.crit+(st.fatal?' · Fatal d'+st.fatal:'')+(st.mortal?' · Mortal d'+st.mortal:'')+(st.destroy?' · +1 dado (Destruidora)':'')],['Ataque',(st.attr==='DES'?'Destreza':'Força')+(x.trained?' · treinado':' · sem treinamento')+(st.hit?' · +'+st.hit+' Precisa':'')]);
     if(w?.group)meta.push(['Grupo',w.group+(Equip.critEffects[w.group]?' — efeito crítico (se liberado): '+Equip.critEffects[w.group]:'')]);
@@ -326,7 +333,12 @@ function gearActions(a,x){
   const equip=x.carried!==false&&['arma','armadura','escudo'].includes(t)?button('gearequip',x.equipped?'Desequipar':'Equipar','btn',x.id):'';
   if(t==='arma')return weaponControls(a,x)+equip;
   if(t==='armadura'||t==='escudo')return equip;
-  if(t==='consumivel'&&x.carried!==false&&Number(x.qty)>0)return button('consumeitem','Usar 1','add',x.id);
+  if(t==='consumivel'){
+    const qty=Number(x.qty??1);
+    return (x.carried!==false&&qty>0?button('consumeitem','Usar 1','add',x.id):'')+
+      (qty>0?button('gearqty',icon('minus')+'1 unidade','skill-book-quiet',x.id+'/down','Retirar uma unidade de '+x.name):'')+
+      (qty<999?button('gearqty',icon('plus')+'1 unidade','skill-book-quiet',x.id+'/up','Adicionar uma unidade de '+x.name):'');
+  }
   return '';
 }
 function gearRow(a,x){

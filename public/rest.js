@@ -30,6 +30,7 @@ function shortRest(a,selection,random=rnd){
     notes.push((after.cur-before.cur)+' '+(key==='pe'&&resourceClass(a)!=='Restringido'?'PE':label)+' recuperados');
   }
   const regained=rechargeAbilityUses(a,'short');
+  restArtifacts(a,'short');
   restSummons(a);
   if(regained)notes.push(regained+(regained===1?' uso recuperado':' usos recuperados'));
   const rolled=groups.map(({sides,faces})=>faces.length+'d'+sides+' ['+faces.join(', ')+']').join(' + ');
@@ -46,6 +47,7 @@ function longRest(a){
   }
   for(const [key] of restEnergy(a))applyRes(a,key,'set',liveResources(a)[key]);
   restSummons(a);
+  restArtifacts(a,'long');
   return rechargeAbilityUses(a,'long');
 }
 
