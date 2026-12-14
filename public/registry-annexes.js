@@ -179,7 +179,11 @@ function saveRegistryLinks(a,links){
   registryCommit(a,next);dialog.close();render();
 }
 document.addEventListener('change',event=>{
-  const input=event.target;if(input.form?.id==='registrylinkform'&&input.name==='target')registryLinkFields(c(),input.form);
+  const input=event.target;
+  if(input.form?.id==='registrylinkform'&&input.name==='target'){
+    input.form.dataset.target=input.value;
+    registryLinkFields(c(),input.form);
+  }
 });
 document.addEventListener('click',event=>{
   const control=event.target.closest('[data-act]');if(!control?.dataset.act?.startsWith('registrylink')||characterPage()!=='Registro')return;
@@ -223,6 +227,9 @@ const registryPrivateFields={secrets:'Segredos narrativos',potential:'Potencial 
   behavior:'Observações comportamentais',hooks:'Ganchos narrativos',future:'Planejamento de acontecimentos futuros',restricted:'Informações restritas da campanha'};
 const registryCanReadPrivate=a=>Boolean(a&&canEditRegistryStatus()&&typeof account==='string'&&account);
 const registryTabsFor=a=>registryCanReadPrivate(a)?{...registryTabs,private:['Confidencial']}:registryTabs;
+dialog.addEventListener('close',()=>{
+  if(!dialog.open&&$('#registryprivateform'))$('#dialogbody').replaceChildren();
+});
 function registryPrivatePath(a){
   const editing=typeof gmEdit!=='undefined'?gmEdit:null;
   const key=editing?.key||'escudo/'+encodeURIComponent(account)+'/'+a.id;

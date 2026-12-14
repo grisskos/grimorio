@@ -13,7 +13,8 @@ const registrySections={identity:{label:'Identificação',fields:registryIdentit
 const registryTabs={identity:['Registro',''],profile:['Perfil','Anexo A · Perfil psicológico'],history:['Histórico','Anexo B · História e cronologia'],links:['Vínculos','Anexo C · Vínculos pessoais']};
 let registryActiveView=null;
 function registryView(a){
-  const key=JSON.stringify([typeof account==='string'?account:'',typeof gmEdit!=='undefined'?gmEdit?.key:'',a.id,sheetCampaign(a)?.id]);
+  const campaign=sheetCampaign(a);
+  const key=JSON.stringify([typeof account==='string'?account:'',typeof gmEdit!=='undefined'?gmEdit?.key:'',a.id,campaign?.id,campaign?.house?.relationships===true]);
   if(registryActiveView?.key!==key){registryLeave();registryActiveView={key,tab:'identity'}}
   return registryActiveView;
 }
@@ -103,7 +104,8 @@ function registryIdentification(a,data){
     (a.kind?'<div><dt>Tipo</dt><dd>'+esc(a.kind)+'</dd></div>':'')+entries.filter(([, , ,long])=>!long).map(entry).join('')+'</dl>'+
     (Object.hasOwn(registryStatuses,data.status)?'<p class="registry-status" data-registry-status="'+data.status+'">'+registryStatuses[data.status]+'</p>':'')+'</section>'+
     '<figure class="registry-photo" data-portrait-filter="'+photoFilter+'">'+(portrait?portraitArt(a):'<div class="registry-no-photo">'+icon('user')+'</div>')+
-    '<figcaption>'+(portrait?'Fotografia de identificação':'Sem retrato')+'</figcaption></figure>'+
+    '<figcaption>'+(portrait?'<span class="registry-photo-caption">Fotografia de identificação</span><span class="registry-photo-caption-short">Retrato</span>':'Sem retrato')+'</figcaption></figure>'+
+    registryClassification(a)+
     (entries.some(([, , ,long])=>long)?'<dl class="registry-appearance">'+entries.filter(([, , ,long])=>long).map(entry).join('')+'</dl>':'')+'</div>';
 }
 
@@ -121,7 +123,7 @@ function registryAnnex(a,tab,interactive){
   const data=a.registry||{};
   const edit=registrySections[tab]&&interactive?'<div class="registry-section-tools">'+registryEditButton(tab)+
     (tab==='identity'&&canEditRegistryStatus()?button('registrystatus','Situação cadastral','registry-quiet'):'')+'</div>':'';
-  if(tab==='identity')return edit+registryIdentification(a,data)+registryClassification(a);
+  if(tab==='identity')return edit+registryIdentification(a,data);
   if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
   if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
     (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>'+registryTimeline(a,interactive);

@@ -89,6 +89,7 @@ html[data-theme=dark] .skill-book-card{--card-accent:color-mix(in srgb,var(--car
 .skill-book-color-edit input[data-book-hex]{width:9ch;font-family:monospace;text-transform:uppercase}
 .skill-book-color-edit input[aria-invalid=true]{border-color:#e45463}
 .skill-book-color-sample{display:flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--book-color) 40%,var(--ink));min-height:39px;padding:5px 10px;border:1px solid color-mix(in srgb,var(--book-color) 45%,var(--line));border-radius:6px;background:color-mix(in srgb,var(--book-color) 14%,var(--white));font-weight:700}
+.skill-book-color-sample>svg{width:1.25em;height:1.25em;flex:none}
 .skill-book-palette{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
 .skill-book-palette button[data-book-preset]{background:var(--swatch);border:1px solid color-mix(in srgb,var(--swatch) 55%,var(--ink));width:26px;height:26px;padding:0;border-radius:50%}
 .skill-book-palette button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}

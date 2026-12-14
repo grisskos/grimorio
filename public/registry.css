@@ -97,7 +97,8 @@
 .registry-grid {
   display: grid; align-items: start;
   grid-template-columns: minmax(0, 1fr) minmax(170px, 29%);
-  grid-template-areas: 'identity portrait' 'appearance appearance';
+  grid-template-areas: 'identity portrait' 'note portrait' 'appearance appearance';
+  grid-template-rows: auto 1fr auto;
   gap: 12px clamp(16px, 4vw, 44px);
 }
 .registry-identity { grid-area: identity }
@@ -133,8 +134,9 @@
 }
 .registry-no-photo svg { width: 28%; height: auto; stroke-width: 1 }
 .registry-photo figcaption { text-align: center; letter-spacing: .055em; padding: 8px 0 3px }
+.registry-photo-caption-short { display: none }
 .registry-note {
-  margin-top: 14px; padding: 12px 13px 13px 15px;
+  grid-area: note; padding: 12px 13px 13px 15px;
   background: var(--reg-note); border-left: 3px solid var(--reg-accent);
   color: var(--reg-accent);
 }
@@ -203,14 +205,19 @@
 .registry-sign-preview .registry-autograph { font-size: clamp(34px, 7vw, 48px) }
 
 @media (max-width: 600px) {
+  .registry-tabs { padding-inline: 3px; gap: 3px }
+  .registry-tab { padding-inline: 5px; font-size: 12px }
   .registry-grid {
     grid-template-columns: minmax(0, 1fr) minmax(78px, 33%); gap: 12px;
+    grid-template-areas: 'identity portrait' 'note note' 'appearance appearance'; grid-template-rows: auto;
   }
   .registry-header { grid-template-columns: minmax(0, 1fr); gap: 12px }
   .registry-issue { border-inline-start: 0; border-top: 1px solid var(--reg-line); padding: 9px 0 0 }
   .registry-profile { grid-template-columns: minmax(0, 1fr) }
   .registry-campaign { max-width: 100%; text-align: start }
   .registry-photo figcaption { font-size: 10px }
+  .registry-photo-caption { display: none }
+  .registry-photo-caption-short { display: inline }
   .registry-photo { padding: 4px; transform: none }
   .registry-note dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 11px; align-items: baseline }
   .registry-note dt:not(:first-child) { margin-top: 0 }
@@ -234,7 +241,7 @@
   .registry-paper :is(h1,h2,h3,h4,dt) { break-after: avoid }
   .registry-paper :is(.registry-header,.registry-photo,.registry-footer,.registry-data-lines > div,.registry-event-header,.registry-bond h3) { break-inside: avoid }
   .registry-paper :is(p,blockquote,li) { widows: 3; orphans: 3 }
-  .registry-grid { grid-template-columns: minmax(0,1fr) 38mm }
+  .registry-grid { grid-template-columns: minmax(0,1fr) 38mm; grid-template-areas: 'identity portrait' 'note portrait' 'appearance appearance' }
   .registry-profile { grid-template-columns: repeat(2,minmax(0,1fr)) }
   .registry-photo { max-width: 38mm; transform: none }
   .registry-header h1 { font-size: 42pt }

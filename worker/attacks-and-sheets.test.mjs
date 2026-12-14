@@ -345,6 +345,25 @@ test('a cronologia permite períodos livres, ordenação e exclusão intencionai
   assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
 });
 
+test('personalização e vínculos do Registro ficam na ficha, sem tocar nas relações mecânicas',()=>{
+  const a=app();
+  a.run(`const actor=fresh();actor.registry={fullName:'Nome extenso',photoFilter:'original',quote:'Eu volto amanhã.'};
+    actor.relationships=[];state={sheets:[actor],active:actor.id};location.hash='#registro';render();
+    const initialNumber=registryDocumentNumber(actor),before=JSON.stringify(liveResources(actor));`);
+  a.click('registrytab','links');
+  a.submit({id:'registrylinkform',dataset:{sheet:a.run('actor.id'),id:''},data:{name:'O guardião',nature:'Vizinho',level:'2',points:'0',
+    description:'Mantém a biblioteca.',notes:'<script>nota</script>'}});
+  const html=a.node('#main').innerHTML;
+  assert.match(html,/O guardião[\s\S]*Nível 2 · Amigo[\s\S]*0 de 3 pontos[\s\S]*&lt;script&gt;nota&lt;\/script&gt;/);
+  assert.doesNotMatch(html,/<script>/);
+  assert.equal(a.run('actor.relationships.length'),0);
+  assert.equal(a.run('JSON.stringify(liveResources(actor))===before'),true);
+  a.click('registrytab','identity');
+  assert.match(a.node('#main').innerHTML,/Nome extenso/);
+  assert.ok(a.node('#main').innerHTML.includes(a.run('initialNumber')));
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+});
+
 test('busca da ficha usa acentos, descrições e tipos para localizar entradas existentes',()=>{
   const a=app();
   a.run(`

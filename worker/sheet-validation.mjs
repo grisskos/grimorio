@@ -50,7 +50,11 @@ const registryLink=value=>fields({nature:textUpTo(90),description:textUpTo(4000)
   string(value.id)&&idPattern.test(value.id)&&(value.target!=null?
     value.name==null&&value.thumb==null&&string(value.target)&&(value.kind==='player'?/^[a-f0-9]{64}$/.test(value.target):value.kind==='npc'&&idPattern.test(value.target)):
     value.kind==='npc'&&textUpTo(100)(value.name)&&Boolean(value.name.trim())&&(value.thumb==null||isThumbnail(value.thumb)));
-const registryLinks=value=>Array.isArray(value)&&value.length<=80&&value.every(registryLink)&&new Set(value.map(entry=>entry.id)).size===value.length;
+function registryLinks(value){
+  if(!Array.isArray(value)||value.length>80||!value.every(registryLink)||new Set(value.map(entry=>entry.id)).size!==value.length)return false;
+  const targets=value.filter(entry=>entry.target!=null).map(entry=>entry.kind+'/'+entry.target);
+  return new Set(targets).size===targets.length;
+}
 const encounterRound = value => string(value) && /^[a-z0-9-]{1,64}:\d{1,8}$/i.test(value);
 const summonItem = fields({...entry,value:number,expr:string,template:textUpTo(60),peCost:rollCost,
   target:textUpTo(120),reach:textUpTo(60),area:textUpTo(60),duration:textUpTo(60),damageType:textUpTo(60),
