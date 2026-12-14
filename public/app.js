@@ -239,8 +239,10 @@ function customForm(a,x=null,from='catalog'){
     select('Tipo','category',customAbilityKinds(a,x),kind)+
     '<label>Descrição<textarea name="description" required maxlength="4000">'+esc(x?.description)+'</textarea></label>'+
     field('Nível mínimo','level',x?.level??min,'number','required min="'+min+'" max="30"')+
+    aptitudeProgressEditor(x,kind)+
     '<p class="attackerror" role="alert"></p><div class="entryactions">'+button('customback','Cancelar','btn',from)+
     '<button type="submit" class="add">Salvar habilidade</button></div></form>');
+  initAptitudeEditor($('#custom'),x);
 }
 function customDeleteForm(a,x,from){
   openModal('Excluir habilidade personalizada','<form class="form" id="customdelete"'+customAbilityScope(a,x,from)+'>'+
@@ -280,6 +282,15 @@ function submitCustomAbility(a,f,d){
     delete x.legendary;
     delete x.group;
   }
+  try{
+    const progression=readAptitudeProgress(f);
+    if(progression){
+      const before=aptitudeProgress(previous)?.rank||1;
+      if(progression.rank>before&&(!Rules.eligible(a,x)||previous&&!a.abilities.includes(x.id)))
+        return error('Adicione a aptidão à ficha e cumpra os requisitos antes de aumentar o nível adquirido.');
+      x.progression=progression;
+    }else delete x.progression;
+  }catch(err){return error(err.message)}
   const learned=!previous&&Rules.eligible(a,x);
   if(previous)a.custom[index]=x;
   else a.custom.push(x);
@@ -307,6 +318,9 @@ function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c(
 function reconcile(a){
   if(a.multi?.length)a.multi=Rules.normalizeMulti(a);
   if(a.abilityFavorites?.length)pruneAbilityFavorites(a);
+  for(const buff of a.buffs||[])if(buff.active&&buff.aptitude?.core===activeCoreId(a)&&!aptitudeBuffAvailable(a,buff.aptitude)){
+    buff.active=false;delete buff.roundsLeft;
+  }
   const r=liveResources(a);
   a.spent=clamp(Number(a.spent)||0,0,r.pe);
   a.damage=clamp(Number(a.damage)||0,0,Number.MAX_SAFE_INTEGER);

@@ -1559,6 +1559,78 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('progressão de Concentrar soma bônus e herda custos e ação no nível correto',()=>{
+  const {run}=app();
+  run(`
+    const rd=[1,1,1,2,1,1,1,2,2,3],damage=[1,1,1,2,1,1,1,2,2,5];
+    const mods=(r,d)=>[{t:'rd',v:r,op:'default'},{t:'damage',v:d,op:'default'}];
+    const levels=rd.map((n,i)=>({modifiers:mods(n,damage[i])}));
+    Object.assign(levels[0],{description:'Aura',action:'Movimento ou Bônus',maintenance:1,outsideLimit:true});
+    Object.assign(levels[3],{action:'Movimento ou Reação',maintenance:2});
+    Object.assign(levels[7],{action:'Ação Livre',maintenance:3});
+    const p={rank:10,max:10,mode:'add',levels,intensify:{mode:'extra',limit:3,modifiers:mods(2,2)}};
+  `);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(aptitudeBenefits(p,10))')),{
+    rank:10,extra:0,effective:10,info:{maintenance:3,outsideLimit:true,action:'Ação Livre'},
+    text:[{level:1,description:'Aura'}],effects:[{t:'rd',v:15},{t:'damage',v:17}]
+  });
+  assert.equal(run("aptitudeBenefits(p,6).info.action"),'Movimento ou Reação');
+  assert.equal(run("aptitudeBenefits(p,6).info.maintenance"),2);
+  assert.equal(run("aptitudeBenefits(p,10,2).effects[0].v"),19);
+  assert.equal(run("aptitudeBenefits(p,10,2).effects[1].v"),21);
+  assert.equal(run("aptitudeBenefits(p,10,2).effective"),12);
+  assert.equal(run('p.rank'),10);
+  assert.equal(run("aptitudeBenefits({...p,intensify:{mode:'levels'}},8,30).effective"),10);
+});
+
+test('aptidão substitutiva mantém campos omitidos, permite somar e aceita custo e bônus zerados',()=>{
+  const {run}=app();
+  run(`
+    const p={rank:3,max:4,mode:'replace',levels:[
+      {maintenance:2,activation:1,outsideLimit:true,action:'Comum',modifiers:[{t:'rd',v:3,op:'default'},{t:'hit',v:1,op:'default'}]},
+      {maintenance:0,outsideLimit:false,modifiers:[{t:'rd',v:2,op:'add'}]},
+      {action:'Livre',modifiers:[{t:'rd',v:0,op:'replace'},{t:'damage',v:'1d6',op:'default'}]},
+      {}
+    ]};
+  `);
+  assert.equal(run("JSON.stringify(aptitudeBenefits(p,2).effects)"),'[{"t":"rd","v":5}]');
+  assert.equal(run("JSON.stringify(aptitudeBenefits(p,4).effects)"),'[{"t":"damage","v":"1d6"}]');
+  assert.deepEqual(JSON.parse(run("JSON.stringify(aptitudeBenefits(p,4).info)")),{maintenance:0,activation:1,outsideLimit:false,action:'Livre'});
+});
+
+test('buffs por nível da mesma aptidão são alternativos e respeitam aquisição e expiração',()=>{
+  const {run,click}=app();
+  run(`
+    const actor=fresh();actor.level=15;state={sheets:[actor],active:actor.id};
+    const x={id:'minha-aptidao',name:'Proteção',description:'Descrição',category:'Aptidão',level:1,
+      progression:{rank:2,max:2,mode:'add',levels:[{},{}]}};
+    actor.custom=[x];actor.abilities=[x.id];
+    const first={id:'primeiro',name:'Proteção I',effects:[{t:'rd',v:2}],active:false,aptitude:aptitudeBuffLink(actor,x,1,0)};
+    const second={id:'segundo',name:'Proteção II',rounds:1,effects:[{t:'rd',v:5}],active:false,aptitude:aptitudeBuffLink(actor,x,2,0)};
+    actor.buffs=[first,second];const grants=abilityProgress(actor).rows.find(r=>r.kind==='Aptidão').have;
+  `);
+  assert.equal(run("buffSum(actor,'rd')"),0);
+  run('setBuff(actor,first,true);setBuff(actor,second,true)');
+  assert.equal(run('first.active'),false);
+  assert.equal(run("buffSum(actor,'rd')"),5);
+  assert.equal(run('grants'),1);
+  run('advanceBuffRound(actor)');
+  assert.equal(run("buffSum(actor,'rd')"),0);
+  run('setBuff(actor,second,true);x.progression.rank=1;reconcile(actor)');
+  assert.equal(run('second.active'),false);
+  assert.equal(run('aptitudeBuffAvailable(actor,second.aptitude)'),false);
+  assert.match(run('setBuff(actor,second,true)'),/Adquira/);
+  run('setBuff(actor,first,true)');
+  click('buffconfirm','primeiro');
+  assert.equal(run("buffSum(actor,'rd')"),0);
+  assert.equal(run('actor.buffs.length'),1);
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  run('actor.className="Restringido"');
+  assert.equal(run('aptitudeBuffAvailable(actor,first.aptitude)'),false);
+  run('x.progression.rank=9');
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),false);
+});
+
 test('carga oficial usa as tabelas de armas e a regra de uniformes e escudos da página 129',()=>{
   const {run}=app();
   assert.equal(run("catalogGearSlots({type:'arma',base:'Manoplas'})"),1);

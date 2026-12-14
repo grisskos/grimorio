@@ -27,7 +27,7 @@ function catalogCard(a,x,from='catalog',req=Rules.requirements(a,x)){
   if(a.custom.includes(x)){
     const label=managing?(a.abilities.includes(x.id)?'Na ficha':'Fora da ficha'):'Personalizada';
     return '<div class="ability-row catalog-custom-row" data-ability-tone="'+tone+'"><details class="ability compact-ability">'+
-      compactAbilitySummary(x,label)+'<div class="detail">'+(source?micro(esc(source)):'')+description+requirements+
+      compactAbilitySummary(x,label,a)+'<div class="detail">'+(source?micro(esc(source)):'')+description+requirements+aptitudeDetails(a,x,{consult:true})+
       '<div class="detailacts">'+learn+customAbilityActions(x,from)+'</div></div></details></div>';
   }
   return '<div class="catalog'+(req.length?' locked':'')+'" data-ability-tone="'+tone+'">'+(source?micro(esc(source)):'')+

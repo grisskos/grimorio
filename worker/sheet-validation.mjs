@@ -70,8 +70,37 @@ const deathSaves=value=>fields({lastTurn:encounterRound,dead:deathReason})(value
   deathCount(value.successes)&&deathCount(value.failures)&&((value.failures===3)===(value.dead==='failures'));
 const effect = fields({t:string, k:string, v:value => string(value) || number(value)});
 const roundCount=value=>Number.isInteger(value)&&value>=1&&value<=99;
+const aptitudeRank=value=>Number.isInteger(value)&&value>=1&&value<=30;
+const aptitudeExtra=value=>value===0||aptitudeRank(value);
+const aptitudeBuff=value=>isRecord(value)&&string(value.id)&&idPattern.test(value.id)&&
+  ['primary','second','third'].includes(value.core)&&aptitudeRank(value.rank)&&aptitudeExtra(value.extra);
 const buffDefinition=fields({...entry, source:string, note:string, itemId:value=>string(value)&&idPattern.test(value), effects:list(effect),
-  rounds:roundCount,roundsLeft:roundCount});
+  rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff});
+const aptitudeTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','initiative','attention','hit','damage','cd']);
+function aptitudeModifiers(value){
+  if(!Array.isArray(value)||value.length>12)return false;
+  const seen=new Set();
+  return value.every(e=>{
+    if(!isRecord(e)||!aptitudeTargets.has(e.t)||!['default','add','replace'].includes(e.op))return false;
+    const keyed=['skill','attr','save'].includes(e.t);
+    if(keyed?(!string(e.k)||!e.k.trim()||e.k.length>100):e.k!=null)return false;
+    if(e.t==='attr'&&!['FOR','DES','CON','INT','SAB','PRE'].includes(e.k))return false;
+    const key=JSON.stringify([e.t,e.k||'']);
+    if(seen.has(key))return false;
+    seen.add(key);
+    return Number.isInteger(e.v)&&Math.abs(e.v)<=(e.t==='damage'?100000:9999)||
+      e.t==='damage'&&string(e.v)&&e.v.length<=40&&/^[\d\sd+\-]+$/i.test(e.v)&&/\d/.test(e.v);
+  });
+}
+const aptitudeCost=value=>Number.isInteger(value)&&value>=0&&value<=999;
+const aptitudeLevel=fields({description:textUpTo(1600),benefits:textUpTo(1600),action:textUpTo(100),conditions:textUpTo(1200),
+  limitations:textUpTo(1200),activation:aptitudeCost,maintenance:aptitudeCost,outsideLimit:value=>typeof value==='boolean',modifiers:aptitudeModifiers});
+function validAptitudeProgress(value){
+  if(!isRecord(value)||!aptitudeRank(value.rank)||!aptitudeRank(value.max)||value.rank>value.max||!['add','replace'].includes(value.mode)||
+    !Array.isArray(value.levels)||value.levels.length!==value.max||!value.levels.every(aptitudeLevel))return false;
+  const extra=value.intensify;
+  return extra==null||isRecord(extra)&&(extra.mode==='levels'||extra.mode==='extra'&&aptitudeRank(extra.limit)&&aptitudeModifiers(extra.modifiers));
+}
 const recoveryFormula=value=>string(value)&&value.length>0&&value.length<=80&&/^[\d\sd+\-]+$/i.test(value);
 const consumable=fields({recovery:fields({pv:recoveryFormula,pe:recoveryFormula,stamina:recoveryFormula}),
   duration:value=>string(value)&&value.length<=160,rounds:roundCount,effects:value=>Array.isArray(value)&&value.length<=16&&value.every(effect)});
@@ -156,7 +185,8 @@ const sheetFields = fields({
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),
-  history:list(roll), abilities:strings, custom:list(fields({...entry, level:number, category:string})),
+  history:list(roll), abilities:strings, custom:list(value=>fields({...entry,level:number,category:string,progression:validAptitudeProgress})(value)&&
+    (value.progression==null||value.category==='Aptidão')),
   abilityFavorites:value=>strings(value)&&value.every(Boolean)&&new Set(value).size===value.length,
   abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,
   attrs:mapping(number), aptitudes:mapping(number), trained:mapping(number), saves:mapping(number),

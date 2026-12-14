@@ -10,7 +10,7 @@ const buffTargets=[
 const buffOneShot=['temppv','temppe'];
 let buffEditing=null,buffPreset={};
 function buffTargetName(a,t){const s=resourceClass(a)==='Restringido';if(t==='pemax')return s?'Estamina máxima':'Energia máxima';if(t==='temppe')return s?'Estamina temporária':'Energia temporária';if(t==='soulmax')return 'Integridade máxima';return (buffTargets.find(x=>x[0]===t)||['',t])[1]}
-function buffList(a){return (a.buffs||[]).filter(b=>b.active)}
+function buffList(a){return (a.buffs||[]).filter(b=>b.active&&(!b.aptitude||aptitudeBuffAvailable(a,b.aptitude)))}
 let abilityIndex=null;
 function abilityById(id){if(!abilityIndex)abilityIndex=new Map(Rules.abilities.map(x=>[x.id,x]));return abilityIndex.get(id)}
 // Efeitos fixos das habilidades escolhidas.
@@ -83,6 +83,7 @@ function buffBody(a){
   const list=a.buffs||[],act=buffList(a),totals=buffTotals(a);
   const card=b=>buffEditing===b.id?buffInlineForm(a,b):'<div class="buff'+(b.active?' on':'')+'"'+sheetEntryAttr('buff',b.id)+'><button type="button" class="switch" role="switch" aria-checked="'+!!b.active+'" data-act="bufftoggle" data-v="'+esc(b.id)+'" aria-label="'+(b.active?'Desativar ':'Ativar ')+esc(b.name)+'"><i></i></button>'+
     '<div class="buffinfo"><div class="buffname"><b>'+esc(b.name)+'</b>'+(b.source?'<small>'+esc(b.source)+'</small>':'')+'</div>'+buffChips(a,b)+
+    (b.aptitude&&!aptitudeBuffAvailable(a,b.aptitude)?'<p class="sectionhint">Buff indisponível neste nível ou núcleo.</p>':'')+
     (b.rounds?'<p class="buff-duration">'+icon('clock')+(b.active?roundsLabel(buffRoundsLeft(b))+(buffRoundsLeft(b)===1?' restante':' restantes'):roundsLabel(b.rounds)+' de duração')+'</p>':'')+(b.note?'<p>'+esc(b.note)+'</p>':'')+'</div>'+
     '<div class="buffacts">'+button('buffedit',icon('edit'),'iconbtn',b.id,'Editar '+b.name)+button('buffremove',icon('trash'),'iconbtn',b.id,'Remover '+b.name)+'</div></div>';
   return '<div class="skilltools"><h3>Buffs da ficha</h3><div class="toolbtns">'+buffRoundButton(a)+(act.length?button('buffsoff','Desligar todos','btn'):'')+(buffEditing==='new'?'':button('buffnew',icon('plus')+'Criar buff','add'))+'</div></div>'+
@@ -102,10 +103,11 @@ function buffRow(a,e={t:'defense',v:''}){
 // Formulário do buff aberto no próprio lugar (sem janela).
 function buffInlineForm(a,b){
   const x=b||{name:buffPreset.name||'',source:buffPreset.source||'',effects:buffPreset.effects?.length?buffPreset.effects:[{t:'defense',v:''}],note:''};
+  const effects=buffPreset.aptitude&&buffPreset.sheet===a?buffPreset.effects:x.effects;
   return '<form class="form buffform" id="buffform" data-id="'+esc(b?.id||'')+'" autocomplete="off"><div class="fgrid">'+
     field('Nome','name',x.name,'text','required maxlength="80" placeholder="Ex.: Guarda das Sombras"')+
     field('De onde vem (opcional)','source',x.source||'','text','maxlength="80" placeholder="Técnica, feitiço, item ou aliado"')+'</div>'+
-    '<fieldset class="bufffx"><legend>Efeitos</legend><p class="sectionhint">Números entram somados. Em dano, use também dados, como 1d6. PV e energia temporários são dados ao ligar o buff.</p><div data-buffrows>'+(x.effects||[]).map(e=>buffRow(a,e)).join('')+'</div>'+button('buffaddrow',icon('plus')+'Outro efeito','btn small')+'</fieldset>'+
+    '<fieldset class="bufffx"><legend>Efeitos</legend><p class="sectionhint">Números entram somados. Em dano, use também dados, como 1d6. PV e energia temporários são dados ao ligar o buff.</p><div data-buffrows>'+(effects?.length?effects:[{t:'defense',v:''}]).map(e=>buffRow(a,e)).join('')+'</div>'+button('buffaddrow',icon('plus')+'Outro efeito','btn small')+'</fieldset>'+
     buffRoundsField(x.rounds)+'<label>Observação<textarea name="note" maxlength="600" rows="2" placeholder="Condição de uso, duração por cena, custo…">'+esc(x.note||'')+'</textarea></label>'+
     (b?'':'<label class="carrycheck"><input type="checkbox" name="active" checked> Ligar ao salvar</label>')+
     '<p class="bufferror" role="alert"></p><div class="entryactions"><button class="add">'+(b?'Salvar buff':'Criar buff')+'</button>'+button('buffcancel','Cancelar','btn')+'</div></form>';
@@ -135,6 +137,12 @@ function grantBuffTemps(a,b){
   return got;
 }
 function setBuff(a,b,on){
+  if(on&&b.aptitude){
+    if(!aptitudeBuffAvailable(a,b.aptitude))return 'Adquira o nível correspondente antes de ligar este buff.';
+    for(const other of a.buffs||[])if(other!==b&&other.active&&sameAptitude(other.aptitude,b.aptitude)){
+      other.active=false;delete other.roundsLeft;
+    }
+  }
   b.active=on;if(on&&b.rounds)b.roundsLeft=b.rounds;else delete b.roundsLeft;
   const extra=on?grantBuffTemps(a,b):[];reconcile(a);
   return (on?'Ligado: ':'Desligado: ')+b.name+(extra.length?' · '+extra.join(' · '):'');
@@ -173,13 +181,19 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.closest?.(
 document.addEventListener('submit',e=>{
   const f=e.target;if(f.id!=='buffform')return;e.preventDefault();
   const a=c(),name=f.elements.name.value.trim();if(!name)return;
-  let effects,rounds;try{effects=readBuffRows(f);rounds=readBuffRounds(f.elements.rounds?.value)}catch(err){f.querySelector('.bufferror').textContent=err.message;return}
-  a.buffs??=[];const prev=a.buffs.find(x=>x.id===f.dataset.id),data={name,source:f.elements.source.value.trim(),note:f.elements.note.value.trim(),effects};
+  const link=buffPreset.aptitude;
+  if(link&&(buffPreset.sheet!==a||!aptitudeBuffAvailable(a,link))){
+    f.querySelector('.bufferror').textContent='O nível selecionado não está disponível nesta ficha.';return;
+  }
+  const prev=(a.buffs||[]).find(x=>x.id===f.dataset.id||link&&sameAptitude(x.aptitude,link)&&x.aptitude.rank===link.rank);
+  let effects,rounds;try{effects=readBuffRows(f,!!(link||prev?.aptitude));rounds=readBuffRounds(f.elements.rounds?.value)}catch(err){f.querySelector('.bufferror').textContent=err.message;return}
+  a.buffs??=[];const data={name,source:f.elements.source.value.trim(),note:f.elements.note.value.trim(),effects,...(link?{aptitude:link}:{})};
   let msg='Buff salvo';
   trackResources(a,'Buff · '+name,()=>{
     if(prev){Object.assign(prev,data);updateBuffRounds(prev,rounds)}
     else{const b={id:uid(),active:false,...data};updateBuffRounds(b,rounds);a.buffs.push(b);if(f.elements.active?.checked)msg=setBuff(a,b,true)}
     reconcile(a);
   });
-  buffEditing=null;save();render();notify(msg);
+  if(link)aptitudePreviews.get(a)?.delete(link.id);
+  buffEditing=null;buffPreset={};save();render();notify(msg);
 });

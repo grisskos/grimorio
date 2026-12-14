@@ -99,19 +99,21 @@ function renderAbilityDetail(view,x,place){
   return '<p class="ability-detail-meta">'+esc(abilityMeta(x))+
     (counter?' · <span class="ability-use-count">'+availableAbilityUses(counter)+'/'+counter.max+' usos</span>':'')+
     (need>0?' · <span class="abpend">'+(need===1?'1 escolha':need+' escolhas')+'</span>':'')+'</p>'+
-    abilityText(x,full)+pick+choiceBlock(a,x,favorite?'-favorite':'')+
+    abilityText(x,full)+aptitudeDetails(a,x)+pick+choiceBlock(a,x,favorite?'-favorite':'')+
     (x.pre&&!full?'<p class="prereq">Pré-requisito: '+esc(x.pre)+'</p>':'')+
     (req.length?'<p class="unmet">Falta: '+esc(req.join(', '))+'</p>':'')+abilityUseControls(ck,counter)+
-    '<div class="detailacts">'+button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name)+
+    '<div class="detailacts">'+(aptitudeProgress(x)?(req.length?'':button('aptitudebuff',icon('sparkles')+'Criar / revisar buff','btn small',x.id)):
+      button('buffnew',icon('sparkles')+'Criar buff','btn small','Habilidade|'+x.name,'Criar um buff a partir de '+x.name))+
     (x.originCustom?button('cotraitedit',icon('edit')+'Editar','btn small',x.tid)+button('cotraitremove','Remover','btn small quiet',x.tid):'')+
     (!['Base','Origem'].includes(x.category)?button('forget','Retirar da ficha','btn small quiet',x.id):'')+
     (view.custom.has(x)?customAbilityActions(x,'sheet'):'')+'</div>'+(favorite?abilityOrderButtons(view,x):'');
 }
 
-function compactAbilitySummary(x,meta=''){
+function compactAbilitySummary(x,meta='',a=c()){
+  const progress=aptitudeProgress(x);
   return '<summary><span><strong>'+esc(x.name)+'</strong>'+
-    (meta?'<small class="ability-summary-meta">'+esc(meta)+'</small>':'')+'</span>'+
-    (x.category!=='Origem'||abilityLevel(x)>1?'<span class="ability-level">NV. '+abilityLevel(x)+'</span>':'')+
+    (meta||progress?'<small class="ability-summary-meta">'+esc(progress?'Aptidão personalizada'+(meta?' · '+meta:''):meta)+'</small>':'')+'</span>'+
+    (x.category!=='Origem'||abilityLevel(x)>1?'<span class="ability-level">NV. '+(progress?aptitudeRankBadge(a,x):abilityLevel(x))+'</span>':'')+
     abilityDisclosure+'</summary>';
 }
 
@@ -126,7 +128,7 @@ function abilityRow(view,x,place){
     (favorite&&view.favorites.length>1?' draggable="true"':'')+'>'+favoriteStar(x,view.favorites.includes(ref))+
     '<details class="ability compact-ability" data-key="'+esc(ck)+'" data-ability-place="'+place+
     '" data-ability-row="'+esc(rowKey)+'"'+(!favorite?sheetEntryAttr('ability',ck):'')+(open?' open':'')+
-    '>'+compactAbilitySummary(x)+'<div class="detail">'+detail+'</div></details></div>';
+    '>'+compactAbilitySummary(x,'',view.sheet)+'<div class="detail">'+detail+'</div></details></div>';
 }
 
 function abilityCategory(view,{id,title,iconName,items,tone,kind,empty,order,subtitle,intro='',initial=items.length>0}){
