@@ -73,6 +73,9 @@ details[open]>summary .skill-book-expand .ico:last-child{display:block}
 .skill-book-quick summary .ico{color:color-mix(in srgb,#d9b66e 73%,var(--ink))}
 .skill-book-quick-links{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:9px}
 .skill-book-quick-links button{overflow-wrap:anywhere;text-align:left}
+.skill-book-variants{margin:4px 0 12px clamp(11px,3vw,29px);padding:0 0 3px 11px;border-inline-start:1px solid var(--line)}
+.skill-book-variants>summary{padding:4px 2px;color:var(--ink-2);font-size:.91rem;overflow-wrap:anywhere}
+.skill-book-variants:not([open])>summary .skill-book-expand{border-color:var(--line)}
 @media(max-width:620px){
   .skill-book-banner{gap:10px;padding:15px}
   .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}

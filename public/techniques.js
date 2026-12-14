@@ -177,7 +177,7 @@ function maximumSpellPanel(a,t,soul){
 function spellLibrary(a,t,soul){
   const entries=techniqueSpells(t).filter(entry=>entry.kind!=='maximum').map(({spell,kind,base})=>({record:spell,category:kind,base,
     level:spellLevel(spell.level),search:fold([spell.name,spell.description,base?.name].filter(Boolean).join(' '))}));
-  return {scope:bookLibraryScope(a,'technique',t.id),title:'Biblioteca de feitiços',entries,levels:spellLevels,
+  return {scope:bookLibraryScope(a,'technique',t.id),title:'Biblioteca de feitiços',entries,levels:spellLevels,nested:true,
     categories:[['','Todas as categorias'],['active','Ativos'],['passive','Passivos'],['variant','Variantes']],
     actions:button('spellnew',icon('plus')+'Adicionar feitiço','add')+button('spellpassive',icon('plus')+'Adicionar passivo','btn'),
     note:soul.cost?'<p class="rstatus soul">'+esc(soul.label)+': cada conjuração custa +'+soul.cost+' '+costUnit(a)+'.</p>':'',
@@ -341,7 +341,5 @@ document.addEventListener('submit',e=>{
   else if(base)(base.variants??=[]).push({...entry,id});
   else (t.spells??=[]).push({...entry,id});
   techSave();dialog.close();render();notify('Feitiço salvo');
-  const row=[...document.querySelectorAll('[data-spell-id]')].find(el=>el.dataset.spellId===id);
-  if(row?.matches('details'))row.open=true;
-  row?.scrollIntoView({block:'nearest'});
+  bookJumpTo(id);
 });

@@ -84,9 +84,24 @@ function bookResults(config,state){
   const row=entry=>config.row(entry,state);
   if(!entries.length)return '<p class="empty" role="status">'+(config.entries.length?'Nenhuma habilidade corresponde aos filtros.':esc(config.empty))+'</p>';
   if(!config.levels.length)return entries.map(row).join('');
+  const nested=config.nested&&!state.query.trim()&&!state.level&&!state.category&&!state.favorites;
+  const variants=new Map();
+  if(nested)for(const entry of entries){
+    if(!entry.base)continue;
+    if(!variants.has(entry.base))variants.set(entry.base,[]);
+    variants.get(entry.base).push(entry);
+  }
+  const baseRow=entry=>{
+    const children=variants.get(entry.record);
+    if(!children?.length)return row(entry);
+    const id=entry.record.id,count=children.length;
+    return row(entry)+'<details class="skill-book-variants skill-book-disclosure" data-book-branch="'+esc(id)+'"'+(state.branches.has(id)?' open':'')+'><summary><span>'+count+
+      (count===1?' variante':' variantes')+' de '+esc(entry.record.name)+'</span>'+bookExpandMark()+'</summary>'+
+      '<div>'+children.sort((a,b)=>a.level-b.level).map(row).join('')+'</div></details>';
+  };
   return config.levels.map(level=>{
-    const rows=entries.filter(entry=>entry.level===level);
-    return rows.length?'<section class="skill-book-level-group" data-book-tone="level-'+level+'"><h4>Nível '+level+'</h4>'+rows.map(row).join('')+'</section>':'';
+    const rows=entries.filter(entry=>entry.level===level&&(!nested||!entry.base));
+    return rows.length?'<section class="skill-book-level-group" data-book-tone="level-'+level+'"><h4>Nível '+level+'</h4>'+rows.map(baseRow).join('')+'</section>':'';
   }).join('');
 }
 function bookLibrary(config){
@@ -104,7 +119,8 @@ function bookRevealEntry(row,{focus=true}={}){
   if(!row)return;
   if(row.matches('details'))row.open=true;
   const branch=row.closest('[data-book-branch]');if(branch)branch.open=true;
-  if(focus)(row.querySelector('summary,h3,h4,button')||row).focus({preventScroll:true});
+  row.classList.add('sheet-entry-found');
+  if(focus){const target=row.querySelector('summary,h3,h4,button')||row;if(!target.matches('summary,button'))target.tabIndex=-1;target.focus({preventScroll:true})}
   row.scrollIntoView({block:'nearest'});
 }
 function bookJumpTo(id){
@@ -127,7 +143,7 @@ function bindBookLibrary(config){
     const find=()=>[...results.querySelectorAll('[data-book-entry]')].find(row=>row.dataset.bookEntry===id);
     let row=find();
     if(!row&&config.entries.some(entry=>entry.record.id===id)){resetFilters();row=find()}
-    row??=[...document.querySelectorAll('[data-book-special]')].find(record=>record.dataset.bookSpecial===id);
+    row??=[...document.querySelectorAll('[data-book-special],[data-spell-id]')].find(record=>(record.dataset.bookSpecial||record.dataset.spellId)===id);
     bookRevealEntry(row);
   };
   root.addEventListener('book-jump',event=>jump(event.detail));

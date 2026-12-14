@@ -402,6 +402,25 @@ test('resultado de feitiço abre a aba da técnica correta com sua ficha de deta
   assert.match(a.node('#main').innerHTML,/data-sheet-entry="spell:selo"/);
 });
 
+test('a biblioteca vincula variantes, encontra-as pelo nível próprio e referencia favoritos sem ocupar espaços',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=13;
+    const base={id:'brisa',name:'Brisa',level:1,variants:[{id:'rajada',name:'Rajada',level:3,favorite:true}]};
+    actor.techniques=[{id:'vento',name:'Ventos',spells:[base,{id:'passivo',kind:'passive',name:'Aerodinâmica',level:2}]}];
+    state={sheets:[actor],active:actor.id};
+    const lib=spellLibrary(actor,actor.techniques[0],{cost:0}),view=bookLibraryState(lib.scope);
+  `);
+  assert.match(a.run('bookResults(lib,view)'),/data-book-entry="brisa"[\s\S]*data-book-branch="brisa"[\s\S]*data-book-entry="rajada"/);
+  assert.equal(a.run('actor.techniques[0].spells.length'),2);
+  assert.match(a.run('bookQuickLinks(lib,view)'),/data-book-jump="rajada"/);
+  assert.doesNotMatch(a.run('bookQuickLinks(lib,view)'),/data-book-entry/);
+  a.run("Object.assign(view,{level:'3',category:'variant',query:'brisa',favorites:true})");
+  const filtered=a.run('bookResults(lib,view)');
+  assert.match(filtered,/Nível 3[\s\S]*Variante de Brisa/);
+  assert.doesNotMatch(filtered,/data-book-(?:entry|branch)="brisa"|Aerodinâmica/);
+});
+
 test('buffs temporizados expiram no avanço da rodada e consumíveis renovam a duração configurada',()=>{
   const a=app();
   a.run(`
