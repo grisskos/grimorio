@@ -77,7 +77,7 @@ function gearFields(a,type,x){
       field('Nome','name',x.name||'','text','required maxlength="100"')+field('Efeito (para acessórios personalizados)','effect',x.effect||'','text','maxlength="200"')+commonBottom(x,1);
   }
   if(type==='consumivel')return consumableFields(a,x)+commonBottom(x,0.5,0);
-  return field('Nome','name',x.name||'','text','required maxlength="100"')+'<div class="fgrid">'+gradeField(x).replace('Grau da ferramenta','Grau')+field('Categoria','kind',x.kind||'','text','maxlength="160"')+field('Dano ou bônus','effect',x.effect||'','text','maxlength="160"')+'</div><p class="sectionhint">Padrão 1 espaço · consumível 0,5 · item pesado 2 · arma massiva 4.</p>'+commonBottom(x,1);
+  return field('Nome','name',x.name||'','text','required maxlength="100"')+'<div class="fgrid">'+gradeField(x).replace('Grau da ferramenta','Grau')+field('Categoria','kind',x.kind||'','text','maxlength="160"')+field(type==='amaldicoada'?'Propriedade especial':'Dano ou bônus','effect',x.effect||'','text','maxlength="160"')+'</div><p class="sectionhint">Padrão 1 espaço · consumível 0,5 · item pesado 2 · arma massiva 4.</p>'+commonBottom(x,1);
 }
 function gearForm(id){
   const a=c(),x=(a.gear||[]).find(o=>o.id===id),type=x?typeOf(x):gearDraftType;
@@ -345,14 +345,14 @@ function gearActions(a,x){
 }
 function gearRow(a,x){
   const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1)),destroyed=gearDestroyed(x);
-  const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
+  const info=[t!=='artifact'&&gearTypeInfo(t)[1],grade&&x.grade,(x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
   const actions=destroyed?'':gearActions(a,x)+gearModifierActions(x),tools=(destroyed?'':button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id))+
     (t==='artifact'?'':button('gearcopy','Duplicar','skill-book-quiet',x.id))+button('entryremove','Remover','linkbtn',x.id);
   const theme=!destroyed&&gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
   const provenance=[['Origem',x.gearOrigin],['História',x.gearHistory]].filter(([,value])=>value).map(([label,value])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(value)+'</p></section>').join('');
   return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+(destroyed?' data-destroyed':'')+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
     ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title">'+(t==='artifact'?'<span class="arsenal-artifact-label">Artefato</span>':'')+'<strong>'+esc(x.name)+'</strong>'+
-    '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
+    '<span class="arsenal-item-summary">'+info.map(text=>'<span'+(grade&&text===x.grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
     '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
     gearArt(x,'arsenal-detail-art')+gearDetail(a,x)+gearModifierDetails(a,x)+provenance+bookCardActions(actions,tools)+'</div></details></article>';
@@ -366,10 +366,19 @@ function gearBody(a){
 function wornPanel(a){
   const {uniform,shield}=wornGear(a),r=liveResources(a);
   const rows=[uniform,shield,...(a.gear||[]).filter(x=>!['armadura','escudo'].includes(typeOf(x))&&arsenalInUse(x))].filter(Boolean).map(x=>{
-    const type=typeOf(x),info=type==='arma'?damageLine(a,x):type==='escudo'?'RD '+r.shieldRd:type==='armadura'?
-      x.protection==='rd'?'RD '+r.armorRd:sign(uniformStats(x).def)+' Defesa':gearTypeInfo(type)[1];
-    return '<li><span class="arsenal-worn-icon">'+icon(gearTypeInfo(type)[3])+gearArt(x)+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
-      '<small>'+esc([x.grade==='Sem grau'?'':x.grade,info].filter(Boolean).join(' · '))+'</small></div>'+(x.equipped?button(['arma','armadura','escudo'].includes(type)?'gearequip':'gearmodtoggle',icon('minus'),'skill-book-quiet',x.id+(['arma','armadura','escudo'].includes(type)?'':'/equipped'),'Desequipar '+x.name):'')+'</li>';
+    const type=typeOf(x),[,category,,symbol]=gearTypeInfo(type),standard=['arma','armadura','escudo'].includes(type);
+    const info=type==='arma'?damageLine(a,x):type==='escudo'?'RD '+r.shieldRd:type==='armadura'?
+      x.protection==='rd'?'RD '+r.armorRd:sign(uniformStats(x).def)+' Defesa':x.artifact?.subcategory||x.effect;
+    const modes=Object.keys(gearModifierModes).filter(mode=>gearModeActive(x,mode));
+    const states=modes.map(mode=>({equipped:'Equipado',held:'Empunhado',active:'Ativado',manual:'Bônus manuais ativos'})[mode]);
+    const mods=gearModifiers(x).filter(e=>gearModeActive(x,e.when));
+    const properties=(x.enchant||[]).slice(0,3);
+    const mode=modes[0],builtIn=mode==='equipped'&&standard;
+    return '<li data-gear-category="'+type+'"><span class="arsenal-worn-icon">'+icon(symbol)+gearArt(x)+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
+      '<small>'+esc([category,Equip.gradeIndex(x.grade)?x.grade:'',...states,info].filter(Boolean).join(' · '))+'</small>'+
+      (properties.length?'<small>'+esc(properties.join(' · '))+'</small>':'')+
+      (mods.length?'<small>'+mods.map(e=>gearModifierLabel(a,e)).join(' · ')+'</small>':'')+'</div>'+
+      (mode?button(builtIn?'gearequip':'gearmodtoggle',icon('minus'),'skill-book-quiet',x.id+(builtIn?'':'/'+mode),gearModifierStateLabels[mode][1]+' · '+x.name):'')+'</li>';
   });
   const pen=(uniform?uniformStats(uniform).pen:0)+(shield?shieldStats(shield).pen:0);
   return '<section class="panel pad arsenal-worn"><div class="arsenal-side-heading">'+icon('swords')+'<h2>Arsenal em uso</h2></div>'+

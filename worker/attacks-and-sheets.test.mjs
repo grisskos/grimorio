@@ -1588,6 +1588,26 @@ test('artefatos suportam registros livres, bônus condicionais e cinco excessos 
   assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
 });
 
+test('descansos reiniciam recursos configurados e preservam as rachaduras e o registro da destruição',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();state={sheets:[actor],active:actor.id};
+    const uses={count:7,limit:3,mode:'fixed',reset:'long',overcrack:true};
+    const counter={id:'selos',name:'Selos',min:0,max:4,value:1,display:'segments',reset:'short'};
+    const intact={type:'artifact',artifact:{cracks:4,usage:{...uses},counters:[{...counter}]}};
+    const destroyed={type:'artifact',artifact:{cracks:5,usage:{...uses,count:8},counters:[{...counter}],destruction:{source:'overuse',use:8,at:Date.now()}}};
+    actor.gear=[intact,destroyed];shortRest(actor,{});
+  `);
+  assert.equal(a.run('intact.artifact.counters[0].value'),4);
+  assert.equal(a.run('intact.artifact.usage.count'),7);
+  a.run('longRest(actor)');
+  assert.equal(a.run('intact.artifact.usage.count'),0);
+  assert.equal(a.run('intact.artifact.cracks'),4);
+  assert.equal(a.run('destroyed.artifact.usage.count'),8);
+  assert.equal(a.run('destroyed.artifact.counters[0].value'),1);
+  assert.equal(a.run('destroyed.artifact.destruction.use'),8);
+});
+
 test('expansão exige técnica e nível 8, aceita efeitos opcionais e conserva registros anteriores',()=>{
   const a=app();
   a.run("const actor=fresh();actor.level=7;state={sheets:[actor],active:actor.id};location.hash='#tecnica';render()");

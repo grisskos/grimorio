@@ -61,10 +61,15 @@ function readGearModifiers(form){
   if(modifiers.length>20)throw Error('Use até 20 modificadores por equipamento.');
   return modifiers;
 }
+function gearModifierLabel(a,e){
+  if(e.t==='spellhit')return 'Acerto de feitiços '+sign(Number(e.v));
+  if(e.t==='movement')return 'Deslocamento '+sign(Number(e.v))+' m';
+  return effectLabel(a,e);
+}
 function gearModifierDetails(a,x){
   const mods=gearModifiers(x);if(!mods.length)return '';
   return '<section class="arsenal-prose"><h4>Modificadores</h4><ul class="arsenal-mod-list">'+mods.map(e=>{
-    const active=gearModeActive(x,e.when),label=e.t==='spellhit'?'Acerto de feitiços '+sign(Number(e.v)):e.t==='movement'?'Deslocamento '+sign(Number(e.v))+' m':effectLabel(a,e);
+    const active=gearModeActive(x,e.when),label=gearModifierLabel(a,e);
     return '<li><b>'+label+'</b> <span>'+esc(gearModifierModes[e.when])+' · '+(active?'Ativo':'Inativo')+'</span></li>';
   }).join('')+'</ul></section>';
 }
@@ -226,14 +231,15 @@ async function confirmArtifactCorrection(control,a,x){
   if(!canCorrectArtifact()||!gearDestroyed(x)||!dialog.open||control.disabled)return;
   control.disabled=true;
   try{
-    while(gmEdit===edit&&gmBody()!==edit.lastBody){
+    while(gmEdit===edit&&(edit.saving||gmBody()!==edit.lastBody)){
       if(!await gmFlush(edit)){notify('Aguarde o salvamento da ficha antes de corrigir o artefato.');return}
     }
     if(gmEdit!==edit||a!==c()||!dialog.open||!control.isConnected||!gearDestroyed(x))return;
     edit.artifactCorrection=x.id;
     x.artifact.cracks=4;delete x.artifact.destruction;
     x.equipped=false;delete x.gearModes;
-    refreshArtifact(a,x,{close:true,recalculate:true});notify('Registro corrigido para quatro rachaduras.');
+    refreshArtifact(a,x,{close:true,recalculate:true});
+    if(await gmFlush(edit)&&gmEdit===edit&&c()===a&&artifactCracks(x)===4)notify('Registro corrigido para quatro rachaduras.');
   }finally{control.disabled=false}
 }
 

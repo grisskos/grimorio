@@ -99,10 +99,11 @@ function arsenalFilters(a){
 }
 function arsenalInUse(x){return Object.keys(gearModifierModes).some(mode=>gearModeActive(x,mode))}
 function arsenalMatches(x,state){
-  const name=fold(x.name);
+  const name=fold(x.name),type=typeOf(x),grade=Equip.gradeIndex(x.grade);
+  const legacyCursed=grade>0&&['arma','armadura','escudo','item'].includes(type);
   return fold(state.search).trim().split(/\s+/).every(word=>name.includes(word))&&
-    (!state.category||typeOf(x)===state.category||state.category==='amaldicoada'&&Equip.gradeIndex(x.grade)>0)&&
-    (!state.grade||String(Equip.gradeIndex(x.grade))===state.grade)&&(!state.favorites||x.favorite===true)&&
+    (!state.category||type===state.category||state.category==='amaldicoada'&&legacyCursed)&&
+    (!state.grade||String(grade)===state.grade)&&(!state.favorites||x.favorite===true)&&
     (!state.inUse||arsenalInUse(x))&&(!state.destroyed||gearDestroyed(x));
 }
 function arsenalFavorite(x){
@@ -117,7 +118,7 @@ function arsenalRows(a){
   }).join('');
   const artifacts=items.filter(x=>typeOf(x)==='artifact');
   const vault=artifacts.length||!state.category||state.category==='artifact';
-  return inventory+(!items.length&&a.gear?.length?'<p class="empty" role="status">Nenhum equipamento corresponde aos filtros.</p>':'')+
+  return (inventory?'<div class="arsenal-inventory-groups">'+inventory+'</div>':'')+(!items.length&&a.gear?.length?'<p class="empty" role="status">Nenhum equipamento corresponde aos filtros.</p>':'')+
     (vault?'<section class="arsenal-vault"><div class="arsenal-vault-head"><div>'+icon('gem')+'<h3>Artefatos</h3></div>'+
       button('arsenalnewartifact',icon('plus')+'Adicionar artefato','skill-book-quiet')+'</div>'+
       (artifacts.length?'<div class="arsenal-cards">'+artifacts.map(x=>gearRow(a,x)).join('')+'</div>':!a.gear?.some(x=>typeOf(x)==='artifact')?'<p class="empty">Nenhum artefato registrado.</p>':'')+'</section>':'');
