@@ -118,7 +118,7 @@ function spellDetails(x,passive,meta,hint){
     ['Dano',!passive&&x.attack?damagePreview(x.attack):''],
     ['Efeito adicional',!passive&&x.attack?.effect||'']])+
     (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
-    (x.description?'<p class="skill-book-text">'+esc(x.description)+'</p>':'');
+    (x.description?(passive?'<h4 class="skill-book-effect-title">Efeito permanente</h4>':'')+'<p class="skill-book-text">'+esc(x.description)+'</p>':'');
 }
 function spellRow(a,x,soul,kind='active',base=null,state=null){
   const level=spellLevel(x.level),mark=kind!=='passive'&&a.origin==='Inato'&&(base?base.signature:x.signature);
@@ -144,7 +144,7 @@ function techTabs(a,showDomain){
     const selected=!showDomain&&t===cur,id=esc(t.id);
     return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab skill-book-tab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'"'+bookColorStyle('technique',t)+'>'+icon('bolt')+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
   }).join('');
-  const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'">'+icon('layers')+'<span>Expansão de domínio</span></button>':'';
+  const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab skill-book-tab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'"'+bookColorStyle('domain',a.domains[0])+'>'+icon('layers')+'<span>Expansão de domínio</span></button>':'';
   const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
   return '<div class="tech-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
     '<div class="tech-nav-actions">'+
@@ -163,21 +163,21 @@ function techHeader(a,t,n,{showDomain=false,actions=''}={}){
 }
 function maximumSpellPanel(a,t,soul){
   const x=t.maximumSpell,locked=maximumAccessError(a);
-  const heading='<div class="maximum-kicker">'+icon('orbit')+'<h3>Técnica Máxima</h3></div>';
-  if(locked||!x)return '<section class="maximum-card maximum-empty">'+heading+
-    (locked?'<p>'+esc(locked)+'</p>':button('spellmaximum',icon('plus')+'Adicionar técnica máxima','add'))+'</section>';
-  const cost=spellEntryPricing(a,'maximum').cost,displayCost=soul.cost?cost+' + '+soul.cost+' alma = '+(cost+soul.cost):String(cost);
-  const stats=[['Custo em PE',displayCost],['Recarga',maximumCooldown(a)+' rodadas'],
-    ['Alcance',x.range],['Ação',x.action]].filter(([,value])=>value);
-  return '<section class="maximum-card entryrow"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+' Técnica Máxima'))+'">'+heading+
-    '<h4>'+esc(x.name)+'</h4><dl>'+stats.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
-    (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+
-    spellActions(x,'maximum')+'</section>';
+  if(locked||!x)return '<section class="skill-book-special skill-book-maximum skill-book-special-empty"><div>'+icon('orbit')+
+    '<h3>Técnica Máxima</h3></div>'+(locked?'<p>'+esc(locked)+'</p>':button('spellmaximum',icon('plus')+'Adicionar técnica máxima','skill-book-quiet'))+'</section>';
+  const cost=spellEntryPricing(a,'maximum').cost,displayCost=cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
+  const stats=[['Custo',displayCost],['Recarga',maximumCooldown(a)+' rodadas'],['Alcance',x.range],['Ação',x.action]];
+  return '<section class="skill-book-special skill-book-maximum"'+bookColorStyle('maximum',x)+'>'+bookFavorite({record:x},'spellfavorite')+
+    '<details class="maximum-card entryrow skill-book-disclosure" data-book-special="'+esc(x.id)+'"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'"><summary class="skill-book-banner">'+
+    '<span class="skill-book-mark">'+icon('orbit')+'</span><span class="skill-book-identity"><span class="skill-book-label">Técnica Máxima</span><strong>'+esc(x.name)+'</strong>'+
+    '<span class="skill-book-special-cost">'+esc(displayCost)+'</span>'+(x.description?'<span class="skill-book-teaser">'+esc(x.description)+'</span>':'')+'</span>'+bookExpandMark()+'</summary>'+
+    '<div class="skill-book-card-body">'+spellDetails(x,false,stats,'')+spellActions(x,'maximum')+'</div></details></section>';
 }
 function spellLibrary(a,t,soul){
   const entries=techniqueSpells(t).filter(entry=>entry.kind!=='maximum').map(({spell,kind,base})=>({record:spell,category:kind,base,
     level:spellLevel(spell.level),search:fold([spell.name,spell.description,base?.name].filter(Boolean).join(' '))}));
   return {scope:bookLibraryScope(a,'technique',t.id),title:'Biblioteca de feitiços',entries,levels:spellLevels,nested:true,
+    extra:t.maximumSpell&&!maximumAccessError(a)?[{record:t.maximumSpell}]:[],
     categories:[['','Todas as categorias'],['active','Ativos'],['passive','Passivos'],['variant','Variantes']],
     actions:button('spellnew',icon('plus')+'Adicionar feitiço','add')+button('spellpassive',icon('plus')+'Adicionar passivo','btn'),
     note:soul.cost?'<p class="rstatus soul">'+esc(soul.label)+': cada conjuração custa +'+soul.cost+' '+costUnit(a)+'.</p>':'',
@@ -239,6 +239,7 @@ function spellForm(id,requestedKind='active'){
     '<p class="sectionhint" id="spell-pricing"'+(hint?'':' hidden')+'>'+esc(hint)+'</p>'+
     '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(x.description||'')+'</textarea></label>'+
     bookDisclosure('Outros detalhes','<div class="fgrid">'+spellExtraFields.map(([key,label])=>field(label,key,x[key]||'','text','maxlength="160"')).join('')+'</div>')+
+    (maximum?bookColorEditor('maximum',x):'')+
     (passive?'':spellRollEditor(a,x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
   const f=$('#spellform');if(!passive&&!x.attack)f.elements.attackAttr.value=techAttr(a,t);
 }
@@ -272,6 +273,13 @@ document.addEventListener('click',e=>{
   if(act==='spellvariant')spellForm(v,'variant');
   if(act==='spellpassive')spellForm('','passive');
   if(act==='spellmaximum')spellForm('','maximum');
+  if(act==='spellfavorite'){
+    const found=locateSpell(a,v);if(found?.kind!=='maximum'||maximumAccessError(a))return;
+    const entry=found.spell,wasOpen=Boolean(document.querySelector('[data-book-special]')?.open);
+    if(entry.favorite)delete entry.favorite;else entry.favorite=true;
+    save();render();const special=document.querySelector('[data-book-special]');if(special)special.open=wasOpen;
+    document.querySelector('[data-act="spellfavorite"]')?.focus?.({preventScroll:true});
+  }
   if(act==='spellremove'){
     const x=findSpell(a,v);
     if(x)openModal('Remover feitiço','<p>Retirar '+esc(x.name)+' desta técnica?'+(x.variants?.length?' As variantes vinculadas também serão removidas.':'')+'</p>'+
@@ -342,6 +350,7 @@ document.addEventListener('submit',e=>{
   else if(kind==='maximum')t.maximumSpell={...entry,id};
   else if(base)(base.variants??=[]).push({...entry,id});
   else (t.spells??=[]).push({...entry,id});
+  if(kind==='maximum')bookStoreColor(t.maximumSpell,d.themeColor,'maximum');
   techSave();dialog.close();render();notify('Feitiço salvo');
   bookJumpTo(id);
 });

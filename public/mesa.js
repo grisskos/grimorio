@@ -50,11 +50,11 @@ function domainPanel(a){
   if(!domainAllowed(a))return '';
   const all=a.domains||[],x=all[0];
   if(!x)return '';
-  const archive=all.length>1?'<details class="domain-archive"><summary>Registros anteriores ('+(all.length-1)+')</summary>'+
-    all.slice(1).map(y=>'<details><summary>'+esc(y.name||'Expansão sem nome')+'</summary><div class="domain-content">'+domainDetails(y)+'</div></details>').join('')+'</details>':'';
-  return '<article class="panel domain-card"><div class="domain-hero">'+
-    '<div class="domain-heading"><p class="domain-kicker">'+icon('layers')+'Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
-    button('domainedit',icon('edit')+'Editar expansão','btn domain-edit')+'</div>'+
+  const archive=all.length>1?bookDisclosure('Registros anteriores ('+(all.length-1)+')',
+    all.slice(1).map(y=>bookDisclosure(y.name||'Expansão sem nome','<div class="domain-content">'+domainDetails(y)+'</div>')).join(''),'domain-archive'):'';
+  return '<article class="panel domain-card" data-book-kind="domain"'+bookColorStyle('domain',x)+'><div class="skill-book-banner">'+
+    '<div class="skill-book-mark">'+icon('layers')+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
+    button('domainedit',icon('edit')+'Editar expansão','skill-book-quiet')+'</div>'+
     '<div class="domain-content">'+domainDetails(x)+archive+'</div></article>';
 }
 function domainEffectFields(prefix,effect={}){
@@ -68,10 +68,11 @@ function domainForm(a){
     field('Nome da expansão','name',x.name||'','text','maxlength="100" required')+
     '<div class="domain-editor-meta">'+sections['Expansão de domínio'].fields.map(([k,t])=>field(t,k,x[k]||'','text','maxlength="160"')).join('')+'</div>'+
     '<label>Descrição do domínio<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+
+    bookColorEditor('domain',x)+
     '<fieldset class="domain-editor-effects"><legend>Efeitos opcionais</legend><div class="form topgap">'+
     Array.from({length:domainEffectLimit},(_,index)=>{
       const effect=x.effects?.[index]||{};
-      return '<details'+(effect.name||effect.description?' open':'')+'><summary>'+esc(effect.name||'Efeito '+(index+1))+'</summary>'+
+      return '<details class="skill-book-disclosure"'+(effect.name||effect.description?' open':'')+'><summary><span>'+esc(effect.name||'Efeito '+(index+1))+'</span>'+bookExpandMark()+'</summary>'+
         '<div class="form topgap">'+domainEffectFields('effect'+index,effect)+'</div></details>';
     }).join('')+'</div></fieldset>'+
     '<fieldset class="domain-editor-guaranteed"><legend>Acerto garantido</legend><div class="form topgap">'+domainEffectFields('guaranteed',domainGuaranteed(x))+'</div></fieldset>'+
@@ -86,6 +87,7 @@ document.addEventListener('submit',e=>{
     cost:value('cost'),area:value('area'),duration:value('duration'),
     effects:Array.from({length:domainEffectLimit},(_,index)=>effect('effect'+index)),guaranteed:effect('guaranteed')};
   delete record.effect;
+  bookStoreColor(record,data.themeColor,'domain');
   rows[0]=record;a.domains=rows;selectDomainTab(a);save();dialog.close();render();focusSelectedTechTab();notify('Expansão salva');
 });
 function renderCharacterPage(a,page){

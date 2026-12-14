@@ -1511,7 +1511,7 @@ test('expansão exige técnica e nível 8, aceita efeitos opcionais e conserva r
   a.submit(form);
   assert.match(a.node('#main').innerHTML,/Expansão inicial/);
   assert.match(a.node('#main').innerHTML,/id="tech-domain-tab"[^>]*aria-selected="true"/);
-  assert.match(a.node('#main').innerHTML,/class="col domain-numbers"[\s\S]*Números da técnica/);
+  assert.match(a.node('#main').innerHTML,/Técnica de referência[\s\S]*CD da técnica/);
   assert.doesNotMatch(a.node('#main').innerHTML,/Funcionamento básico|id="techbasics"/);
   a.click('techtab','tec');
   assert.match(a.node('#main').innerHTML,/Funcionamento básico/);
@@ -1549,7 +1549,7 @@ test('aba da expansão fica depois das técnicas e mostra os números da técnic
   assert.doesNotMatch(nav,/class="add domain-add"/);
   a.click('techtab','terra');
   a.click('techdomain');
-  assert.match(a.node('#main').innerHTML,/class="tech-reference"[\s\S]*?Rocha Viva/);
+  assert.match(a.node('#main').innerHTML,/Técnica de referência[\s\S]*?Rocha Viva[\s\S]*?CD da técnica/);
   assert.match(a.node('#main').innerHTML,/class="domain-metrics"[\s\S]*25 PE/);
   a.run("actor.techniques.push({id:'mar',name:'Maré',spells:[]});render()");
   assert.match(a.node('#main').innerHTML,/Maré[\s\S]*id="tech-domain-tab"[^>]*aria-selected="true"/);

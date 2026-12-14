@@ -102,9 +102,10 @@ function bookSelect(label,name,value,options){
   return '<label><span class="sr-only">'+esc(label)+'</span><select name="'+name+'">'+options.map(([key,text])=>
     '<option value="'+esc(key)+'"'+(String(key)===value?' selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>';
 }
-function bookFavorite(entry){
+function bookFavorite(entry,act=''){
   const label=(entry.record.favorite?'Retirar dos favoritos · ':'Favoritar · ')+(entry.record.name||'Sem nome');
-  return '<button type="button" class="skill-book-star" data-book-favorite="'+esc(entry.record.id)+'" aria-pressed="'+(entry.record.favorite===true)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('star')+'</button>';
+  const attr=act?' data-act="'+act+'" data-v="'+esc(entry.record.id)+'"':' data-book-favorite="'+esc(entry.record.id)+'"';
+  return '<button type="button" class="skill-book-star"'+attr+' aria-pressed="'+(entry.record.favorite===true)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('star')+'</button>';
 }
 function bookQuickLinks(config,state){
   const entries=[...config.entries,...(config.extra||[])].filter(entry=>entry.record.favorite===true);

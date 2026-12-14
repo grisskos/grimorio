@@ -89,6 +89,38 @@ details[open]>summary .skill-book-expand .ico:last-child{display:block}
 .skill-book-palette button[data-book-preset]{background:var(--swatch);border:1px solid color-mix(in srgb,var(--swatch) 55%,var(--ink));width:26px;height:26px;padding:0;border-radius:50%}
 .skill-book-palette button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .skill-book-color-editor [role=status]:empty{display:none}
+.skill-book-effect-title{margin-top:11px;font-size:.95rem}
+.skill-book-special,.domain-card[data-book-kind]{--book-accent:color-mix(in srgb,var(--book-color) 38%,#f8f1eb);overflow:hidden;min-width:0;position:relative;border-radius:var(--r-panel,10px);border:1px solid color-mix(in srgb,var(--book-color) 43%,var(--line))}
+.skill-book-special{--book-color:#d9b66e;background:var(--white);color:var(--ink)}
+.domain-card[data-book-kind]{--book-color:#e45463}
+.skill-book-special .skill-book-banner,.domain-card[data-book-kind] .skill-book-banner{
+  color:#f8f1eb;border-color:color-mix(in srgb,var(--book-color) 45%,#35303b);
+  background:radial-gradient(ellipse at 85% 80%,color-mix(in srgb,var(--book-color) 28%,transparent),transparent 70%),#17141a
+}
+.skill-book-special .skill-book-banner::after{width:70%;background:repeating-linear-gradient(132deg,transparent 0 26px,color-mix(in srgb,var(--book-color) 20%,transparent) 27px 28px,transparent 29px 45px),repeating-linear-gradient(48deg,transparent 0 38px,color-mix(in srgb,var(--book-color) 15%,transparent) 39px 40px,transparent 41px 54px)}
+.domain-card[data-book-kind] .skill-book-banner::after{width:min(74%,640px);background:repeating-radial-gradient(circle at 78% 55%,transparent 0 17px,color-mix(in srgb,var(--book-color) 29%,transparent) 18px 19px,transparent 20px 34px)}
+.skill-book-special .skill-book-mark,.domain-card[data-book-kind] .skill-book-mark{background:color-mix(in srgb,var(--book-color) 14%,#15121a);border-color:color-mix(in srgb,var(--book-color) 48%,#65606a)}
+.skill-book-special .skill-book-mark{clip-path:polygon(50% 0%,91% 16%,100% 50%,91% 84%,50% 100%,9% 84%,0% 50%,9% 16%);border-radius:0}
+.domain-card[data-book-kind] .skill-book-mark{border-radius:50%;outline:1px dashed var(--book-accent);outline-offset:4px}
+.domain-card[data-book-kind] h2,.skill-book-special .skill-book-identity strong{color:#f8f1eb}
+.skill-book-special .skill-book-identity{display:grid;gap:2px;min-width:0}
+.skill-book-special .skill-book-identity strong{font:700 clamp(23px,4vw,42px)/1.08 var(--character-name);overflow-wrap:anywhere}
+.skill-book-special .skill-book-special-cost{color:var(--book-accent);font:.9rem var(--session-ui)}
+.skill-book-special .skill-book-teaser{color:#e6dce5;font:400 .9rem/1.45 var(--session-ui);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.skill-book-special .skill-book-expand{color:var(--book-accent);border-color:var(--book-accent)}
+.skill-book-maximum>details{margin:0}
+.skill-book-maximum>details>summary{padding-inline-end:54px;display:grid;justify-content:stretch}
+.skill-book-maximum>.skill-book-star{color:#d3c9d2}
+.skill-book-maximum>.skill-book-star[aria-pressed=true]{color:#e4bd6d}
+.skill-book-maximum>.skill-book-star:hover{background:#39303c}
+.skill-book-special-empty{padding:11px 14px;display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.skill-book-special-empty>div{display:flex;gap:8px;align-items:center}
+.skill-book-special-empty>div>.ico{color:color-mix(in srgb,var(--book-color) 48%,var(--ink))}
+.skill-book-special-empty>p{color:var(--ink-2);font-size:.88rem}
+.domain-card[data-book-kind] .skill-book-quiet{color:#f8f1eb;background:#26212a;border-color:var(--book-accent)}
+.tech-nav .domain-tab.skill-book-tab,.tech-nav .domain-tab.skill-book-tab[aria-selected=true]{color:var(--ink);border-color:color-mix(in srgb,var(--book-color) 40%,var(--line));background:color-mix(in srgb,var(--book-color) 12%,var(--white));box-shadow:none}
+.tech-nav .domain-tab.skill-book-tab .ico{color:var(--book-tab-ink)}
+.tech-nav .domain-tab.skill-book-tab[aria-selected=true]{box-shadow:inset 0 -2px var(--book-tab-ink)}
 @media(max-width:620px){
   .skill-book-banner{gap:10px;padding:15px}
   .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}
