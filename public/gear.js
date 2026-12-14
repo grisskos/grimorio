@@ -1,6 +1,6 @@
 /* Equipamentos por tipo: arma (tabela do livro), armadura (uniforme), escudo, acessório e outros itens. */
 const gearTypes=[['arma','Arma','Armas','sword'],['armadura','Armadura','Armaduras','shield'],['escudo','Escudo','Escudos','shieldhalf'],
-  ['amaldicoada','Ferramenta amaldiçoada','Ferramentas amaldiçoadas','wand'],['consumivel','Consumível','Consumíveis','heart'],
+  ['amaldicoada','Ferramenta amaldiçoada','Ferramentas amaldiçoadas','wand'],['artifact','Artefato','Artefatos','gem'],['consumivel','Consumível','Consumíveis','heart'],
   ['acessorio','Acessório','Acessórios','star'],['ferramenta','Ferramenta','Ferramentas','gear'],['item','Outro item','Diversos','folder']];
 const typeOf=x=>gearTypes.some(t=>t[0]===x?.type)?x.type:'item';
 const gearTypeInfo=t=>gearTypes.find(x=>x[0]===t)||gearTypes.at(-1);
@@ -36,9 +36,10 @@ const armorText=x=>x?.protection==='rd'&&(!x.mod||x.mod==='comum')?'Sem bônus d
 const enchantText=(e,x)=>e.name==='Blindado'&&x.protection==='rd'?'+2 na RD da armadura.':e.text;
 function uniqueRow(u={}){return '<div class="uniquerow"><div class="uniquehead"><span class="micro">Encantamento único</span>'+button('gearuniqueremove','Remover','tinytext')+'</div><input name="uname" maxlength="80" placeholder="Nome (opcional)" value="'+esc(u.name||'')+'"><textarea name="utext" maxlength="2000" placeholder="Efeito do encantamento">'+esc(u.text||'')+'</textarea></div>'}
 function uniqueBox(x){return '<fieldset class="uniquebox"><legend>Encantamentos únicos (homebrew)</legend><div id="uniquelist">'+(x.unique||[]).map(uniqueRow).join('')+'</div>'+button('gearunique',icon('plus')+'Encantamento único','btn')+'</fieldset>'}
-function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required')+field('Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>Anotações<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+'<p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
+function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+(x.type==='artifact'?'<input type="hidden" name="qty" value="1">':field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required'))+field(x.type==='artifact'?'Espaços ocupados':'Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>'+(x.type==='artifact'?'Descrição':'Anotações')+'<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+'<p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
 function gearFields(a,type,x){
   x={...x,type};
+  if(type==='artifact')return artifactFields(a,x);
   if(type==='arma'){
     const w=findWeapon(x.base);
     return '<label>Arma do livro<select name="base">'+weaponOptions(x.base||'')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
@@ -212,7 +213,7 @@ document.addEventListener('click',e=>{
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
   if(act==='gearcopy'){
-    const x=a?.gear?.find(o=>o.id===b.dataset.v);if(!x)return;
+    const x=a?.gear?.find(o=>o.id===b.dataset.v);if(!x||typeOf(x)==='artifact')return;
     const item={...structuredClone(x),id:uid(),name:String(x.name).slice(0,90)+' · Cópia',qty:1,equipped:false};
     delete item.favorite;
     const old=inventory(a),next=inventory({...a,gear:[...a.gear,item]});
@@ -250,6 +251,7 @@ document.addEventListener('submit',async e=>{
   }
   if(Equip.enchantSlots[type]){const max=Equip.enchantSlots[type][Equip.gradeIndex(item.grade)];item.enchant=(item.enchant||[]).slice(0,max)}
   const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
+  if(type==='artifact')Object.assign(item,{qty:1,grade:draft.grade==='Sem grau'?null:draft.grade,artifact:artifactFromForm(draft,existing)});
   const old=inventory(a),next=inventory({...a,gear:[...rows.filter(x=>x!==existing),item]});
   if(next.used>next.max&&next.used>old.used){$('#gearerror').textContent='Carga de '+fmt(next.used)+' espaços acima do máximo de '+fmt(next.max)+'. Reduza a quantidade ou desmarque “Carregado pelo personagem”.';return}
   for(const [key,max] of [['gearOrigin',1000],['gearHistory',6000]])if(typeof draft[key]==='string')item[key]=draft[key].trim().slice(0,max);
@@ -300,6 +302,7 @@ function enchantList(type,x){
 }
 function gearDetail(a,x){
   const t=typeOf(x),meta=[],note=x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'';
+  if(t==='artifact')return artifactDetails(x);
   if(t==='arma'){const st=weaponStats(a,x),w=st.w;
     meta.push(['Dano',damageLine(a,x,st)+(st.flat.length?' ('+st.flat.map(([v,l])=>'+'+v+' '+l).join(', ')+')':'')],['Crítico',st.crit+(st.fatal?' · Fatal d'+st.fatal:'')+(st.mortal?' · Mortal d'+st.mortal:'')+(st.destroy?' · +1 dado (Destruidora)':'')],['Ataque',(st.attr==='DES'?'Destreza':'Força')+(x.trained?' · treinado':' · sem treinamento')+(st.hit?' · +'+st.hit+' Precisa':'')]);
     if(w?.group)meta.push(['Grupo',w.group+(Equip.critEffects[w.group]?' — efeito crítico (se liberado): '+Equip.critEffects[w.group]:'')]);
@@ -326,11 +329,11 @@ function gearRow(a,x){
   const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1));
   const info=[gearTypeInfo(t)[1],grade?x.grade:'', (x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
   const actions=gearActions(a,x),tools=button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id)+
-    button('gearcopy','Duplicar','skill-book-quiet',x.id)+button('entryremove','Remover','linkbtn',x.id);
+    (t==='artifact'?'':button('gearcopy','Duplicar','skill-book-quiet',x.id))+button('entryremove','Remover','linkbtn',x.id);
   const theme=gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
   const provenance=[['Origem',x.gearOrigin],['História',x.gearHistory]].filter(([,value])=>value).map(([label,value])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(value)+'</p></section>').join('');
   return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
-    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title"><strong>'+esc(x.name)+'</strong>'+
+    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title">'+(t==='artifact'?'<span class="arsenal-artifact-label">Artefato</span>':'')+'<strong>'+esc(x.name)+'</strong>'+
     '<span class="arsenal-item-summary">'+info.map((text,i)=>'<span'+(i===1&&grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
     '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
     '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+

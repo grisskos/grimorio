@@ -31,6 +31,7 @@
 .arsenal-item{--category:#a6afbf;--grade:var(--category);--item-ink:color-mix(in srgb,var(--category) 43%,var(--ink));position:relative;background:var(--white);border:1px solid var(--line);border-inline-start:3px solid var(--grade);border-radius:7px;margin-top:7px;min-width:0}
 [data-gear-category=arma]{--category:#e45463}[data-gear-category=armadura],[data-gear-category=escudo]{--category:#8fa9eb}
 [data-gear-category=amaldicoada]{--category:#a886e5}[data-gear-category=consumivel]{--category:#80c5ac}[data-gear-category=acessorio]{--category:#b99ae5}[data-gear-category=ferramenta]{--category:#e79462}
+[data-gear-category=artifact]{--category:#d9b66e}
 [data-gear-grade="1"]{--grade:#a6afbf}[data-gear-grade="2"]{--grade:#80c5ac}[data-gear-grade="3"]{--grade:#8fa9eb}[data-gear-grade="4"]{--grade:#b99ae5}[data-gear-grade="5"]{--grade:#ff5365}
 .arsenal-item[data-gear-grade="5"]{background:linear-gradient(110deg,color-mix(in srgb,var(--grade) 7%,var(--white)),var(--white) 62%)}
 .arsenal-item[data-gear-grade="5"] summary{background:repeating-linear-gradient(134deg,transparent 0 19px,color-mix(in srgb,var(--grade) 6%,transparent) 20px 21px,transparent 22px 38px)}
@@ -88,6 +89,16 @@
 .arsenal-form-preview{width:min(100%,270px);max-height:135px;object-fit:cover;border-radius:5px}
 .arsenal-editor-art{display:grid;justify-items:start;gap:7px}.arsenal-editor-art :is(label,input){min-width:0;max-width:100%}
 .arsenal-appearance-form>div,.arsenal-appearance-form>label{margin-top:7px}
+.arsenal-vault{margin-top:18px;padding-top:11px;border-top:1px solid color-mix(in srgb,#d9b66e 44%,var(--line))}
+.arsenal-vault-head,.arsenal-vault-head>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.arsenal-vault-head{justify-content:space-between;margin-bottom:7px}
+.arsenal-vault-head h3{font:700 23px/1.1 var(--display)}
+.arsenal-vault-head .ico,.arsenal-artifact-label{color:color-mix(in srgb,#d9b66e 50%,var(--ink))}
+.arsenal-artifact-label{font:750 .69rem var(--session-ui);text-transform:uppercase;letter-spacing:.11em}
+.arsenal-item[data-gear-category=artifact]{border-block-start-color:color-mix(in srgb,var(--gear-theme) 50%,var(--line));box-shadow:0 1px 10px color-mix(in srgb,var(--gear-theme) 10%,transparent)}
+.arsenal-item[data-gear-category=artifact] .arsenal-artifact-label,.arsenal-item[data-gear-category=artifact] .arsenal-item-icon{color:color-mix(in srgb,var(--gear-theme) 47%,var(--ink))}
+.arsenal-item[data-gear-category=artifact] .arsenal-detail-art{width:min(100%,520px);aspect-ratio:2.2/1}
+[data-arsenal-mode=gallery] .arsenal-item[data-gear-category=artifact] .arsenal-gallery-art{height:151px;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--gear-theme) 29%,transparent),transparent 66%),repeating-radial-gradient(ellipse at center,transparent 0 16px,color-mix(in srgb,var(--gear-theme) 17%,transparent) 17px 18px,transparent 19px 29px),var(--paper-2)}
 @media(max-width:510px){.arsenal-item>details>summary{grid-template-columns:auto minmax(0,1fr) auto}.arsenal-item>details>summary>.arsenal-state{grid-column:2;justify-self:start}.arsenal-item>details>summary>.skill-book-expand{grid-row:1;grid-column:3}}
 @media(max-width:790px){.arsenal-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.arsenal-intro .intro-right{width:100%;justify-content:start;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:2px 0 5px}.arsenal-intro .intro-right>a{flex:none}}

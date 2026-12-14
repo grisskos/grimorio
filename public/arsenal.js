@@ -112,11 +112,16 @@ function arsenalFavorite(x){
 }
 function arsenalRows(a){
   const state=arsenalState(a),items=(a.gear||[]).filter(x=>arsenalMatches(x,state));
-  if(!items.length)return '<p class="empty" role="status">'+(a.gear?.length?'Nenhum equipamento corresponde aos filtros.':'O inventário está vazio.')+'</p>';
-  return gearTypes.map(([type,,plural])=>{
+  const inventory=gearTypes.filter(([id])=>id!=='artifact').map(([type,,plural])=>{
     const rows=items.filter(x=>typeOf(x)===type);
     return rows.length?'<section class="arsenal-group"><h3>'+plural+' <small>'+rows.length+'</small></h3><div class="arsenal-cards">'+rows.map(x=>gearRow(a,x)).join('')+'</div></section>':'';
   }).join('');
+  const artifacts=items.filter(x=>typeOf(x)==='artifact');
+  const vault=artifacts.length||!state.category||state.category==='artifact';
+  return inventory+(!items.length&&a.gear?.length?'<p class="empty" role="status">Nenhum equipamento corresponde aos filtros.</p>':'')+
+    (vault?'<section class="arsenal-vault"><div class="arsenal-vault-head"><div>'+icon('gem')+'<h3>Artefatos</h3></div>'+
+      button('arsenalnewartifact',icon('plus')+'Adicionar artefato','skill-book-quiet')+'</div>'+
+      (artifacts.length?'<div class="arsenal-cards">'+artifacts.map(x=>gearRow(a,x)).join('')+'</div>':!a.gear?.some(x=>typeOf(x)==='artifact')?'<p class="empty">Nenhum artefato registrado.</p>':'')+'</section>':'');
 }
 
 function renderArsenal(a){
@@ -146,6 +151,7 @@ document.addEventListener('click',event=>{
     form.querySelector('[type="submit"]').disabled=false;
   }
   if(control?.dataset.act==='arsenaljump')focusArsenalItem(control.dataset.v);
+  if(control?.dataset.act==='arsenalnewartifact'){gearDraftType='artifact';gearForm()}
   if(control?.dataset.act==='arsenalmode'&&['list','gallery'].includes(control.dataset.v)&&arsenalMode!==control.dataset.v){
     arsenalMode=control.dataset.v;try{localStorage.setItem(arsenalModeKey,arsenalMode)}catch{}
     const inventory=control.closest('.arsenal-inventory');inventory.dataset.arsenalMode=arsenalMode;
