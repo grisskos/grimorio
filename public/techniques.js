@@ -1,4 +1,4 @@
-/* Técnicas amaldiçoadas (Livro de Regras, p. 197–199): cada personagem pode ter até 4 técnicas, cada uma com o próprio
+﻿/* Técnicas amaldiçoadas (Livro de Regras, p. 197–199): cada personagem pode ter até 4 técnicas, cada uma com o próprio
    Funcionamento Básico (parte narrativa e parte mecânica), atributo e feitiços.
    CD de técnica = 10 + metade do nível + modificador do atributo + treinamento (+ outros).
    Feitiços: 2 na criação, mais um em cada nível par e um extra nos níveis 10 e 20 (o Especialista em Técnica ganha um por nível).
@@ -137,15 +137,16 @@ function techTabs(a,showDomain){
     '<div class="tech-nav-actions">'+
     (list.length<TECH_MAX?button('technew',icon('plus')+'Nova técnica','techadd','','Adicionar técnica ('+list.length+' de '+TECH_MAX+')'):'<span class="techmax">Limite de '+TECH_MAX+' técnicas</span>')+addDomain+'</div></div>';
 }
-function techNumbersPanel(a,t,n,showDomain){
+function techHeader(a,t,n,{showDomain=false,actions=''}={}){
   const exp=spellsExpected(a),total=techList(a).reduce((sum,t)=>sum+(t.spells?.length||0),0),acc=spellAccess(a);
-  return panel(title('target','Números da técnica')+
-    (showDomain?'<p class="tech-reference">'+icon('bolt')+esc(t.name||'Técnica sem nome')+'</p>':'')+
-    statExt('target','CD da técnica',String(n.cd),'cd')+stat('swords','Acerto de feitiço',sign(n.hit))+
-    '<p class="sectionhint">10 + metade do nível + '+esc(Rules.attrs[n.attr])+' '+sign(n.mod)+' + treinamento'+n.extras.cd.map(([v,l])=>' + '+l+' '+v).join('')+'.</p>'+
-    '<div class="progress compact">'+progRow('Feitiços na ficha',total,exp.n,'Somando todas as técnicas: '+exp.parts.join(', ')+'.')+'</div>'+
-    stat('layers','Feitiços liberados','níveis 0 a '+acc)+
-    (showDomain?'':button('techremove',icon('trash')+'Remover esta técnica','btn small quiet',t.id)),'technums');
+  const formula=extras=>'metade do nível + '+esc(Rules.attrs[n.attr])+' '+sign(n.mod)+' + treinamento'+extras.map(([value,label])=>' + '+esc(label)+' '+value).join('');
+  return bookHero({kind:'technique',title:t.name||'Técnica sem nome',label:showDomain?'Técnica de referência':'Técnica amaldiçoada',actions,record:t,
+    metrics:bookMetrics([['Atributo',esc(Rules.attrs[n.attr])],['CD da técnica',String(n.cd)+extPill(a,'cd')],
+      ['Acerto de feitiço',sign(n.hit)],['Níveis liberados','0 a '+acc]]),body:
+    bookCapacity('Espaços de feitiços na ficha',total,exp.n)+
+    bookDisclosure('Cálculos e espaços','<p class="sectionhint">CD · 10 + '+formula(n.extras.cd)+'.</p><p class="sectionhint">Acerto · '+formula(n.extras.hit)+'.</p>'+
+      '<p class="sectionhint">Somando todas as técnicas · '+esc(exp.parts.join(', '))+'.</p>','skill-book-note')+
+    (showDomain?'':bookProse('Funcionamento básico',t.basics,'Descreva a técnica que dá origem aos feitiços.'))});
 }
 function maximumSpellPanel(a,t,soul){
   const x=t.maximumSpell,locked=maximumAccessError(a);
@@ -186,10 +187,9 @@ function renderTechniquePage(a){
     return;
   }
   const showDomain=hasDomainTab(a)&&domainTabFor===domainTabKey(a);
-  const nav=intro+techTabs(a,showDomain),n=techNumbers(a,t),nums=techNumbersPanel(a,t,n,showDomain);
+  const nav=intro+techTabs(a,showDomain),n=techNumbers(a,t);
   if(showDomain){
-    $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-domain-tab" class="booklayout domain-layout">'+
-      '<div class="col domain-main">'+domainPanel(a)+'</div><div class="col domain-numbers">'+nums+'</div></div>';
+    $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-domain-tab" class="skill-book">'+domainPanel(a)+techHeader(a,t,n,{showDomain:true})+'</div>';
     return;
   }
   const soul=soulState(a);
@@ -197,9 +197,10 @@ function renderTechniquePage(a){
     '<div class="fgrid techhead"><label>Nome da técnica<input id="techname" maxlength="80" value="'+esc(t.name)+'" placeholder="Ex.: Boneco de Palha"></label><label>Atributo da técnica<select id="techattr">'+Object.entries(Rules.attrs).map(([k,v])=>'<option value="'+k+'" '+(k===n.attr?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
     '<label class="fieldlabel" for="techbasics">O que a técnica faz</label><textarea id="techbasics" rows="10" maxlength="8000" placeholder="Primeiro a parte narrativa: o conceito e a dinâmica da técnica. Depois, se precisar, a parte mecânica: itens que vêm com ela, benefícios simples e limitações.">'+esc(t.basics||'')+'</textarea>'+
     '<p class="sectionhint">Os feitiços não podem fugir do que está aqui (p. 197). Benefícios do funcionamento básico devem ser simples e combinar com a técnica; limitações podem fortalecer os benefícios (p. 198).</p>'+
-    (t.basics?'':'<p class="techwarn">'+icon('alert')+'Preencha o funcionamento básico: ele é a base de todos os feitiços desta técnica.</p>'),'techbasics');
+    (t.basics?'':'<p class="techwarn">'+icon('alert')+'Preencha o funcionamento básico: ele é a base de todos os feitiços desta técnica.</p>')+
+    button('techremove',icon('trash')+'Remover esta técnica','btn small quiet',t.id),'techbasics');
   const spells=spellsPanel(a,t,soul);
-  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="booklayout"><div class="col">'+basics+nums+'</div><div class="col">'+spells+'</div></div>';
+  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n)+basics+spells+'</div>';
 }
 function spellForm(id,requestedKind='active'){
   const a=c(),found=id?locateSpell(a,id):null;

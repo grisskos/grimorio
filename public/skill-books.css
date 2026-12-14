@@ -1,0 +1,38 @@
+.skill-book{display:grid;gap:16px;min-width:0}
+.skill-book-hero{--book-color:#e45463;--book-accent:color-mix(in srgb,var(--book-color) 74%,var(--ink));overflow:hidden;border:1px solid var(--line);border-radius:var(--r-panel,10px);background:var(--white);min-width:0}
+.skill-book-banner{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;overflow:hidden;padding:clamp(16px,3.2vw,32px);border-bottom:1px solid var(--line);background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--book-color) 16%,transparent),transparent 72%)}
+.skill-book-banner::after{content:"";position:absolute;inset:0 0 0 auto;width:min(45%,390px);z-index:-1;pointer-events:none;background:repeating-linear-gradient(130deg,transparent 0 25px,color-mix(in srgb,var(--book-color) 12%,transparent) 26px,transparent 27px 44px);mask-image:linear-gradient(90deg,transparent,#000)}
+.skill-book-mark{width:clamp(47px,6.2vw,77px);aspect-ratio:1;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--book-color) 52%,var(--line));border-radius:24%;background:color-mix(in srgb,var(--book-color) 12%,var(--white));color:var(--book-accent)}
+.skill-book-mark .ico{width:51%;height:51%;stroke-width:1.45}
+.skill-book-label{color:var(--book-accent);font:700 .76rem var(--session-ui);letter-spacing:.10em;text-transform:uppercase;margin-bottom:5px}
+.skill-book-identity h2{font:700 clamp(25px,4.6vw,52px)/1.04 var(--character-name);letter-spacing:-.035em;color:var(--ink);overflow-wrap:anywhere}
+.skill-book-quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px dotted var(--line-strong,var(--line));background:var(--white);color:var(--ink-2);padding:7px 10px;font-family:var(--session-ui);font-size:.86rem}
+.skill-book-quiet:hover{border-color:var(--book-accent,var(--ink-2));background:var(--input)}
+.skill-book-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));margin:0;padding:4px 18px;gap:0 18px}
+.skill-book-metrics>div{min-width:0;padding:12px 0;border-bottom:1px solid var(--line)}
+.skill-book-metrics dt,.skill-book-capacity>span{color:var(--ink-2);font:.86rem var(--session-ui)}
+.skill-book-metrics dd{margin:3px 0 0;color:var(--ink);font:700 clamp(20px,3vw,31px)/1.15 var(--display);overflow-wrap:anywhere}
+.skill-book-metrics dd>:is(span,button){vertical-align:middle;margin-left:5px}
+.skill-book-capacity{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:12px 18px 4px}
+.skill-book-capacity strong{font:700 22px/1 var(--display)}
+.skill-book-capacity small{font-weight:500;color:var(--ink-2)}
+.skill-book-capacity progress{grid-column:1/-1;width:100%;height:7px;accent-color:var(--book-accent,#e45463);border:0;border-radius:99px;overflow:hidden;background:var(--line)}
+.skill-book-capacity progress::-webkit-progress-bar{background:var(--line)}
+.skill-book-capacity progress::-webkit-progress-value{background:var(--book-accent,#e45463);border-radius:99px}
+.skill-book-capacity progress::-moz-progress-bar{background:var(--book-accent,#e45463);border-radius:99px}
+.skill-book-disclosure>summary{list-style:none;display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700}
+.skill-book-disclosure>summary::-webkit-details-marker{display:none}
+.skill-book-expand{display:inline-grid;place-items:center;width:27px;height:27px;flex:none;border:1px dotted var(--ink-2);border-radius:5px;color:var(--ink-2)}
+.skill-book-expand .ico{width:14px;height:14px}
+.skill-book-expand .ico:last-child,details[open]>summary .skill-book-expand .ico:first-child{display:none}
+details[open]>summary .skill-book-expand .ico:last-child{display:block}
+.skill-book-note,.skill-book-prose{margin:12px 18px 0;padding:10px 0 13px;border-top:1px solid var(--line)}
+.skill-book-note .sectionhint{margin:8px 0 0}
+.skill-book-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:4px 0 0;font-family:var(--session-ui)}
+.skill-book-disclosure :focus-visible,.skill-book-quiet:focus-visible{outline-offset:3px}
+@media(max-width:620px){
+  .skill-book-banner{gap:10px;padding:15px}
+  .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}
+  .skill-book-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:14px;gap:0 12px}
+  .skill-book-capacity,.skill-book-note,.skill-book-prose{margin-inline:14px}
+}
