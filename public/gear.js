@@ -9,6 +9,38 @@ const findAccessory=name=>Equip.accessories.find(w=>w.name===name);
 const damageTypeName=code=>({'Ct':'Cortante','Pf':'Perfurante','Im':'Impacto','Ct e Pf':'Cortante e Perfurante'}[code]||code||'');
 const catLabel={corpo:'corpo a corpo',distancia:'à distância',arremesso:'de arremesso'};
 let gearDraftType='arma';
+const initialGearDrafts=new WeakMap();
+function catalogGearSlots(x){
+  if(x.type==='arma')return findWeapon(x.base)?.slots;
+  if(x.type==='armadura')return Equip.uniforms[x.mod||'comum']?.slots;
+  if(x.type==='escudo')return Equip.shields[x.shield||'leve']?.slots;
+}
+function gearSlotsCustom(x){
+  const standard=catalogGearSlots(x);
+  return x.slotsCustom===true||standard==null||Number(x.slots??1)!==standard;
+}
+function gearSlotsField(x,fallback){
+  const standard=catalogGearSlots(x);
+  const slots=x.slots??(x.id?1:standard??fallback);
+  return '<div class="arsenal-slot-field">'+field(x.type==='artifact'?'Espaços ocupados':'Espaços por unidade','slots',slots,'number','min="0" max="999" step="0.5" required aria-describedby="gear-slot-mode"')+
+    '<div class="arsenal-slot-mode"><small id="gear-slot-mode" role="status"></small>'+
+    '<button type="button" class="skill-book-quiet" data-act="gearslotsreset" hidden>Restaurar padrão</button></div></div>';
+}
+function gearLoadPreview(f,applyStandard=false){
+  const {slots,qty,carried,base,mod,shield}=f.elements;
+  const standard=catalogGearSlots({type:f.dataset.type,base:base?.value,mod:mod?.value,shield:shield?.value});
+  const custom=f.dataset.slotsCustom==='1';
+  if(applyStandard&&!custom)slots.value=standard??1;
+  f.querySelector('#gear-slot-mode').textContent=standard==null?'Carga manual':custom?'Personalizada · padrão '+fmt(standard):'Automática · catálogo';
+  f.querySelector('[data-act="gearslotsreset"]').hidden=standard==null||!custom;
+  const preview=f.querySelector('[data-gear-load-preview]');
+  if(!slots.validity.valid||!qty.validity.valid){preview.textContent='';return}
+  const a=c(),draft={slots:Number(slots.value),qty:Number(qty.value),carried:carried.checked};
+  const load=inventory({...a,gear:[...(a.gear||[]).filter(x=>!f.dataset.id||x.id!==f.dataset.id),draft]});
+  const status=load.used>load.max?'Acima do máximo':load.overloaded?'Sobrecarregado':'Dentro do limite';
+  preview.textContent='Carga prevista · '+fmt(load.used)+' / '+fmt(load.limit)+' espaços normais · '+status;
+  preview.dataset.load=load.used>load.max?'over':load.overloaded?'heavy':'normal';
+}
 function weaponGrip(w,grip){const parts=String(w?.damage||'').split('/');return grip==='2'&&parts[1]?parts[1]:parts[0]}
 function weaponDefaultAttr(a,w){
   if(!w)return 'FOR';if(w.cat==='distancia')return 'DES';
@@ -36,7 +68,7 @@ const armorText=x=>x?.protection==='rd'&&(!x.mod||x.mod==='comum')?'Sem bônus d
 const enchantText=(e,x)=>e.name==='Blindado'&&x.protection==='rd'?'+2 na RD da armadura.':e.text;
 function uniqueRow(u={}){return '<div class="uniquerow"><div class="uniquehead"><span class="micro">Encantamento único</span>'+button('gearuniqueremove','Remover','tinytext')+'</div><input name="uname" maxlength="80" placeholder="Nome (opcional)" value="'+esc(u.name||'')+'"><textarea name="utext" maxlength="2000" placeholder="Efeito do encantamento">'+esc(u.text||'')+'</textarea></div>'}
 function uniqueBox(x){return '<fieldset class="uniquebox"><legend>Encantamentos únicos (homebrew)</legend><div id="uniquelist">'+(x.unique||[]).map(uniqueRow).join('')+'</div>'+button('gearunique',icon('plus')+'Encantamento único','btn')+'</fieldset>'}
-function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+(x.type==='artifact'?'<input type="hidden" name="qty" value="1">':field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required'))+field(x.type==='artifact'?'Espaços ocupados':'Espaços por unidade','slots',x.slots??slots??1,'number','min="0" max="999" step="0.5" required')+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><label>'+(x.type==='artifact'?'Descrição':'Anotações')+'<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+
+function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+(x.type==='artifact'?'<input type="hidden" name="qty" value="1">':field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required'))+gearSlotsField(x,slots??1)+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><p class="sectionhint arsenal-load-preview" data-gear-load-preview role="status"></p><label>'+(x.type==='artifact'?'Descrição':'Anotações')+'<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+
   '<div data-gear-mod-editor'+(gearCanTheme(x)||gearModifiers(x).length?'':' hidden')+'>'+gearModifierEditor(c(),x)+'</div><p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
 function gearFields(a,type,x){
   x={...x,type};
@@ -56,20 +88,20 @@ function gearFields(a,type,x){
       '<label class="carrycheck"><input type="checkbox" name="trained" '+(x.trained?'checked':'')+'> Treinado com esta arma</label>'+
       '<label class="carrycheck"><input type="checkbox" name="showAttack" '+(x.showAttack!==false?'checked':'')+'> Mostrar na aba Ataques</label>'+
       '<fieldset><legend>Propriedades extras</legend><div class="propchecks" id="propchecks"></div>'+field('Outras propriedades','extraText',x.extraText||'','text','maxlength="200" placeholder="Ex.: Mortal d8, Pesada [14], Modular Pf"')+'</fieldset>'+
-      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,w?.slots??1);
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,1);
   }
   if(type==='armadura'){
     return '<div class="fgrid"><label>Proteção<select name="protection">'+optionList([['ca','Uniforme (Defesa)'],['rd','Armadura (RD)']],x.protection||'ca')+'</select></label>'+
       '<label>Revestimento<select name="mod">'+armorOptions(x)+'</select></label></div><div id="gearinfo" class="gearinfo"></div>'+
       field('Nome','name',x.name||armorDefaultName(x.protection,x.mod),'text','required maxlength="100"')+
       '<label class="carrycheck"><input type="checkbox" name="equipped" '+(x.equipped!==false?'checked':'')+'> Vestindo</label>'+
-      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,(Equip.uniforms[x.mod]||Equip.uniforms.comum).slots);
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,1);
   }
   if(type==='escudo'){
     return '<label>Escudo<select name="shield">'+optionList(Object.entries(Equip.shields).map(([k,s])=>[k,s.name+' · RD '+s.rd]),x.shield||'leve')+'</select></label><div id="gearinfo" class="gearinfo"></div>'+
       field('Nome','name',x.name||'','text','required maxlength="100"')+
       '<label class="carrycheck"><input type="checkbox" name="equipped" '+(x.equipped!==false?'checked':'')+'> Empunhando (conta RD e penalidade)</label>'+
-      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,2);
+      gradeField(x)+'<fieldset id="enchbox" class="enchbox"></fieldset>'+uniqueBox(x)+commonBottom(x,1);
   }
   if(type==='acessorio'){
     const costs=[1,2,3,4];
@@ -83,7 +115,11 @@ function gearForm(id){
   const a=c(),x=(a.gear||[]).find(o=>o.id===id),type=x?typeOf(x):gearDraftType;
   if(x&&gearDestroyed(x))return;
   openModal(x?'Editar '+x.name:'Adicionar equipamento',(x?'':'<div class="cattabs geartabs" role="tablist" aria-label="Tipo de equipamento">'+gearTypes.map(([k,l])=>'<button type="button" role="tab" class="cattab" data-act="geartype" data-v="'+k+'" aria-selected="'+(k===type)+'">'+l+'</button>').join('')+'</div>')+'<form class="form" id="gearform" data-id="'+esc(x?.id||'')+'" data-type="'+type+'">'+gearFields(a,type,x||{})+'</form>');
-  const f=$('#gearform');f.dataset.base=x?.base||'';gearSync(f,'',x);watchGearImages(f);
+  const f=$('#gearform');f.dataset.base=x?.base||'';
+  f.dataset.slotsCustom=x&&gearSlotsCustom(x)?'1':'';
+  gearSync(f,'',x);gearLoadPreview(f);
+  initialGearDrafts.set(f,gearFormSnapshot(f));
+  watchGearImages(f);
 }
 function gearDraft(f){
   const fd=new FormData(f),d=Object.fromEntries(fd),el=f.elements;
@@ -92,6 +128,7 @@ function gearDraft(f){
   for(const k of ['trained','showAttack','equipped','carried'])d[k]=!!el[k]?.checked;
   return d;
 }
+const gearFormSnapshot=f=>JSON.stringify([gearDraft(f),f.dataset.slotsCustom]);
 function draftToItem(d,type){
   const item={type,name:String(d.name||'').trim(),qty:type==='consumivel'?Number(d.qty):Number(d.qty)||1,slots:Number(d.slots),carried:d.carried,description:String(d.description||'').trim()};
   if(type==='arma'){const w=findWeapon(d.base);Object.assign(item,{base:w?w.name:'',grip:d.grip||'1',damage:String(d.damage||'').trim(),dmgType:d.dmgType,levels:clamp(Math.trunc(Number(d.levels)||0),-6,12),crit:clamp(Math.trunc(Number(d.crit)||20),2,20),attr:d.attr==='DES'?'DES':'FOR',trained:d.trained,showAttack:d.showAttack,extraProps:d.xprop,extraText:String(d.extraText||'').trim(),grade:d.grade,enchant:d.enchant,unique:d.unique})}
@@ -174,7 +211,7 @@ function gearSync(f,changed,original){
       if(w){
         if(!d.name.trim()||d.name===prev?.name)el.name.value=w.name;
         el.grip.value=w.props.includes('Duas Mãos')?'2':'1';el.damage.value=weaponGrip(w,el.grip.value);
-        el.dmgType.value=damageTypeName(w.type)||'Cortante';el.crit.value=w.crit;el.slots.value=w.slots;el.attr.value=weaponDefaultAttr(a,w);
+        el.dmgType.value=damageTypeName(w.type)||'Cortante';el.crit.value=w.crit;el.attr.value=weaponDefaultAttr(a,w);
       }
       f.dataset.base=w?w.name:'';
     }
@@ -191,7 +228,6 @@ function gearSync(f,changed,original){
   }
   if(type==='armadura'){
     const u=Equip.uniforms[d.mod]||Equip.uniforms.comum;
-    if(baseChanged)el.slots.value=u.slots;
     if(changed==='protection')el.mod.innerHTML=armorOptions(d);
     if(baseChanged||changed==='protection'){
       const names=['ca','rd'].flatMap(kind=>Object.keys(Equip.uniforms).map(mod=>armorDefaultName(kind,mod)));
@@ -202,7 +238,7 @@ function gearSync(f,changed,original){
   if(type==='escudo'){
     const s=Equip.shields[d.shield]||Equip.shields.leve;
     if(baseChanged||!d.name.trim()){const names=Object.values(Equip.shields).map(o=>o.name);if(!d.name.trim()||names.includes(d.name))el.name.value=s.name}
-    $('#gearinfo').innerHTML='<div class="infostats"><span>RD <b>'+s.rd+'</b></span><span>Penalidade <b>'+(s.pen?'−'+s.pen+' em Destreza':'nenhuma')+'</b></span><span>Dano <b>'+s.damage+' Im</b></span><span>Custo <b>'+s.cost+'</b></span></div><p class="sectionhint">'+esc(s.text)+' Atacando com o escudo, ele deixa de dar RD até o seu próximo turno. Livro, p. 141.</p>';
+    $('#gearinfo').innerHTML='<div class="infostats"><span>RD <b>'+s.rd+'</b></span><span>Penalidade <b>'+(s.pen?'−'+s.pen+' em Destreza':'nenhuma')+'</b></span><span>Dano <b>'+s.damage+' Im</b></span><span>Espaços <b>'+s.slots+'</b></span><span>Custo <b>'+s.cost+'</b></span></div><p class="sectionhint">'+esc(s.text)+' Atacando com o escudo, ele deixa de dar RD até o seu próximo turno. Livro, p. 141.</p>';
   }
   if(type==='acessorio'){
     const o=findAccessory(d.base),prev=findAccessory(f.dataset.base);
@@ -213,12 +249,32 @@ function gearSync(f,changed,original){
   }
   if(type==='armadura'||type==='escudo')renderEnchants(f,type,draftToItem(d,type),original);
 }
-document.addEventListener('change',e=>{const f=e.target.form;if(f?.id!=='gearform')return;gearSync(f,e.target.name)});
-document.addEventListener('input',e=>{const f=e.target.form;if(f?.id!=='gearform'||!['damage','levels','crit','extraText','name'].includes(e.target.name))return;
+document.addEventListener('change',e=>{
+  const {form:f,name}=e.target;if(f?.id!=='gearform')return;
+  gearSync(f,name);
+  if(['base','mod','shield','protection'].includes(name))gearLoadPreview(f,f.dataset.type!=='acessorio');
+  if(name==='carried')gearLoadPreview(f);
+});
+document.addEventListener('input',e=>{const {form:f,name}=e.target;if(f?.id!=='gearform')return;
+  if(name==='slots')f.dataset.slotsCustom='1';
+  if(name==='slots'||name==='qty')gearLoadPreview(f);
+  if(!['damage','levels','crit','extraText','name'].includes(name))return;
   if(f.dataset.type==='arma'){const a=c(),item=draftToItem(gearDraft(f),'arma'),st=weaponStats(a,item);$('#gearpreview').innerHTML='<b>Dano final:</b> '+esc(damageLine(a,item,st))+' · <b>Crítico:</b> '+st.crit+(st.fatal?' (Fatal d'+st.fatal+')':'')+(st.mortal?' (Mortal d'+st.mortal+')':'')+(st.hit?' · <b>Acerto:</b> +'+st.hit:'')}});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,a=c();
-  if(act==='geartype'){gearDraftType=b.dataset.v;document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));const f=$('#gearform');releaseGearImage(f);f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});gearSync(f,'');f.elements.name?.focus()}
+  if(act==='geartype'){
+    const f=$('#gearform');if(!f||f.dataset.type===b.dataset.v)return;
+    const custom=f.dataset.slotsCustom==='1',slots=f.elements.slots.value;
+    gearDraftType=b.dataset.v;
+    document.querySelectorAll('.geartabs .cattab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.v===gearDraftType)));
+    releaseGearImage(f);f.dataset.type=gearDraftType;f.dataset.base='';f.innerHTML=gearFields(a,gearDraftType,{});
+    if(custom)f.elements.slots.value=slots;
+    gearSync(f,'');gearLoadPreview(f);f.elements.name?.focus();
+  }
+  if(act==='gearslotsreset'){
+    const f=b.form;if(!f||b.hidden)return;
+    f.dataset.slotsCustom='';gearLoadPreview(f,true);f.elements.slots.focus();
+  }
   if(act==='gearunique'){$('#uniquelist').insertAdjacentHTML('beforeend',uniqueRow());$('#uniquelist').lastElementChild.querySelector('textarea').focus()}
   if(act==='gearuniqueremove')b.closest('.uniquerow').remove();
   if(act==='gearqty'){
@@ -256,7 +312,9 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',async e=>{
   const f=e.target;if(f.id!=='gearform')return;e.preventDefault();
   const artwork=gearImageDrafts.get(f);if(artwork?.pending||f.dataset.saving)return;
+  if(f.dataset.id&&!artwork?.blob&&!artwork?.clear&&initialGearDrafts.get(f)===gearFormSnapshot(f)){dialog.close();return}
   const a=c(),type=f.dataset.type,draft=gearDraft(f),item=draftToItem(draft,type);
+  if(f.dataset.slotsCustom==='1'&&catalogGearSlots(item)!=null)item.slotsCustom=true;
   if(!item.name){$('#gearerror').textContent='Dê um nome ao item.';return}
   if(type==='arma'&&item.damage&&!Equip.parseDice(item.damage)){$('#gearerror').textContent='Use um dano como 1d8, 2d6 ou 1d12 + 1d4.';return}
   if(type==='arma'){
@@ -287,7 +345,10 @@ document.addEventListener('submit',async e=>{
     if(c()!==a||!f.isConnected||!dialog.open)return;
   }else if(artwork?.clear)item.gearImage=null;
   if(item.equipped&&(type==='armadura'||type==='escudo'))for(const o of rows)if(o!==existing&&o.type===type)o.equipped=false;
-  if(existing)Object.assign(existing,item);else rows.push({...item,id:uid()});
+  if(existing){
+    if(item.slotsCustom!==true)delete existing.slotsCustom;
+    Object.assign(existing,item);
+  }else rows.push({...item,id:uid()});
   a.gear=rows;if(item.gearMods||existing?.gearMods)reconcile(a);save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
 });
 // Lista do inventário
@@ -347,7 +408,8 @@ function enchantList(a,type,x){
 }
 function gearLoadIndicators(x){
   const qty=x.qty??1,slots=x.slots??1;
-  return [['Carga',fmt(Number(qty)*Number(slots))+' esp.',fmt(Number(qty))+' un. · '+fmt(Number(slots))+' esp. por unidade']];
+  const mode=catalogGearSlots(x)==null?'':gearSlotsCustom(x)?' · Personalizada':' · Automática';
+  return [['Carga',fmt(Number(qty)*Number(slots))+' esp.',fmt(Number(qty))+' un. · '+fmt(Number(slots))+' esp. por unidade'+mode]];
 }
 function gearDetail(a,x,actions=''){
   const t=typeOf(x),load=gearLoadIndicators(x),note=gearTextSection(t==='artifact'?'Descrição':'Anotações',x.description,'arsenal-narrative');

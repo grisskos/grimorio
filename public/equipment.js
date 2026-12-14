@@ -120,11 +120,12 @@
     robusto:{name:'Revestimento Robusto',def:6,pen:4,cost:3,slots:4,text:'Placas fortes e peças como coletes, com peso de armadura.'},
     medida:{name:'Sob Medida',def:1,pen:0,cost:2,slots:0,text:'Feito para o corpo do feiticeiro: +2 em Acrobacia e Furtividade.'}
   };
+  // Os escudos ocupam dois espaços pela regra de carregamento (p. 129).
   const shields = {
-    pequeno:{name:'Escudo Pequeno',damage:'1d3',rd:2,pen:0,cost:2,text:'Preso ao braço, deixa a mão livre.'},
-    leve:{name:'Escudo Leve',damage:'1d4',rd:2,pen:1,cost:1,text:'Leve e bom contra golpes simples.'},
-    medio:{name:'Escudo Médio',damage:'1d6',rd:4,pen:2,cost:2,text:'Equilibra defesa e agilidade.'},
-    pesado:{name:'Escudo Pesado',damage:'1d8',rd:6,pen:4,cost:3,text:'Cobre boa parte do corpo, mas é difícil de manejar.'}
+    pequeno:{name:'Escudo Pequeno',damage:'1d3',rd:2,pen:0,cost:2,slots:2,text:'Preso ao braço, deixa a mão livre.'},
+    leve:{name:'Escudo Leve',damage:'1d4',rd:2,pen:1,cost:1,slots:2,text:'Leve e bom contra golpes simples.'},
+    medio:{name:'Escudo Médio',damage:'1d6',rd:4,pen:2,cost:2,slots:2,text:'Equilibra defesa e agilidade.'},
+    pesado:{name:'Escudo Pesado',damage:'1d8',rd:6,pen:4,cost:3,slots:2,text:'Cobre boa parte do corpo, mas é difícil de manejar.'}
   };
   const A = (name, cost, page, text) => ({name, cost, page, text});
   const accessories = [

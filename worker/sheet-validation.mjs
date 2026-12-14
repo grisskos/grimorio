@@ -141,7 +141,7 @@ const registryPublicFields={fullName:textUpTo(150),alias:textUpTo(120),age:textU
     photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
     events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)};
 const registryPublicShape=fields(registryPublicFields);
-const validGear=list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost,
+const validGear=list(value=>fields({...entry, qty:number, slots:number, slotsCustom:value=>typeof value==='boolean', levels:number, crit:number, peCost:rollCost,
   protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable,
   gearImage:validGearImage,gearColor:themeColor,gearHistory:textUpTo(6000),gearOrigin:textUpTo(1000),favorite:value=>typeof value==='boolean',
   gearModes:validGearModes,gearMods:validGearMods})(value)&&validArtifact(value)&&

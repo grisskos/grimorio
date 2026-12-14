@@ -1559,6 +1559,47 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('carga oficial usa as tabelas de armas e a regra de uniformes e escudos da página 129',()=>{
+  const {run}=app();
+  assert.equal(run("catalogGearSlots({type:'arma',base:'Manoplas'})"),1);
+  assert.equal(run("catalogGearSlots({type:'arma',base:'Espada Colossal'})"),4);
+  assert.equal(run("catalogGearSlots({type:'arma',base:'Arma autoral'})"),undefined);
+  assert.equal(run("Object.keys(Equip.uniforms).map(mod=>catalogGearSlots({type:'armadura',mod})).join()"),'0,0,2,4,0');
+  assert.equal(run("Object.keys(Equip.shields).map(shield=>catalogGearSlots({type:'escudo',shield})).join()"),'2,2,2,2');
+  assert.equal(run("catalogGearSlots({type:'artifact'})"),undefined);
+});
+
+test('prévia de carga respeita quantidade, zero personalizado e registros legados',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh(),legacy={id:'antiga',type:'arma',base:'Adaga',slots:'2.5',qty:3};
+    actor.gear=[legacy,{id:'escudo',type:'escudo',shield:'leve',qty:1}];
+    state={sheets:[actor],active:actor.id};
+    const parts={'#gear-slot-mode':{},'[data-act="gearslotsreset"]':{},'[data-gear-load-preview]':{dataset:{}}};
+    const form={dataset:{id:legacy.id,type:'arma',slotsCustom:'1'},querySelector:key=>parts[key],elements:{
+      slots:{value:'2.5',validity:{valid:true}},qty:{value:'3',validity:{valid:true}},base:{value:'Espada Colossal'},carried:{checked:true}
+    }};
+  `);
+  assert.equal(run('inventory(actor).used'),8.5);
+  assert.equal(run('inventory(actor).overloaded'),true);
+  assert.equal(run('gearSlotsCustom(legacy)'),true);
+  assert.equal(run('gearSlotsCustom(actor.gear[1])'),true);
+  assert.match(run("gearSlotsField(actor.gear[1],2)"),/name="slots" value="1"/);
+  run('gearLoadPreview(form,true)');
+  assert.equal(run('form.elements.slots.value'),'2.5');
+  assert.match(run("parts['[data-gear-load-preview]'].textContent"),/8,5 \/ 8.*Sobrecarregado/);
+  run("form.elements.slots.value='0';gearLoadPreview(form)");
+  assert.match(run("parts['[data-gear-load-preview]'].textContent"),/1 \/ 8.*Dentro do limite/);
+  assert.equal(run('gearSlotsCustom({...legacy,slots:1,slotsCustom:true})'),true);
+  run("form.dataset.slotsCustom='';gearLoadPreview(form,true)");
+  assert.equal(run('form.elements.slots.value'),4);
+  assert.match(run("parts['[data-gear-load-preview]'].textContent"),/13 \/ 8.*Sobrecarregado/);
+  run("form.elements.qty.value='4';gearLoadPreview(form)");
+  assert.match(run("parts['[data-gear-load-preview]'].textContent"),/17 \/ 8.*Acima do máximo/);
+  assert.equal(run('legacy.slots'),'2.5');
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+});
+
 test('artefatos suportam registros livres, bônus condicionais e cinco excessos sem alterar a carga',()=>{
   const a=app();
   a.run(`

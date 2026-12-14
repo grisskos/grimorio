@@ -180,6 +180,11 @@ html[data-theme=dark] .arsenal-item{
 .arsenal-mod-list li{min-width:0;padding:8px 10px;border:1px solid var(--gear-line);border-radius:6px;background:var(--gear-inset);overflow-wrap:anywhere}
 .arsenal-mod-list span{display:block;font-size:.83rem;color:var(--gear-muted)}
 .arsenal-usage-editor{margin-top:9px}
+.arsenal-slot-field{min-width:0;display:grid;gap:5px}
+.arsenal-slot-mode{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;color:var(--ink-2)}
+.arsenal-slot-mode .skill-book-quiet{padding:4px 7px;font-size:.76rem}
+.arsenal-load-preview[data-load=heavy]{color:var(--ofuda-d)}
+.arsenal-load-preview[data-load=over]{color:var(--blood-d)}
 .arsenal-counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px;margin-top:7px}
 .arsenal-artifact-rules,.arsenal-artifact-trackers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px;align-items:start}
 .arsenal-artifact-rules>.arsenal-prose{padding:10px 11px;border:1px solid var(--gear-line);border-radius:7px;background:var(--gear-inset)}
