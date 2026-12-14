@@ -134,10 +134,36 @@ function registryPaper(a,tab,interactive=true,id='registry-title'){
     registryHeader(a,campaign,brand,registryTabs[tab]?.[1],id)+registryAnnex(a,tab,interactive)+registryFooter(campaign,brand,a.registry||{})+'</article>';
 }
 
+function registryPrintControls(tab){
+  const active=Object.hasOwn(registryTabs,tab)?tab:'identity';
+  const choices=Object.fromEntries([...Object.entries(registryTabs).map(([key,[label]])=>[key,label]),['all','Registro completo']]);
+  return '<div class="registry-print-controls"><label><span class="sr-only">Documento para impressão</span><select id="registry-print-scope">'+
+    registryOptions(choices,active)+'</select></label>'+button('registryprint','Imprimir / PDF','btn')+'</div>';
+}
+
+function registryPrintHtml(markup){
+  if($('#registry-print'))return;
+  const output=document.createElement('div');
+  output.id='registry-print';output.innerHTML=markup;document.body.append(output);
+  document.body.classList.add('registry-printing');
+  const cleanup=()=>{output.remove();document.body.classList.remove('registry-printing')};
+  window.addEventListener('afterprint',cleanup,{once:true});
+  try{window.print()}catch{window.removeEventListener('afterprint',cleanup);cleanup();notify('Não foi possível abrir a impressão.')}
+}
+
+async function printPublicRegistry(a,scope){
+  const pages=scope==='all'?Object.keys(registryTabs):[scope];
+  if(!pages.every(page=>Object.hasOwn(registryTabs,page)))return;
+  const view=registryView(a);
+  if(pages.includes('links')&&registryNeedsDirectory(a)&&!view.directory)await loadRegistryDirectory(a);
+  if(registryActiveView!==view||c()?.id!==a.id||characterPage()!=='Registro')return;
+  registryPrintHtml(pages.map(page=>registryPaper(c(),page,false,'registry-print-title-'+page)).join(''));
+}
+
 function renderRegistry(a){
   const {tab}=registryView(a),brand=registryBrand(sheetCampaign(a));
   $('#main').innerHTML='<div class="registry-page" style="--reg-brand:'+brand.color+'"><nav class="registry-tools" aria-label="Controles do Registro">'+
-    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
+    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+registryPrintControls(tab)+'</nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
     Object.entries(registryTabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
     '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';
   if(tab==='links'&&registryNeedsDirectory(a))void loadRegistryDirectory(a);
@@ -167,6 +193,7 @@ document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-act]'),a=c();
   if(!btn?.dataset.act?.startsWith('registry')||!a||characterPage()!=='Registro')return;
   if(btn.dataset.act==='registryedit')registryForm(a,btn.dataset.v||'identity');
+  if(btn.dataset.act==='registryprint')void printPublicRegistry(a,$('#registry-print-scope')?.value||'identity');
   if(btn.dataset.act==='registrystatus'&&canEditRegistryStatus()){
     openModal('Situação cadastral','<form id="registrystatusform" class="form" data-sheet="'+esc(a.id)+'"><label>Situação<select name="status">'+
       registryOptions({'':'Sem carimbo',...registryStatuses},a.registry?.status||'')+'</select></label>'+

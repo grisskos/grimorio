@@ -40,7 +40,10 @@
 }
 
 .registry-page { width: min(100%, 970px); margin: 22px auto 42px }
-.registry-tools { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 14px }
+.registry-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px }
+.registry-print-controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap }
+.registry-print-controls select { max-width: 100% }
+#registry-print { display: none }
 .registry-tabs { display: flex; flex-wrap: wrap; gap: 5px; align-items: end; padding-inline: 7px; margin-bottom: -1px }
 .registry-tab { border: 1px solid var(--reg-line,#c8c5be); border-radius: 6px 6px 0 0; padding: 8px clamp(10px, 2vw, 18px); color: #3d3732; background: #e6e2d9; font: 700 14px/1.3 'Courier Prime','Courier New',monospace }
 .registry-tab:hover { background: #f0eee9 }
@@ -209,4 +212,26 @@
   .registry-note dt:not(:first-child) { margin-top: 0 }
   .registry-note dd { padding: 0 }
   .registry-seal { width: 42px; height: 42px }
+}
+
+@page registry {
+  size: A4;
+  margin: 16mm 15mm 19mm;
+  @bottom-center { content: counter(page) ' / ' counter(pages); font: 9pt 'Courier Prime','Courier New',monospace; color: #4f4c47 }
+}
+@media print {
+  body.registry-printing > :not(#registry-print), body:has(> #main .registry-page):not(.registry-printing) > :not(#main) { display: none !important }
+  body.registry-printing > #registry-print { display: block }
+  body:has(> #main .registry-page) > #main, .registry-page { width: auto; max-width: none; margin: 0; padding: 0 }
+  .registry-tools, .registry-tabs, .registry-section-tools, .registry-quiet, .registry-row-actions { display: none !important }
+  .registry-paper { page: registry; margin: 0; padding: 0; border: 0; box-shadow: none; border-radius: 0; background: #fff; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+  #registry-print .registry-paper + .registry-paper { break-before: page }
+  .registry-paper :is(h1,h2,h3,h4,dt) { break-after: avoid }
+  .registry-paper :is(.registry-header,.registry-photo,.registry-footer,.registry-data-lines > div,.registry-event-header,.registry-bond h3) { break-inside: avoid }
+  .registry-paper :is(p,blockquote,li) { widows: 3; orphans: 3 }
+  .registry-grid { grid-template-columns: minmax(0,1fr) 38mm }
+  .registry-profile { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .registry-photo { max-width: 38mm; transform: none }
+  .registry-header h1 { font-size: 42pt }
+  .registry-footer .registry-autograph { font-size: 33pt }
 }
