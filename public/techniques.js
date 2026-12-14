@@ -193,14 +193,17 @@ function renderTechniquePage(a){
     return;
   }
   const soul=soulState(a);
-  const basics=panel(title('scroll','Funcionamento básico')+
-    '<div class="fgrid techhead"><label>Nome da técnica<input id="techname" maxlength="80" value="'+esc(t.name)+'" placeholder="Ex.: Boneco de Palha"></label><label>Atributo da técnica<select id="techattr">'+Object.entries(Rules.attrs).map(([k,v])=>'<option value="'+k+'" '+(k===n.attr?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div>'+
-    '<label class="fieldlabel" for="techbasics">O que a técnica faz</label><textarea id="techbasics" rows="10" maxlength="8000" placeholder="Primeiro a parte narrativa: o conceito e a dinâmica da técnica. Depois, se precisar, a parte mecânica: itens que vêm com ela, benefícios simples e limitações.">'+esc(t.basics||'')+'</textarea>'+
-    '<p class="sectionhint">Os feitiços não podem fugir do que está aqui (p. 197). Benefícios do funcionamento básico devem ser simples e combinar com a técnica; limitações podem fortalecer os benefícios (p. 198).</p>'+
-    (t.basics?'':'<p class="techwarn">'+icon('alert')+'Preencha o funcionamento básico: ele é a base de todos os feitiços desta técnica.</p>')+
-    button('techremove',icon('trash')+'Remover esta técnica','btn small quiet',t.id),'techbasics');
-  const spells=spellsPanel(a,t,soul);
-  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n)+basics+spells+'</div>';
+  const actions=button('techedit',icon('edit')+'Editar técnica','skill-book-quiet',t.id);
+  $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n,{actions})+spellsPanel(a,t,soul)+'</div>';
+}
+function techniqueForm(a,t){
+  const attr=techAttr(a,t),name=t?.name||(!techList(a).length?a.technique:'')||'';
+  openModal(t?'Editar técnica':'Nova técnica','<form class="form" id="techform" data-id="'+esc(t?.id||'')+'">'+
+    '<div class="fgrid">'+field('Nome da técnica','name',name,'text','required maxlength="80" placeholder="Ex.: Boneco de Palha"')+
+    '<label>Atributo da técnica<select name="attr">'+Object.entries(Rules.attrs).map(([key,value])=>'<option value="'+key+'" '+(key===attr?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label></div>'+
+    '<label>Funcionamento básico<textarea name="basics" rows="5" maxlength="8000" placeholder="Conceito, benefícios e limitações da técnica">'+esc(t?.basics||'')+'</textarea></label>'+
+    '<p class="sectionhint">Os feitiços seguem o funcionamento básico (p. 197). Benefícios devem ser simples e combinar com a técnica. Limitações podem fortalecê-los (p. 198).</p>'+
+    '<div class="entryactions"><button class="add">Salvar técnica</button>'+(t?button('techremove',icon('trash')+'Remover técnica','skill-book-quiet',t.id):'')+'</div></form>');
 }
 function spellForm(id,requestedKind='active'){
   const a=c(),found=id?locateSpell(a,id):null;
@@ -238,23 +241,18 @@ document.addEventListener('change',e=>{
     hint.textContent=spellPricingHint(pricing);
     hint.hidden=!hint.textContent;
   }
-  if(e.target.id==='techattr'){const t=techActive(c());if(t){t.attr=e.target.value;techSave();render()}}
-});
-document.addEventListener('input',e=>{
-  const id=e.target.id;if(id!=='techbasics'&&id!=='techname')return;
-  const t=techActive(c());if(!t)return;
-  if(id==='techname'){t.name=e.target.value.slice(0,80);const tab=document.querySelector('.techtab[aria-selected=true] span');if(tab)tab.textContent=t.name||'Sem nome'}
-  else{t.basics=e.target.value.slice(0,8000);document.querySelector('.techwarn')?.remove()}
-  save();
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
   if(act==='techtab'){techTab=v;domainTabFor=null;render();focusSelectedTechTab()}
   if(act==='techdomain'&&a&&hasDomainTab(a)){selectDomainTab(a);render();focusSelectedTechTab()}
-  if(act==='technew'&&a&&!Rules.isRestricted(a)){const list=techList(a);if(list.length>=TECH_MAX){notify('Cada personagem pode ter até '+TECH_MAX+' técnicas.');return}
-    const t={id:uid(),name:list.length?'Nova técnica':(a.technique||'Nova técnica'),basics:'',attr:'',spells:[]};list.push(t);techTab=t.id;domainTabFor=null;techSave();
-    if(characterPage()!=='Técnica'){location.hash='tecnica/'+encodeURIComponent(a.id);return}
-    render();$('#techname')?.select()}
+  if(act==='technew'&&a&&!Rules.isRestricted(a)){
+    if(techList(a).length>=TECH_MAX){notify('Cada personagem pode ter até '+TECH_MAX+' técnicas.');return}
+    techniqueForm(a);
+  }
+  if(act==='techedit'&&a&&!Rules.isRestricted(a)){
+    const t=techList(a).find(x=>x.id===v);if(t)techniqueForm(a,t);
+  }
   if(act==='techremove'){const t=techList(a).find(x=>x.id===v);if(t)openModal('Remover técnica','<p>Remover '+esc(t.name||'esta técnica')+(t.spells?.length?' e os '+t.spells.length+' feitiços dela':'')+'? Isso não pode ser desfeito.</p><div class="entryactions">'+button('close','Voltar')+button('techconfirm','Remover técnica','add',t.id)+'</div>')}
   if(act==='techconfirm'){a.techniques=techList(a).filter(x=>x.id!==v);techTab=null;domainTabFor=null;techSave();dialog.close();render();notify('Técnica removida')}
   if(act==='spellnew'||act==='spelledit')spellForm(v);
@@ -283,6 +281,15 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();tabs[next].click();
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='techform'){
+    e.preventDefault();const a=c(),f=e.target;if(!a||Rules.isRestricted(a))return;
+    const d=Object.fromEntries(new FormData(f)),list=techList(a),old=list.find(t=>t.id===f.dataset.id);
+    const name=String(d.name||'').trim().slice(0,80);
+    if(!name||!Object.hasOwn(Rules.attrs,d.attr)||(f.dataset.id&&!old)||(!old&&list.length>=TECH_MAX))return;
+    const entry={name,attr:d.attr,basics:String(d.basics||'').trim().slice(0,8000)};
+    const t=old||{id:uid(),spells:[]};Object.assign(t,entry);if(!old)list.push(t);
+    techTab=t.id;domainTabFor=null;techSave();dialog.close();render();focusSelectedTechTab();return;
+  }
   const f=e.target;if(f.id!=='spellform')return;e.preventDefault();
   const a=c();if(Rules.isRestricted(a))return;
   const t=techList(a).find(item=>item.id===f.dataset.technique);if(!t)return;
