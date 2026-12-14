@@ -132,6 +132,23 @@
 .registry-empty { color: var(--reg-muted); font-style: italic; font-weight: 400 }
 .registry-history { margin-top: clamp(20px, 3.65vw, 41px); padding-top: 14px; border-top: 2px solid var(--reg-ink) }
 .registry-history h2 { font: 700 clamp(22px, 3vw, 32px)/1.15 var(--reg-type); margin-bottom: 10px }
+.registry-appendix { border-top: 1px solid var(--reg-line); padding-top: 14px; margin-top: 24px }
+.registry-paper .registry-appendix > h2 { font-size: clamp(20px, 3vw, 29px) }
+.registry-profile { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 22px; margin-top: 12px }
+.registry-profile > section { padding: 9px 0; border-top: 1px solid var(--reg-line) }
+.registry-profile h3 { font: 700 1em/1.35 var(--reg-type); color: var(--reg-accent); margin-bottom: 3px }
+.registry-profile p, .registry-quote blockquote { white-space: pre-wrap }
+.registry-wide { grid-column: 1/-1 }
+.registry-quote { border-inline-start: 3px solid var(--reg-accent); margin: 6px 0 0; padding: 12px 16px; background: var(--reg-note) }
+.registry-quote blockquote { margin: 0; font-size: 1.12em; font-style: italic }
+.registry-quote figcaption { margin-top: 5px; font-size: .77em; color: var(--reg-muted) }
+.registry-rich { max-width: 76ch; line-height: 1.7 }
+.registry-rich :is(h3,h4,p,blockquote,hr) { margin: 0 0 .85em }
+.registry-rich :is(h3,h4) { margin-top: 1em; font: 700 1.18em/1.2 var(--reg-type); color: var(--reg-accent) }
+.registry-rich h4 { font-size: 1.02em }
+.registry-rich blockquote { border-inline-start: 2px solid var(--reg-accent); padding-inline-start: 14px; font-style: italic }
+.registry-rich blockquote p:last-child { margin-bottom: 0 }
+.registry-rich hr { border: 0; border-top: 1px solid var(--reg-line) }
 .registry-footer {
   width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 15px;
   margin: clamp(25px, 4vw, 50px) 0 0; padding: 0; border: 0; color: inherit; font: inherit;
@@ -152,6 +169,7 @@
   }
   .registry-header { grid-template-columns: minmax(0, 1fr); gap: 12px }
   .registry-issue { border-inline-start: 0; border-top: 1px solid var(--reg-line); padding: 9px 0 0 }
+  .registry-profile { grid-template-columns: minmax(0, 1fr) }
   .registry-campaign { max-width: 100%; text-align: start }
   .registry-photo figcaption { font-size: 10px }
   .registry-photo { padding: 4px; transform: none }

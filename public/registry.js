@@ -2,7 +2,12 @@ const registryIdentityFields=[['fullName','Nome completo',150],['alias','Alcunha
   ['birthDate','Data de nascimento',100],['height','Altura',40],['weight','Peso',40],['affiliation','Afiliação',160],
   ['occupation','Ocupação',160],['grade','Grau de feiticeiro',100],['birthPlace','Local de nascimento',160],
   ['scars','Cicatrizes e marcas',2000,true],['appearance','Aparência física',6000,true]];
-const registryFields=[...registryIdentityFields,['fears','Medos',2000,true],['personality','Personalidade',2000,true],['story','História',12000,true]];
+const registryProfileFields=[['personality','Personalidade',6000,true],['fears','Medos',6000],['motivations','Motivações',6000],
+  ['goals','Objetivos',6000],['convictions','Convicções',6000],['ideals','Ideais',6000],['flaws','Defeitos',6000],
+  ['likes','Gostos',6000],['dislikes','Desgostos',6000],['habits','Hábitos e peculiaridades',6000],
+  ['vulnerabilities','Vulnerabilidades emocionais',6000],['quote','Frase característica',500,true]];
+const registryStoryFields=[['story','História',12000,true]];
+const registryFields=[...registryIdentityFields,...registryProfileFields.map(([key,label,max])=>[key,label,max,true]),...registryStoryFields];
 const registryPhotoFilters={bw:'Preto e branco',original:'Colorido original',sepia:'Sépia'};
 const registryDefaultColor='#962C25';
 const registryEmblems={grimorio:['Grimório',''],barreira:['Barreira','layers'],escudo:['Escudo','shield'],olho:['Olho','SAB'],estrela:['Estrela','star'],cristal:['Cristal','gem']};
@@ -34,6 +39,37 @@ function registryText(value){
   return typeof value==='string'&&value.trim()?'<p>'+esc(value)+'</p>':'<p class="registry-empty">Sem registro</p>';
 }
 
+function registryRichText(value){
+  const lines=String(value||'').replace(/\r\n?/g,'\n').split('\n'),blocks=[];
+  const inline=line=>esc(line).replace(/\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g,(_,strong,em)=>
+    strong!=null?'<strong>'+strong+'</strong>':'<em>'+em+'</em>');
+  let type='',items=[];
+  function flush(){
+    if(!items.length)return;
+    const paragraphs='<p>'+items.map(inline).join('<br>')+'</p>';
+    blocks.push(type==='quote'?'<blockquote>'+paragraphs+'</blockquote>':paragraphs);
+    items=[];type='';
+  }
+  for(const line of lines){
+    if(!line.trim()){flush();continue}
+    if(/^\s*-{3,}\s*$/.test(line)){flush();blocks.push('<hr>');continue}
+    const headline=/^(#{1,3})\s+(.+)/.exec(line);
+    if(headline){flush();const tag=headline[1].length===1?'h3':'h4';blocks.push('<'+tag+'>'+inline(headline[2])+'</'+tag+'>');continue}
+    const quote=/^>\s?(.*)/.exec(line),next=quote?'quote':'text';
+    if(type&&type!==next)flush();
+    type=next;items.push(quote?quote[1]:line);
+  }
+  flush();return '<div class="registry-rich">'+blocks.join('')+'</div>';
+}
+
+function registryProfile(data){
+  const sections=registryProfileFields.filter(([key])=>registryHasText(data[key])).map(([key,label,,wide])=>{
+    if(key==='quote')return '<figure class="registry-quote registry-wide"><blockquote>'+esc(data[key])+'</blockquote><figcaption>'+label+'</figcaption></figure>';
+    return '<section class="'+(wide||data[key].length>500?'registry-wide':'')+'"><h3>'+label+'</h3>'+registryText(data[key])+'</section>';
+  });
+  return sections.length?'<section class="registry-appendix"><h2>Perfil psicológico</h2><div class="registry-profile">'+sections.join('')+'</div></section>':'';
+}
+
 const registryHasText=value=>typeof value==='string'&&Boolean(value.trim());
 function registryIdentification(a,data){
   const portrait=portraitOf(a),photoFilter=Object.hasOwn(registryPhotoFilters,data.photoFilter)?data.photoFilter:'bw';
@@ -60,10 +96,8 @@ function renderRegistry(a){
   $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Registro do personagem">'+
     '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+button('registryedit',icon('edit')+'Editar registro','btn')+'</nav>'+
     '<article class="registry-paper" aria-labelledby="registry-title" style="--reg-brand:'+brand.color+'">'+registryHeader(a,campaign,brand)+
-    registryIdentification(a,data)+classification+'<div class="registry-observations">'+['personality','fears'].map(key=>{
-      const field=registryFields.find(row=>row[0]===key);
-      return registryHasText(data[key])?'<section><h2>'+field[1]+'</h2>'+registryText(data[key])+'</section>':'';
-    }).join('')+'</div><section class="registry-history"><h2>História</h2>'+registryText(data.story)+'</section>'+
+    registryIdentification(a,data)+classification+registryProfile(data)+
+    (registryHasText(data.story)?'<section class="registry-history"><h2>História</h2>'+registryRichText(data.story)+'</section>':'')+
     '<footer class="registry-footer"><div class="registry-signature"><span>Assinado por</span>'+
     (campaign?.registrySigner?'<b class="registry-autograph">'+esc(campaign.registrySigner)+'</b>':'<b class="registry-empty">Sem assinatura</b>')+
     '</div><div class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</div></footer></article></div>';

@@ -315,7 +315,7 @@ test('Registro reutiliza nome, retrato e classificação da ficha e mantém os d
   html=a.node('#main').innerHTML;
   assert.match(html,/Outro nome/);
   assert.match(html,/19 anos/);
-  assert.match(html,/Primeiro parágrafo\n\n&lt;script&gt;texto&lt;\/script&gt;/);
+  assert.match(html,/<p>Primeiro parágrafo<\/p><p>&lt;script&gt;texto&lt;\/script&gt;<\/p>/);
   assert.doesNotMatch(html,/<script>|Forjado/);
   assert.equal(a.run("activateCore(actor,'second',{...fresh(),className:'Suporte'});actor.registry.age"),'19 anos');
   assert.equal(a.run('actor.cores.primary.registry'),undefined);
