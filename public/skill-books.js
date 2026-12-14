@@ -1,11 +1,49 @@
 const bookThemes={technique:'#E45463',maximum:'#D9B66E',domain:'#E45463',martial:'#CB754C'};
 const bookIcons={technique:'bolt',maximum:'orbit',domain:'layers',martial:'swords'};
+const bookColorPalette=['#E45463','#D9B66E','#8FA9EB','#80C5AC','#B99AE5','#A6AFBF'];
+const bookHex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value.trim())?value.trim().toUpperCase():'';
+const bookColor=(kind,record)=>bookHex(record?.themeColor)||bookThemes[kind];
+const bookColorStyle=(kind,record)=>' style="--book-color:'+bookColor(kind,record)+'"';
 
 function bookHero({kind,title,label,actions='',metrics='',body='',record={}}){
-  return '<section class="skill-book-hero" data-book-kind="'+kind+'">'+
+  return '<section class="skill-book-hero" data-book-kind="'+kind+'"'+bookColorStyle(kind,record)+'>'+
     '<div class="skill-book-banner"><div class="skill-book-mark">'+icon(bookIcons[kind])+'</div>'+
     '<div class="skill-book-identity"><p class="skill-book-label">'+esc(label)+'</p><h2>'+esc(title)+'</h2></div>'+actions+'</div>'+metrics+body+'</section>';
 }
+
+function bookColorEditor(kind,record){
+  const color=bookColor(kind,record);
+  return '<fieldset class="skill-book-color-editor" data-book-color="'+bookThemes[kind]+'"'+bookColorStyle(kind,record)+'><legend>Cor da habilidade</legend>'+
+    '<div class="skill-book-color-edit"><label>Seletor de cor<input type="color" data-book-picker value="'+color+'"></label>'+
+    '<label>Código HEX<input name="themeColor" data-book-hex value="'+color+'" pattern="#[0-9a-fA-F]{6}" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>'+
+    '<div class="skill-book-color-sample">'+icon(bookIcons[kind])+'<span>Prévia</span></div></div>'+
+    '<div class="skill-book-palette" aria-label="Cores predefinidas">'+bookColorPalette.map(preset=>'<button type="button" data-book-preset="'+preset+'" style="--swatch:'+preset+'" aria-label="Usar '+preset+'" title="'+preset+'"></button>').join('')+
+    '<button type="button" class="skill-book-quiet" data-book-reset>Restaurar cor padrão</button></div>'+
+    '<p class="sectionhint" data-book-color-status role="status"></p></fieldset>';
+}
+
+function bookStoreColor(record,value,kind){
+  const color=bookHex(value);if(!color)return;
+  if(color===bookThemes[kind])delete record.themeColor;else record.themeColor=color;
+}
+function paintBookColor(editor,value,writeText){
+  const color=bookHex(value),text=editor.querySelector('[data-book-hex]'),status=editor.querySelector('[data-book-color-status]');
+  if(!color){text.setAttribute('aria-invalid','true');status.textContent='Use seis dígitos precedidos de #.';return}
+  text.removeAttribute('aria-invalid');status.textContent='';
+  if(writeText)text.value=color;
+  editor.querySelector('[data-book-picker]').value=color.toLowerCase();
+  editor.style.setProperty('--book-color',color);
+}
+document.addEventListener('input',event=>{
+  const input=event.target;
+  if(!input.matches?.('[data-book-hex],[data-book-picker]'))return;
+  paintBookColor(input.closest('[data-book-color]'),input.value,input.matches('[data-book-picker]'));
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-book-preset],[data-book-reset]');if(!button)return;
+  const editor=button.closest('[data-book-color]');
+  paintBookColor(editor,button.dataset.bookPreset||editor.dataset.bookColor,true);
+});
 
 function bookMetrics(values){
   return '<dl class="skill-book-metrics">'+values.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>';

@@ -142,7 +142,7 @@ function techTabs(a,showDomain){
   const list=techList(a),cur=techActive(a);
   const tabs=list.map(t=>{
     const selected=!showDomain&&t===cur,id=esc(t.id);
-    return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'">'+icon('bolt')+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
+    return '<button type="button" role="tab" id="tech-tab-'+id+'" aria-controls="tech-view" tabindex="'+(selected?0:-1)+'" class="techtab skill-book-tab" data-act="techtab" data-v="'+id+'" aria-selected="'+selected+'"'+bookColorStyle('technique',t)+'>'+icon('bolt')+'<span>'+esc(t.name||'Sem nome')+'</span><small>'+(t.spells||[]).length+'</small></button>';
   }).join('');
   const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'">'+icon('layers')+'<span>Expansão de domínio</span></button>':'';
   const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
@@ -211,6 +211,7 @@ function techniqueForm(a,t){
     '<label>Atributo da técnica<select name="attr">'+Object.entries(Rules.attrs).map(([key,value])=>'<option value="'+key+'" '+(key===attr?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label></div>'+
     '<label>Funcionamento básico<textarea name="basics" rows="5" maxlength="8000" placeholder="Conceito, benefícios e limitações da técnica">'+esc(t?.basics||'')+'</textarea></label>'+
     '<p class="sectionhint">Os feitiços seguem o funcionamento básico (p. 197). Benefícios devem ser simples e combinar com a técnica. Limitações podem fortalecê-los (p. 198).</p>'+
+    bookColorEditor('technique',t)+
     '<div class="entryactions"><button class="add">Salvar técnica</button>'+(t?button('techremove',icon('trash')+'Remover técnica','skill-book-quiet',t.id):'')+'</div></form>');
 }
 function spellForm(id,requestedKind='active'){
@@ -300,6 +301,7 @@ document.addEventListener('submit',e=>{
     if(!name||!Object.hasOwn(Rules.attrs,d.attr)||(f.dataset.id&&!old)||(!old&&list.length>=TECH_MAX))return;
     const entry={name,attr:d.attr,basics:String(d.basics||'').trim().slice(0,8000)};
     const t=old||{id:uid(),spells:[]};Object.assign(t,entry);if(!old)list.push(t);
+    bookStoreColor(t,d.themeColor,'technique');
     techTab=t.id;domainTabFor=null;techSave();dialog.close();render();focusSelectedTechTab();return;
   }
   const f=e.target;if(f.id!=='spellform')return;e.preventDefault();

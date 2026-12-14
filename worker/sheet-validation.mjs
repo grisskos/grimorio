@@ -8,6 +8,7 @@ export const isThumbnail = value => isPortrait(value) && value.length <= 30000;
 export const isKokusenCue = value => isRecord(value) && typeof value.id === 'string' &&
   /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.id) && Number.isSafeInteger(value.at) && value.at > 0;
 const string = value => typeof value === 'string';
+const themeColor=value=>string(value)&&/^#[0-9a-f]{6}$/i.test(value);
 const textUpTo = limit => value => string(value) && value.length <= limit;
 const number = value => Number.isFinite(value) || (string(value) && numeric.test(value.trim()) && Number.isFinite(Number(value)));
 const strings = value => Array.isArray(value) && value.every(string);
@@ -134,7 +135,7 @@ const sheetFields = fields({
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
   gear:list(value=>fields({...entry, qty:number, slots:number, levels:number, crit:number, peCost:rollCost, protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable})(value)&&
     (value.type!=='consumivel'||(Number.isInteger(value.qty)&&value.qty>=0&&value.qty<=999&&consumable(value.consumable)))),
-  spells:list(spell), techniques:list(fields({...entry, basics:string, attr:string, spells:list(spell), maximumSpell:activeSpell})),
+  spells:list(spell), techniques:list(fields({...entry, basics:string, attr:string, themeColor, spells:list(spell), maximumSpell:activeSpell})),
   domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost})),
   buffs:list(value=>buffDefinition(value)&&(value.roundsLeft==null||value.active===true&&roundCount(value.rounds)&&value.roundsLeft<=value.rounds)),
   summons:list(summon),
