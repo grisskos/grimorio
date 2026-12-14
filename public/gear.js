@@ -128,9 +128,16 @@ function damageLine(a,x,st=weaponStats(a,x)){
   return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(st.type?' · '+st.type:'');
 }
 function shownProps(x,st){const list=st.props.map(p=>Equip.propKey(p)==='Fatal'&&hasEnc(x,'Afiada')?'Fatal d'+st.fatal+' (Afiada)':p);if(hasEnc(x,'Afiada')&&!st.props.some(p=>Equip.propKey(p)==='Fatal'))list.push('Fatal d'+st.fatal+' (Afiada)');return list}
-function propList(props){
+function weaponPropertyEntries(props){
   const seen=new Set();
-  return '<ul class="proplist">'+props.map(p=>{const k=Equip.propKey(p);const text=Equip.props[k]||'';const dup=seen.has(k);seen.add(k);return dup?'':'<li><b>'+esc(p)+'</b>'+(text?' — '+esc(text):'')+'</li>'}).join('')+'</ul>';
+  return props.flatMap(name=>{
+    const key=Equip.propKey(name);
+    if(seen.has(key))return [];
+    seen.add(key);return [[name,Equip.props[key]||'']];
+  });
+}
+function propList(props){
+  return '<ul class="proplist">'+weaponPropertyEntries(props).map(([name,text])=>'<li><b>'+esc(name)+'</b>'+(text?' — '+esc(text):'')+'</li>').join('')+'</ul>';
 }
 function weaponInfo(w){
   if(!w)return '<p class="sectionhint">Escolha uma arma do livro para preencher dano, crítico, propriedades e espaços, ou preencha à mão.</p>';
@@ -306,29 +313,82 @@ function gearShortValue(a,x){
   if(t==='escudo')return 'RD '+shieldStats(x).rd;
   return '';
 }
-function enchantList(type,x){
+function gearTextSection(title,text,cls=''){
+  return text?'<section class="arsenal-prose'+(cls?' '+cls:'')+'"><h4>'+esc(title)+'</h4><p>'+esc(text)+'</p></section>':'';
+}
+function gearIndicators(values){
+  return '<dl class="arsenal-indicators">'+values.filter(([,value])=>value!==''&&value!=null).map(([label,value,detail,primary])=>
+    '<div'+(primary?' class="arsenal-indicator-main"':'')+'><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd>'+
+    (detail?'<dd class="arsenal-indicator-note">'+esc(detail)+'</dd>':'')+'</div>').join('')+'</dl>';
+}
+function weaponPropertyDetails(props){
+  const entries=weaponPropertyEntries(props);
+  return entries.length?'<section class="arsenal-prose"><h4>Propriedades da arma</h4><ul class="arsenal-property-tags">'+
+    entries.map(([name])=>'<li>'+esc(name)+'</li>').join('')+'</ul><dl class="arsenal-property-list">'+
+    entries.filter(([,text])=>text).map(([name,text])=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(text)+'</dd></div>').join('')+'</dl></section>':'';
+}
+function enchantList(a,type,x){
   const list=Equip.enchantments[type]||[],rows=(x.enchant||[]).map(n=>list.find(e=>e.name===n)).filter(Boolean);
   const uniq=(x.unique||[]);
   if(!rows.length&&!uniq.length)return '';
-  return '<div class="enchview"><span class="micro">Encantamentos</span>'+rows.map(e=>'<p><b>'+esc(e.name)+'.</b> '+esc(enchantText(e,x))+'</p>').join('')+uniq.map(u=>'<p class="uniqueench"><b>'+esc(u.name||'Encantamento único')+'.</b> '+(u.name?'<small>Encantamento único</small> ':'')+esc(u.text)+'</p>').join('')+
-    (rows.some(e=>e.charges)?'<p class="muted">Cargas: '+Rules.training(c().level)+' por descanso longo, divididas entre os encantamentos com cargas.</p>':'')+'</div>';
+  const cards=rows.map(enchant=>{
+    const text=enchantText(enchant,x),requirement=Equip.reqText[enchant.req]||'';
+    const separatesRequirement=requirement&&text.endsWith(' '+requirement);
+    const description=separatesRequirement?text.slice(0,-requirement.length-1):text;
+    const modifier=description.match(/^(?:[+−]\d|Margem de crítico|Mais um dado|Um dado de dano|RD \d)[^.]*\.?/)?.[0]||'';
+    const remainder=description.slice(modifier.length).trim();
+    return '<li><h5>'+esc(enchant.name)+'</h5>'+(modifier?'<p class="arsenal-enchant-mod">'+esc(modifier)+'</p>':'')+
+      (remainder?'<p>'+esc(remainder)+'</p>':'')+(requirement?'<p class="arsenal-enchant-constraint">'+esc(requirement)+'</p>':'')+'</li>';
+  });
+  const unique=uniq.map(u=>'<li><h5>'+esc(u.name||'Encantamento único')+'</h5>'+
+    (u.name?'<p class="arsenal-enchant-mod">Encantamento único</p>':'')+'<p>'+esc(u.text)+'</p></li>');
+  return '<section class="arsenal-prose"><h4>Encantamentos</h4><ul class="arsenal-enchant-grid">'+cards.concat(unique).join('')+'</ul>'+
+    (rows.some(e=>e.charges)?'<p class="sectionhint">Cargas: '+Rules.training(a.level)+' por descanso longo, divididas entre os encantamentos com cargas.</p>':'')+'</section>';
 }
-function gearDetail(a,x){
-  const t=typeOf(x),meta=[],note=x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'';
-  if(t==='artifact')return artifactDetails(a,x);
-  if(t==='arma'){const st=weaponStats(a,x),w=st.w;
-    meta.push(['Dano',damageLine(a,x,st)+(st.flat.length?' ('+st.flat.map(([v,l])=>'+'+v+' '+l).join(', ')+')':'')],['Crítico',st.crit+(st.fatal?' · Fatal d'+st.fatal:'')+(st.mortal?' · Mortal d'+st.mortal:'')+(st.destroy?' · +1 dado (Destruidora)':'')],['Ataque',(st.attr==='DES'?'Destreza':'Força')+(x.trained?' · treinado':' · sem treinamento')+(st.hit?' · +'+st.hit+' Precisa':'')]);
-    if(w?.group)meta.push(['Grupo',w.group+(Equip.critEffects[w.group]?' — efeito crítico (se liberado): '+Equip.critEffects[w.group]:'')]);
-    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div>'+(st.props.length||st.fatal?propList(shownProps(x,st)):'')+(w&&Equip.special[w.name]?'<p class="special"><b>Especial:</b> '+esc(Equip.special[w.name])+'</p>':'')+enchantList('arma',x)+note;}
-  if(t==='armadura'){const u=uniformStats(x);
-    meta.push([armorBonusLabel(x),'+'+(u.def+u.rd)+(hasEnc(x,'Blindado')?' (+2 Blindado)':'')],['Penalidade',u.pen?'−'+u.pen+' em perícias de Destreza':'nenhuma'],['Situação',x.equipped?'vestindo':'não está vestindo']);
-    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div><p class="sectionhint">'+esc(armorText(x))+'</p>'+enchantList('armadura',x)+note;}
-  if(t==='escudo'){const s=shieldStats(x),lv=hasEnc(x,'Avassalador')?3:hasEnc(x,'Destruidor')?2:hasEnc(x,'Espinhoso')?1:0;
-    meta.push(['RD',s.rd+(s.gradeRd?' (+'+s.gradeRd+' grau)':'')+(hasEnc(x,'Reforçado')?' (+2 físico, Reforçado)':'')],['Penalidade',s.pen?'−'+s.pen+' em perícias de Destreza':'nenhuma'],['Dano ao atacar',Equip.shiftDamage(s.base.damage,lv)+' Im'],['Situação',x.equipped?'empunhando':'não está empunhando']);
-    return '<div class="entrymeta gearmeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div><p class="sectionhint">'+esc(s.base.text)+'</p>'+enchantList('escudo',x)+note;}
-  if(t==='acessorio'){const o=findAccessory(x.base);return '<p>'+esc(o?o.text:x.effect||'Sem efeito descrito.')+(o?' <small class="muted">Custo '+o.cost+', p. '+o.page+'</small>':'')+'</p>'+note}
-  if(t==='consumivel')return consumableDetails(a,x)+note;
-  return '<div class="entrymeta">'+[['qty','Quantidade'],['slots','Espaços por unidade'],['grade','Grau'],['kind','Categoria'],['effect','Dano ou bônus']].filter(([k])=>x[k]).map(([k,l])=>'<span>'+l+' <b>'+esc(x[k])+'</b></span>').join('')+'</div>'+note;
+function gearLoadIndicators(x){
+  const qty=x.qty??1,slots=x.slots??1;
+  return [['Carga',fmt(Number(qty)*Number(slots))+' esp.',fmt(Number(qty))+' un. · '+fmt(Number(slots))+' esp. por unidade']];
+}
+function gearDetail(a,x,actions=''){
+  const t=typeOf(x),load=gearLoadIndicators(x),note=gearTextSection(t==='artifact'?'Descrição':'Anotações',x.description,'arsenal-narrative');
+  const finish=(stats,details)=>gearIndicators([...stats,...load])+actions+gearModifierDetails(a,x)+details+note;
+  if(t==='artifact'){
+    const data=x.artifact||{};
+    return gearIndicators([...load,['Tempo de ativação',data.activation],['Duração',data.duration]])+
+      actions+gearModifierDetails(a,x)+note+artifactDetails(a,x);
+  }
+  if(t==='arma'){
+    const st=weaponStats(a,x),w=st.w,configured=Equip.parseDice(st.dice);
+    const formula=configured?st.dice+(st.flat.length?' + '+st.flatTotal:''):damageLine(a,x,st);
+    const critical=[st.fatal?'Fatal d'+st.fatal:'',st.mortal?'Mortal d'+st.mortal:'',st.destroy?'+1 dado (Destruidora)':''].filter(Boolean).join(' · ');
+    const stats=[['Dano',formula,st.flat.map(([value,source])=>sign(value)+' '+source).join(' · '),true],
+      ['Tipo de dano',st.type],['Margem de crítico',st.crit,critical],
+      ['Atributo',st.attr==='DES'?'Destreza':'Força'],['Treinamento',x.trained?'Treinado':'Sem treinamento'],['Bônus de acerto',st.hit?sign(st.hit):'',st.hit?'Precisa':'']];
+    const group=w?.group,groupEffect=Equip.critEffects[group];
+    return finish(stats,weaponPropertyDetails(shownProps(x,st))+
+      (group?gearTextSection(groupEffect?'Efeito crítico do grupo · '+group:'Grupo da arma',
+        groupEffect?'Quando liberado, aplica '+groupEffect.charAt(0).toLowerCase()+groupEffect.slice(1):group,'arsenal-critical-effect'):'')+
+      gearTextSection('Efeito especial',w&&Equip.special[w.name])+enchantList(a,t,x));
+  }
+  if(t==='armadura'){
+    const u=uniformStats(x);
+    return finish([[armorBonusLabel(x),sign(u.def+u.rd),hasEnc(x,'Blindado')?'+2 Blindado':'',true],
+      ['Penalidade',u.pen?'−'+u.pen:'Nenhuma',u.pen?'Perícias de Destreza':''],['Situação',x.equipped?'Vestindo':'Não está vestindo']],
+      gearTextSection('Proteção',armorText(x))+enchantList(a,t,x));
+  }
+  if(t==='escudo'){
+    const s=shieldStats(x),lv=hasEnc(x,'Avassalador')?3:hasEnc(x,'Destruidor')?2:hasEnc(x,'Espinhoso')?1:0;
+    const bonus=[s.gradeRd?'+'+s.gradeRd+' grau':'',hasEnc(x,'Reforçado')?'+2 físico, Reforçado':''].filter(Boolean).join(' · ');
+    return finish([['RD',s.rd,bonus,true],['Dano ao atacar',Equip.shiftDamage(s.base.damage,lv),'Impacto'],
+      ['Penalidade',s.pen?'−'+s.pen:'Nenhuma',s.pen?'Perícias de Destreza':''],['Situação',x.equipped?'Empunhando':'Não está empunhando']],
+      gearTextSection('Proteção',s.base.text)+enchantList(a,t,x));
+  }
+  if(t==='acessorio'){
+    const o=findAccessory(x.base);
+    return finish(o?[['Custo',o.cost,'Livro, p. '+o.page]]:[],gearTextSection('Efeito',o?o.text:x.effect||'Sem efeito descrito.'));
+  }
+  if(t==='consumivel')return finish([],'<section class="arsenal-prose"><h4>Efeitos do consumível</h4>'+consumableDetails(a,x)+'</section>');
+  return finish([],gearTextSection(t==='amaldicoada'?'Propriedade especial':'Dano ou bônus',x.effect));
 }
 function gearActions(a,x){
   const t=typeOf(x);
@@ -344,18 +404,25 @@ function gearActions(a,x){
   return '';
 }
 function gearRow(a,x){
-  const t=typeOf(x),[,, ,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),state=gearItemState(x),spaces=fmt(Number(x.slots??1)*Number(x.qty??1)),destroyed=gearDestroyed(x);
-  const info=[t!=='artifact'&&gearTypeInfo(t)[1],grade&&x.grade,(x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
-  const actions=destroyed?'':gearActions(a,x)+gearModifierActions(x),tools=(destroyed?'':button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id))+
+  const t=typeOf(x),[,category,,symbol]=gearTypeInfo(t),grade=Equip.gradeIndex(x.grade),destroyed=gearDestroyed(x);
+  const subcategory=x.artifact?.subcategory||x.kind,spaces=fmt(Number(x.slots??1)*Number(x.qty??1));
+  const actionButtons=destroyed?'':gearActions(a,x)+gearModifierActions(x)+(t==='artifact'?artifactUseAction(a,x):'');
+  const actions=actionButtons?'<div class="entryactions arsenal-combat-actions" role="group" aria-label="Ações do equipamento">'+actionButtons+'</div>':'';
+  const tools=(destroyed?'':button('entryedit',icon('edit')+'Editar','skill-book-quiet',x.id))+
     (t==='artifact'?'':button('gearcopy','Duplicar','skill-book-quiet',x.id))+button('entryremove','Remover','linkbtn',x.id);
   const theme=!destroyed&&gearCanTheme(x)?' data-gear-themed style="--gear-theme:'+(bookHex(x.gearColor)||gearDefaultColor(x))+'"':'';
-  const provenance=[['Origem',x.gearOrigin],['História',x.gearHistory]].filter(([,value])=>value).map(([label,value])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(value)+'</p></section>').join('');
-  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+(destroyed?' data-destroyed':'')+theme+'>'+arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+
-    ' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'><summary><span class="arsenal-gallery-art" aria-hidden="true">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-icon">'+icon(symbol)+gearArt(x)+'</span><span class="arsenal-item-title">'+(t==='artifact'?'<span class="arsenal-artifact-label">Artefato</span>':'')+'<strong>'+esc(x.name)+'</strong>'+
-    '<span class="arsenal-item-summary">'+info.map(text=>'<span'+(grade&&text===x.grade?' class="arsenal-grade"':'')+'>'+esc(text)+'</span>').join('')+'</span></span>'+
-    '<span class="arsenal-state">'+state+'</span>'+bookExpandMark()+'</summary><div class="arsenal-item-detail"><div class="arsenal-item-facts">'+
-    '<span>Quantidade <b>'+esc(x.qty??1)+'</b></span><span>Espaços por unidade <b>'+esc(x.slots??1)+'</b></span><span>Situação <b>'+state+'</b></span></div>'+
-    gearArt(x,'arsenal-detail-art')+gearDetail(a,x)+gearModifierDetails(a,x)+provenance+bookCardActions(actions,tools)+'</div></details></article>';
+  const provenance=gearTextSection('Origem',x.gearOrigin,'arsenal-narrative')+gearTextSection('História',x.gearHistory,'arsenal-narrative');
+  const art=gearArt(x);
+  const portrait='<span class="arsenal-card-art" aria-hidden="true">'+icon(symbol)+art+'</span>';
+  const brief=[(x.qty??1)+' un.',spaces+' esp.',gearShortValue(a,x)].filter(Boolean);
+  return '<article class="arsenal-item" data-gear-category="'+t+'" data-gear-grade="'+grade+'"'+(art?' data-gear-has-art':'')+(destroyed?' data-destroyed':'')+theme+'>'+
+    arsenalFavorite(x)+'<details class="entryrow gearrow skill-book-disclosure"'+sheetEntryAttr('gear',x.id)+' data-id="'+esc(x.id)+'"'+(arsenalState(a).open.has(x.id)?' open':'')+'>'+
+    '<summary class="arsenal-item-heading"><span class="arsenal-item-title"><span class="arsenal-item-category">'+esc(category)+'</span><strong>'+esc(x.name)+'</strong>'+
+    '<span class="arsenal-item-summary">'+(x.grade&&x.grade!=='Sem grau'?'<span class="arsenal-grade">'+esc(x.grade)+'</span>':'')+
+    (subcategory?'<span>'+esc(subcategory)+'</span>':'')+'<span class="arsenal-state">'+gearItemState(x)+'</span>'+
+    brief.map(text=>'<span class="arsenal-compact-fact">'+esc(text)+'</span>').join('')+'</span></span>'+portrait+bookExpandMark()+'</summary>'+
+    '<div class="arsenal-item-detail">'+gearDetail(a,x,actions)+provenance+
+    '<div class="entryactions arsenal-admin-actions" role="group" aria-label="Administração do equipamento">'+tools+'</div></div></details></article>';
 }
 function gearBody(a){
   const favorites=(a.gear||[]).filter(x=>x.favorite===true);

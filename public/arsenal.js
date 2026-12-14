@@ -38,12 +38,13 @@ const gearCanTheme=x=>typeOf(x)==='amaldicoada'||typeOf(x)==='artifact'||Equip.g
 const gearDefaultColor=x=>typeOf(x)==='artifact'?'#D9B66E':'#A886E5';
 function gearAppearanceFields(x){
   const kind=gearTypeInfo(typeOf(x));
+  const sample='<span class="arsenal-color-preview">'+icon(kind[3])+'<span><small>'+esc(kind[1])+'</small><strong>'+esc(x.name||'Novo equipamento')+'</strong></span></span>';
   return bookDisclosure('Aparência e procedência','<div class="arsenal-editor-art"><label>Imagem opcional<input type="file" data-gear-file accept="image/jpeg,image/png,image/webp,image/gif"></label>'+
     '<div data-gear-preview>'+gearArt(x,'arsenal-form-preview')+'</div>'+button('gearclearimage','Remover imagem','skill-book-quiet')+
     '<p class="sectionhint" role="status" data-gear-image-status></p></div>'+
     '<label>Origem<textarea name="gearOrigin" rows="2" maxlength="1000">'+esc(x.gearOrigin)+'</textarea></label>'+
     '<label>História<textarea name="gearHistory" rows="3" maxlength="6000">'+esc(x.gearHistory)+'</textarea></label>'+
-    '<div data-gear-theme'+(gearCanTheme(x)?'':' hidden')+'>'+hexColorEditor({value:x.gearColor,fallback:gearDefaultColor(x),legend:'Cor temática',sample:icon(kind[3])})+'</div>','arsenal-appearance-form');
+    '<div data-gear-theme'+(gearCanTheme(x)?'':' hidden')+'>'+hexColorEditor({value:x.gearColor,fallback:gearDefaultColor(x),legend:'Cor temática',sample})+'</div>','arsenal-appearance-form');
 }
 function releaseGearImage(form){
   const job=gearImageDrafts.get(form);if(job?.preview)URL.revokeObjectURL(job.preview);

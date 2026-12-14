@@ -68,7 +68,7 @@ function gearModifierLabel(a,e){
 }
 function gearModifierDetails(a,x){
   const mods=gearModifiers(x);if(!mods.length)return '';
-  return '<section class="arsenal-prose"><h4>Modificadores</h4><ul class="arsenal-mod-list">'+mods.map(e=>{
+  return '<section class="arsenal-prose"><h4>'+(typeOf(x)==='artifact'?'Bônus mecânicos':'Modificadores')+'</h4><ul class="arsenal-mod-list">'+mods.map(e=>{
     const active=gearModeActive(x,e.when),label=gearModifierLabel(a,e);
     return '<li><b>'+label+'</b> <span>'+esc(gearModifierModes[e.when])+' · '+(active?'Ativo':'Inativo')+'</span></li>';
   }).join('')+'</ul></section>';
@@ -166,11 +166,17 @@ function artifactTrackers(a,x){
   const counters=artifactCounters(x),usage=x.artifact?.usage;
   if(!counters.length&&!usage)return '';
   const limit=usage?artifactLimit(a,usage):null,functional=gearFunctional(x);
-  return '<section class="arsenal-prose"><h4>Recursos e contadores</h4><div class="arsenal-counters">'+counters.map(counter=>artifactCounterView(x,counter)).join('')+
-    (usage?'<div class="arsenal-counter"><div><strong>Utilizações concluídas</strong><span class="arsenal-counter-value">'+fmt(usage.count)+(limit==null?'':' / '+fmt(limit))+'</span></div>'+
-      (limit!=null?'<p class="sectionhint">'+(usage.mode==='stat'?esc(artifactStats[usage.stat]||'Estatística'):'Limite de utilizações')+'</p>':'')+
-      (functional?'<div class="arsenal-row-controls">'+(artifactUseCheck(a,x).allowed?button('artifactuse','Registrar uso concluído','add',x.id):'')+
-      (usage.count>0?button('artifactusagereset','Redefinir utilizações','skill-book-quiet',x.id):'')+'</div>':'')+'</div>':'')+'</div></section>';
+  const counterCards=counters.length?'<section class="arsenal-prose"><h4>Contadores</h4><div class="arsenal-counters">'+
+    counters.map(counter=>artifactCounterView(x,counter)).join('')+'</div></section>':'';
+  const usageCard=usage?'<section class="arsenal-prose"><h4>Utilizações</h4><div class="arsenal-counter"><div><strong>Usos concluídos</strong>'+
+    '<span class="arsenal-counter-value">'+fmt(usage.count)+(limit==null?'':' / '+fmt(limit))+'</span></div>'+
+    (limit!=null?'<p class="sectionhint">Limite de utilizações'+(usage.mode==='stat'?' · '+esc(artifactStats[usage.stat]||'Estatística'):'')+'</p>':'')+
+    (functional&&usage.count>0?'<div class="arsenal-row-controls">'+button('artifactusagereset','Redefinir utilizações','skill-book-quiet',x.id)+'</div>':'')+
+    '</div></section>':'';
+  return counterCards+usageCard;
+}
+function artifactUseAction(a,x){
+  return artifactUseCheck(a,x).allowed?button('artifactuse','Registrar uso concluído','add',x.id):'';
 }
 function artifactUseCheck(a,x){
   const usage=x.artifact?.usage,cracks=artifactCracks(x),limit=usage?artifactLimit(a,usage):null;
@@ -279,10 +285,13 @@ function artifactFromForm(draft,previous,form){
 
 function artifactDetails(a,x){
   const data=x.artifact||{};
-  return bookFacts([['Subcategoria',data.subcategory],...artifactInfoFields.filter(([,,max])=>max<=180).map(([key,label])=>[label,data[key]])])+
-    (x.description?'<p class="skill-book-text">'+esc(x.description)+'</p>':'')+
-    (data.properties?.length?'<section class="arsenal-prose"><h4>Propriedades</h4>'+bookFacts(data.properties.map(({name,value})=>[name,value]))+'</section>':'')+
-    artifactInfoFields.filter(([key,,max])=>max>180&&data[key]).map(([key,label])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(data[key])+'</p></section>').join('')+artifactTrackers(a,x)+artifactIntegrity(x);
+  const supernatural=gearTextSection('Propriedades sobrenaturais',data.supernatural,'arsenal-narrative');
+  const rules=artifactInfoFields.filter(([key,,max])=>max>180&&key!=='supernatural').map(([key,label])=>gearTextSection(label,data[key])).join('');
+  const properties=data.properties?.length?'<section class="arsenal-prose"><h4>Propriedades</h4><dl class="arsenal-property-list">'+
+    data.properties.map(({name,value})=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl></section>':'';
+  const trackers=artifactTrackers(a,x)+artifactIntegrity(x);
+  return supernatural+(rules?'<div class="arsenal-artifact-rules">'+rules+'</div>':'')+properties+
+    (trackers?'<div class="arsenal-artifact-trackers">'+trackers+'</div>':'');
 }
 
 document.addEventListener('click',event=>{
