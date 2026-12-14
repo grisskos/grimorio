@@ -135,8 +135,8 @@ function registryPaper(a,tab,interactive=true,id='registry-title'){
 }
 
 function renderRegistry(a){
-  const {tab}=registryView(a);
-  $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Controles do Registro">'+
+  const {tab}=registryView(a),brand=registryBrand(sheetCampaign(a));
+  $('#main').innerHTML='<div class="registry-page" style="--reg-brand:'+brand.color+'"><nav class="registry-tools" aria-label="Controles do Registro">'+
     '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
     Object.entries(registryTabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
     '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';

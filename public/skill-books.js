@@ -88,11 +88,14 @@ document.addEventListener('click',event=>{
 });
 
 function bookColorEditor(kind,record){
-  const color=bookColor(kind,record);
-  return '<fieldset class="skill-book-color-editor" data-book-color="'+bookThemes[kind]+'"'+bookColorStyle(kind,record)+'><legend>Cor da habilidade</legend>'+
+  return hexColorEditor({value:bookColor(kind,record),fallback:bookThemes[kind],legend:'Cor da habilidade',sample:icon(bookIcons[kind])});
+}
+function hexColorEditor({value,fallback,legend,sample}){
+  const color=bookHex(value)||fallback;
+  return '<fieldset class="skill-book-color-editor" data-book-color="'+fallback+'" style="--book-color:'+color+'"><legend>'+esc(legend)+'</legend>'+
     '<div class="skill-book-color-edit"><label>Seletor de cor<input type="color" data-book-picker value="'+color+'"></label>'+
     '<label>Código HEX<input name="themeColor" data-book-hex value="'+color+'" pattern="#[0-9a-fA-F]{6}" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>'+
-    '<div class="skill-book-color-sample">'+icon(bookIcons[kind])+'<span>Prévia</span></div></div>'+
+    '<div class="skill-book-color-sample">'+sample+'<span>Prévia</span></div></div>'+
     '<div class="skill-book-palette" aria-label="Cores predefinidas">'+bookColorPalette.map(preset=>'<button type="button" data-book-preset="'+preset+'" style="--swatch:'+preset+'" aria-label="Usar '+preset+'" title="'+preset+'"></button>').join('')+
     '<button type="button" class="skill-book-quiet" data-book-reset>Restaurar cor padrão</button></div>'+
     '<p class="sectionhint" data-book-color-status role="status"></p></fieldset>';

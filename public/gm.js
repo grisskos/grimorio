@@ -173,25 +173,44 @@ async function gmSubmitHouse(form){
 function gmRegistrySignatureForm(id){
   const table=gmData.mesas.tables.find(entry=>entry.id===id);
   if(!gmView||!permitted||!table)return;
-  openModal('Assinatura do registro · '+table.name,'<form class="form" id="gmregistrysignform" data-table="'+esc(id)+'">'+
+  const brand=registryBrand(table);
+  openModal('Registro da campanha · '+table.name,'<form class="form" id="gmregistrysignform" data-table="'+esc(id)+'">'+
+    field('Nome da instituição','institution',brand.name||'','text','maxlength="120" placeholder="Arquivo de Feiticeiros"')+
+    field('Subtítulo institucional','subtitle',brand.subtitle||'','text','maxlength="220"')+
+    '<div class="fgrid">'+field('Classificação documental','classification',brand.classification||'','text','maxlength="80" placeholder="Acesso restrito"')+
+    '<label>Brasão<select name="emblem">'+registryOptions(Object.fromEntries(Object.entries(registryEmblems).map(([key,[label]])=>[key,label])),brand.emblem||'grimorio')+'</select></label></div>'+
+    hexColorEditor({value:brand.color,fallback:registryDefaultColor,legend:'Cor institucional',sample:registryEmblem(brand)})+
     field('Assinado por','signer',table.registrySigner||'','text','maxlength="72"')+
     '<div class="registry-sign-preview" aria-hidden="true"><span class="registry-autograph" data-sign-preview>'+esc(table.registrySigner||'')+'</span></div>'+
     '<p class="sectionhint">O nome aparece no Registro das fichas desta campanha. Deixe o campo vazio para retirar a assinatura.</p>'+
     '<p class="attackerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+
-    '<button class="add" type="submit">Salvar assinatura</button></div></form>');
+    '<button class="add" type="submit">Salvar Registro da campanha</button></div></form>');
 }
 
 async function gmSubmitRegistrySignature(form){
   const m=gmData.mesas,id=form.dataset.table;
-  if(!gmView||!permitted||gmMesasSaving||!m.tables.some(table=>table.id===id))return;
+  const current=m.tables.find(table=>table.id===id);
+  if(!gmView||!permitted||gmMesasSaving||!current)return;
   const signer=form.elements.signer.value.trim();
   if(signer.length>72||/[\x00-\x1f\x7f]/.test(signer)){
     form.querySelector('[role="alert"]').textContent='Informe um nome de até 72 caracteres em uma linha.';return;
   }
-  const tables=m.tables.map(table=>table.id===id?{...table,registrySigner:signer||undefined}:table);
+  const brand={};
+  for(const [key,input,limit] of [['name','institution',120],['subtitle','subtitle',220],['classification','classification',80]]){
+    const value=form.elements[input]?.value.trim();
+    if(value&&(value.length>limit||/[\x00-\x1f\x7f]/.test(value))){form.querySelector('[role="alert"]').textContent='Confira os limites dos campos da instituição.';return}
+    if(value)brand[key]=value;
+  }
+  const emblem=form.elements.emblem?.value,raw=form.elements.themeColor?.value||'',color=bookHex(raw);
+  if(raw&&!color){form.querySelector('[role="alert"]').textContent='Use um código HEX no formato #RRGGBB.';return}
+  if(color&&color!==registryDefaultColor)brand.color=color;
+  if(emblem!=='grimorio'&&Object.hasOwn(registryEmblems,emblem))brand.emblem=emblem;
+  const old=current.registryBrand||{},sameBrand=new Set([...Object.keys(old),...Object.keys(brand)]);
+  if((current.registrySigner||'')===signer&&[...sameBrand].every(key=>old[key]===brand[key])){dialog.close();return}
+  const tables=m.tables.map(table=>table.id===id?{...table,registrySigner:signer||undefined,registryBrand:Object.keys(brand).length?brand:undefined}:table);
   if(await gmSaveMesas({...m,tables})){
     if(dialog.open&&$('#gmregistrysignform')===form)dialog.close();
-    notify('Assinatura do registro salva.');
+    notify('Registro da campanha salvo.');
   }
 }
 

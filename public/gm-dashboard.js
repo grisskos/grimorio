@@ -86,7 +86,7 @@ function paintGmToolbar(table,list){
   if(select.value!==gmFilter)select.value=gmFilter;
   gmPaintHtml($('#gm-table-menu'),button('gmmesanew',icon('plus')+'Nova mesa','btn small')+
     (table?button('gmmesarename','Renomear mesa','btn small',table.id)+button('gmhouse','Regras da casa','btn small',table.id)+
-      button('gmregistrysign','Assinatura do registro','btn small',table.id)+
+      button('gmregistrysign','Registro da campanha','btn small',table.id)+
       (table.house?.relationships?button('gmnpcs','NPCs da mesa','btn small',table.id)+button('gmrelationsession','Nova sessão de relações','btn small',table.id):'')+
       button('gmmesadel','Apagar mesa','btn small quiet',table.id):'')+button('gmrefresh',icon('clock')+'Atualizar','btn small'));
   for(const [key,value] of Object.entries(gmOverview(list))){

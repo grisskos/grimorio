@@ -6,6 +6,22 @@ const tableId=/^[a-z0-9-]{1,64}$/i;
 const houseKeys=new Set(['noAptLevels','martialAll','kokusen','legendary','doublePE','lockedSoul','stamina','relationships']);
 export const campaignRelationshipsEnabled=table=>!table||table.house?.relationships===true;
 
+const registryBrandText={name:120,subtitle:220,classification:80};
+const registryEmblems=new Set(['grimorio','barreira','escudo','olho','estrela','cristal']);
+function cleanRegistryBrand(value,strict){
+  if(!isRecord(value))return null;
+  const brand={};
+  for(const [key,raw] of Object.entries(value)){
+    const limit=Object.hasOwn(registryBrandText,key)?registryBrandText[key]:undefined;
+    if(limit){
+      if(typeof raw==='string'&&!/[\x00-\x1f\x7f]/.test(raw)&&raw.trim().length<=limit){if(raw.trim())brand[key]=raw.trim();continue}
+    }else if(key==='color'&&typeof raw==='string'&&/^#[0-9a-f]{6}$/i.test(raw)){brand.color=raw.toUpperCase();continue}
+    else if(key==='emblem'&&registryEmblems.has(raw)){brand.emblem=raw;continue}
+    if(strict)return null;
+  }
+  return brand;
+}
+
 function cleanHouseRules(value,strict){
   if(!isRecord(value))return null;
   const rules={};
@@ -55,9 +71,11 @@ export function cleanMesas(data,strict=false){
     const signature=typeof table.registrySigner==='string'?table.registrySigner.trim():'';
     const validSignature=typeof table.registrySigner==='string'&&signature.length<=72&&!/[\x00-\x1f\x7f]/.test(signature);
     if(strict&&table.registrySigner!=null&&!validSignature)return null;
+    const brand=table.registryBrand==null?null:cleanRegistryBrand(table.registryBrand,strict);
+    if(strict&&table.registryBrand!=null&&!brand)return null;
     ids.add(table.id);
     tables.push({id:table.id,name:table.name.trim().slice(0,60),...(npcs.length?{npcs}:{}),...(relationSession?{relationSession}:{}),
-      ...(house?{house}:{}),...(validSignature&&signature?{registrySigner:signature}:{})});
+      ...(house?{house}:{}),...(validSignature&&signature?{registrySigner:signature}:{}),...(brand&&Object.keys(brand).length?{registryBrand:brand}:{})});
   }
   const assign={};
   for(const [key,id] of Object.entries(data.assign)){
@@ -70,7 +88,7 @@ export function cleanMesas(data,strict=false){
 export function campaignForKey(mesas,key){
   const table=mesas.tables.find(entry=>entry.id===mesas.assign[key]);
   return table?{id:table.id,name:table.name,house:table.house??null,
-    ...(table.registrySigner?{registrySigner:table.registrySigner}:{})}:null;
+    ...(table.registrySigner?{registrySigner:table.registrySigner}:{}),...(table.registryBrand?{registryBrand:table.registryBrand}:{})}:null;
 }
 
 export async function readMesas(bucket){
