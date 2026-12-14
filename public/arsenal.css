@@ -102,6 +102,14 @@
 .arsenal-counter-meter i{display:block;height:100%;background:var(--counter-tone)}
 .arsenal-counter-meter.segments{mask-image:repeating-linear-gradient(to right,#000 0 calc(100% / var(--segments) - 2px),transparent calc(100% / var(--segments) - 2px) calc(100% / var(--segments)))}
 .arsenal-row-controls{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.arsenal-integrity{margin-top:13px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper-2)}
+.arsenal-integrity-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:5px 12px}
+.arsenal-integrity-head strong{font:700 .86rem var(--session-ui);color:var(--ink-2)}
+.arsenal-cracks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:7px 0 8px;max-width:290px}
+.arsenal-cracks span{display:grid;place-items:center;height:29px;border:1px solid var(--line);border-radius:4px;color:var(--ink-2)}
+.arsenal-cracks span.cracked{color:#e45463;border-color:#e45463;background:color-mix(in srgb,#e45463 15%,var(--paper-2))}
+.arsenal-cracks svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.5}
+.arsenal-break-warning{padding:7px 9px;margin:6px 0;color:var(--blood-d);border-inline-start:3px solid var(--blood);background:var(--blood-l);font-weight:700}
 .arsenal-vault{margin-top:18px;padding-top:11px;border-top:1px solid color-mix(in srgb,#d9b66e 44%,var(--line))}
 .arsenal-vault-head,.arsenal-vault-head>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .arsenal-vault-head{justify-content:space-between;margin-bottom:7px}

@@ -1559,6 +1559,35 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('artefatos suportam registros livres, bônus condicionais e cinco excessos sem alterar a carga',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=10;state={sheets:[actor],active:actor.id};
+    const caos={id:'caos',type:'artifact',qty:1,slots:1,name:'Invólucro do Caos',artifact:{supernatural:'Cria e movimenta barreiras.'}};
+    const midas={id:'midas',type:'artifact',qty:1,slots:2,name:'Toque de Midas',gearColor:'#D9B66E',gearHistory:'Registro do cajado',
+      gearMods:[{t:'skill',k:'Ocultismo',v:5,when:'held'},{t:'skill',k:'Feitiçaria',v:5,when:'held'},{t:'spellhit',v:10,when:'held'}],
+      artifact:{subcategory:'Canalizador',properties:[{name:'Purificação',value:'3 rodadas'}],cracks:0,usage:{mode:'manual',limit:3,count:0,reset:'long',overcrack:true},
+        counters:[{id:'selos',name:'Selos',value:1,min:0,max:4,display:'segments',reset:'short'}]}};
+    actor.gear=[caos,midas];const before=skillTotal(actor,'Feitiçaria'),hit=techNumbers(actor,{attr:'INT'}).hit;
+  `);
+  assert.match(a.run('artifactDetails(actor,caos)'),/Cria e movimenta barreiras/);
+  assert.doesNotMatch(a.run('artifactDetails(actor,caos)'),/Utilizações|rachaduras/);
+  assert.equal(a.run('inventory(actor).used'),3);
+  a.run('midas.gearModes={held:true,manual:true}');
+  assert.equal(a.run("skillTotal(actor,'Feitiçaria')-before"),5);
+  assert.equal(a.run("techNumbers(actor,{attr:'INT'}).hit-hit"),10);
+  assert.equal(a.run("buffSum(actor,'hit')"),0);
+  assert.equal(a.run("(() => {const states=[];for(let i=0;i<8;i++){completeArtifactUse(actor,midas);states.push(midas.artifact.cracks)}return states.join(',')})()"),'0,0,0,1,2,3,4,5');
+  assert.equal(a.run('midas.artifact.usage.count'),8);
+  assert.equal(a.run('midas.artifact.destruction.use'),8);
+  assert.throws(()=>a.run('completeArtifactUse(actor,midas)'),/não pode ser utilizado/i);
+  assert.equal(a.run("skillTotal(actor,'Feitiçaria')-before"),0);
+  assert.equal(a.run("techNumbers(actor,{attr:'INT'}).hit-hit"),0);
+  assert.equal(a.run('inventory(actor).used'),3);
+  assert.equal(a.run('midas.gearHistory'),'Registro do cajado');
+  assert.equal(validSheet(a.run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+});
+
 test('expansão exige técnica e nível 8, aceita efeitos opcionais e conserva registros anteriores',()=>{
   const a=app();
   a.run("const actor=fresh();actor.level=7;state={sheets:[actor],active:actor.id};location.hash='#tecnica';render()");

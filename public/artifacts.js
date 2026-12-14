@@ -7,7 +7,9 @@ const artifactResets={manual:'Manual',short:'Descanso curto',long:'Descanso long
 const artifactUsageModes={fixed:'Limite fixo',stat:'Estatística da ficha',manual:'Manual ou sem limite'};
 const artifactStats={training:'Bônus de treinamento',level:'Nível do personagem',FOR:'Força',DES:'Destreza',CON:'Constituição',INT:'Inteligência',SAB:'Sabedoria',PRE:'Presença'};
 const artifactDisplays={number:'Número',bar:'Barra',segments:'Segmentos'};
-const gearDestroyed=x=>typeOf(x)==='artifact'&&x.artifact?.cracks===5;
+const crackStates=['Íntegro','Danificado','Danificado','Comprometido','À beira da destruição','Destruído'];
+const artifactCracks=x=>Number.isInteger(x.artifact?.cracks)?clamp(x.artifact.cracks,0,5):null;
+const gearDestroyed=x=>typeOf(x)==='artifact'&&artifactCracks(x)===5;
 const gearFunctional=x=>x.carried!==false&&!gearDestroyed(x);
 const gearModeActive=(x,mode)=>gearFunctional(x)&&(mode==='equipped'?x.equipped===true:x.gearModes?.[mode]===true);
 const gearModifiers=x=>Array.isArray(x.gearMods)?x.gearMods:[];
@@ -99,6 +101,13 @@ function artifactTrackerFields(x){
     '<label data-usage-stat'+(usage.mode==='stat'?'':' hidden')+'>Estatística do limite<select name="usageStat">'+gearOptions(artifactStats,usage.stat||'training')+'</select></label>'+
     '<label>Redefinir utilizações<select name="usageReset">'+gearOptions(artifactResets,usage.reset||'manual')+'</select></label></div></fieldset>','arsenal-advanced');
 }
+function artifactCrackFields(x){
+  const cracks=artifactCracks(x),damaged=cracks>0;
+  return bookDisclosure('Rachaduras','<div class="form topgap"><label class="carrycheck"><input type="checkbox" name="trackCracks"'+
+    (cracks!==null?' checked':'')+(damaged?' disabled':'')+'> Usar o sistema de cinco rachaduras</label>'+
+    '<label class="carrycheck"><input type="checkbox" name="crackOveruse"'+(x.artifact?.usage?.overcrack?' checked':'')+'> Uma rachadura por uso acima do limite</label>'+
+    '<p class="sectionhint">Rachaduras permanecem após descansos e redefinições. A quinta destrói o artefato.</p></div>','arsenal-advanced');
+}
 function artifactInt(raw,min,max,label){
   if(!/^-?\d+$/.test(String(raw))||!Number.isSafeInteger(Number(raw))||Number(raw)<min||Number(raw)>max)throw Error('Confira o valor de '+label+'.');
   return Number(raw);
@@ -154,8 +163,39 @@ function artifactTrackers(a,x){
   return '<section class="arsenal-prose"><h4>Recursos e contadores</h4><div class="arsenal-counters">'+counters.map(counter=>artifactCounterView(x,counter)).join('')+
     (usage?'<div class="arsenal-counter"><div><strong>Utilizações concluídas</strong><span class="arsenal-counter-value">'+fmt(usage.count)+(limit==null?'':' / '+fmt(limit))+'</span></div>'+
       (limit!=null?'<p class="sectionhint">'+(usage.mode==='stat'?esc(artifactStats[usage.stat]||'Estatística'):'Limite de utilizações')+'</p>':'')+
-      (functional?'<div class="arsenal-row-controls">'+(limit==null||usage.count<limit?button('artifactuse','Registrar uso concluído','add',x.id):'')+
+      (functional?'<div class="arsenal-row-controls">'+(artifactUseCheck(a,x).allowed?button('artifactuse','Registrar uso concluído','add',x.id):'')+
       (usage.count>0?button('artifactusagereset','Redefinir utilizações','skill-book-quiet',x.id):'')+'</div>':'')+'</div>':'')+'</div></section>';
+}
+function artifactUseCheck(a,x){
+  const usage=x.artifact?.usage,cracks=artifactCracks(x),limit=usage?artifactLimit(a,usage):null;
+  const excess=!!usage&&limit!==null&&usage.count>=limit;
+  const damage=excess&&usage.overcrack===true&&cracks!==null;
+  return {allowed:gearFunctional(x)&&!!usage&&usage.count<999999&&(!excess||damage),cracks,limit,damage,breaks:damage&&cracks===4};
+}
+function applyArtifactCrack(x,source){
+  const cracks=artifactCracks(x);if(cracks===null||cracks>=5)return false;
+  x.artifact.cracks=cracks+1;
+  if(cracks===4){
+    x.equipped=false;delete x.gearModes;
+    x.artifact.destruction={at:Date.now(),source,...(source==='overuse'?{use:x.artifact.usage.count}:{})};
+  }
+  return true;
+}
+function completeArtifactUse(a,x){
+  const step=artifactUseCheck(a,x);if(!step.allowed)throw Error('O artefato não pode ser utilizado.');
+  x.artifact.usage.count++;x.artifact.usage.lastAt=Date.now();
+  if(step.damage)applyArtifactCrack(x,'overuse');
+  return step;
+}
+function artifactIntegrity(x){
+  const cracks=artifactCracks(x);if(cracks===null)return '';
+  const label=crackStates[cracks],damaged=x.artifact.destruction;
+  const crack='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 1-4 7 6 3-4 8M7 8 2 10m11 1 5-3"/></svg>';
+  return '<section class="arsenal-integrity" data-cracks="'+cracks+'"><div class="arsenal-integrity-head"><h4>Integridade</h4><strong>'+label+' · '+cracks+'/5</strong></div>'+
+    '<div class="arsenal-cracks" role="img" aria-label="'+cracks+' de 5 rachaduras">'+Array.from({length:5},(_,index)=>'<span'+(index<cracks?' class="cracked"':'')+'>'+crack+'</span>').join('')+'</div>'+
+    (cracks===4?'<p class="arsenal-break-warning">A próxima rachadura destruirá permanentemente este artefato.</p>':'')+
+    (cracks===5&&damaged?.use?'<p class="sectionhint">Destruído na utilização '+fmt(damaged.use)+'.</p>':'')+
+    (cracks<5?button('artifactcrack',icon('plus')+'Adicionar rachadura','skill-book-quiet',x.id):'')+'</section>';
 }
 function restArtifacts(a,kind){
   for(const x of a.gear||[]){
@@ -170,11 +210,13 @@ function refreshArtifact(a,x,{close=false,recalculate=false}={}){
   save();if(close)dialog.close();render();reopenGear(x.id);
 }
 function artifactUseForm(a,x){
-  const usage=x.artifact?.usage,limit=usage?artifactLimit(a,usage):null;
-  if(!gearFunctional(x)||!usage||limit!=null&&usage.count>=limit)return;
-  openModal('Registrar uso · '+x.name,'<form class="form" id="artifactuseform" data-sheet="'+esc(a.id)+'" data-id="'+esc(x.id)+'" data-count="'+usage.count+'">'+
-    '<p>Registrar uma utilização já concluída?</p><p class="attackerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+
-    '<button class="add" type="submit">Registrar uso</button></div></form>');
+  const step=artifactUseCheck(a,x);if(!step.allowed)return;
+  const text=step.breaks?'Este uso ultrapassa o limite e causará a quinta rachadura. O artefato será destruído permanentemente.':
+    step.damage?'Este uso ultrapassa o limite e adicionará uma rachadura permanente.':'Registrar uma utilização já concluída?';
+  openModal('Registrar uso · '+x.name,'<form class="form" id="artifactuseform" data-sheet="'+esc(a.id)+'" data-id="'+esc(x.id)+'" data-count="'+x.artifact.usage.count+
+    '" data-cracks="'+esc(step.cracks??'')+'" data-limit="'+esc(step.limit??'')+'"><p'+(step.damage?' class="arsenal-break-warning"':'')+'>'+text+
+    '</p><p class="attackerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+
+    '<button class="add" type="submit">'+(step.breaks?'Registrar uso e destruir':'Registrar uso')+'</button></div></form>');
 }
 
 function artifactFields(a,x){
@@ -185,7 +227,7 @@ function artifactFields(a,x){
     bookDisclosure('Propriedades e uso','<div class="form topgap">'+artifactInfoFields.map(([key,label,max])=>max>180?
       '<label>'+label+'<textarea name="artifact_'+key+'" maxlength="'+max+'" rows="3">'+esc(data[key])+'</textarea></label>':
       field(label,'artifact_'+key,data[key]||'','text','maxlength="'+max+'"')).join('')+'</div><div data-artifact-rows="props">'+(data.properties||[]).map(artifactPropertyRow).join('')+'</div>'+
-    button('artifactrowadd',icon('plus')+'Adicionar propriedade','skill-book-quiet','props'),'arsenal-advanced')+artifactTrackerFields(x)+commonBottom(x,1);
+    button('artifactrowadd',icon('plus')+'Adicionar propriedade','skill-book-quiet','props'),'arsenal-advanced')+artifactTrackerFields(x)+artifactCrackFields(x)+commonBottom(x,1);
 }
 
 function artifactFromForm(draft,previous,form){
@@ -201,7 +243,14 @@ function artifactFromForm(draft,previous,form){
   }
   if(custom.length>24)throw Error('Use até 24 propriedades personalizadas.');
   if(custom.length)art.properties=custom;
-  return {...art,...readArtifactTrackers(draft,previous,form)};
+  const trackers=readArtifactTrackers(draft,previous,form),cracks=artifactCracks(previous||{}),tracking=draft.trackCracks||cracks>0;
+  if(tracking)art.cracks=cracks??0;
+  if(draft.crackOveruse){
+    if(!tracking||!trackers.usage||trackers.usage.mode!=='stat'&&trackers.usage.limit==null)throw Error('Para gerar rachaduras por excesso, configure o sistema e um limite de utilização.');
+    trackers.usage.overcrack=true;
+  }
+  if(previous?.artifact?.destruction)art.destruction=previous.artifact.destruction;
+  return {...art,...trackers};
 }
 
 function artifactDetails(a,x){
@@ -209,7 +258,7 @@ function artifactDetails(a,x){
   return bookFacts([['Subcategoria',data.subcategory],...artifactInfoFields.filter(([,,max])=>max<=180).map(([key,label])=>[label,data[key]])])+
     (x.description?'<p class="skill-book-text">'+esc(x.description)+'</p>':'')+
     (data.properties?.length?'<section class="arsenal-prose"><h4>Propriedades</h4>'+bookFacts(data.properties.map(({name,value})=>[name,value]))+'</section>':'')+
-    artifactInfoFields.filter(([key,,max])=>max>180&&data[key]).map(([key,label])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(data[key])+'</p></section>').join('')+artifactTrackers(a,x);
+    artifactInfoFields.filter(([key,,max])=>max>180&&data[key]).map(([key,label])=>'<section class="arsenal-prose"><h4>'+label+'</h4><p>'+esc(data[key])+'</p></section>').join('')+artifactTrackers(a,x)+artifactIntegrity(x);
 }
 
 document.addEventListener('click',event=>{
@@ -221,6 +270,19 @@ document.addEventListener('click',event=>{
     group.insertAdjacentHTML('beforeend',v==='props'?artifactPropertyRow():v==='counters'?artifactCounterRow():gearModRow(a));group.lastElementChild?.querySelector('input,select')?.focus();
   }
   if(act==='artifactrowremove')control.closest('.arsenal-custom-row')?.remove();
+  if(act==='artifactcrack'||act==='artifactcrackconfirm'){
+    const [id,expected]=v.split('/'),x=a?.gear?.find(item=>item.id===id);
+    if(!x||typeOf(x)!=='artifact')return;
+    const cracks=artifactCracks(x);if(cracks===null||cracks>=5)return;
+    if(act==='artifactcrack'){
+      if(dialog.open)return;
+      openModal('Adicionar rachadura · '+x.name,'<p>'+(cracks===4?'A próxima rachadura destruirá permanentemente este artefato.':'Registrar mais uma rachadura permanente?')+'</p><div class="entryactions">'+
+        button('close','Cancelar','btn')+button('artifactcrackconfirm',cracks===4?'Confirmar destruição':'Adicionar rachadura','add',id+'/'+cracks)+'</div>');
+      return;
+    }
+    if(!dialog.open||Number(expected)!==cracks)return;
+    applyArtifactCrack(x,'manual');refreshArtifact(a,x,{close:true,recalculate:true});
+  }
   if(act==='gearmodtoggle'){
     const [id,mode]=v.split('/'),x=a?.gear?.find(item=>item.id===id);
     if(!x||!gearFunctional(x)||!Object.hasOwn(gearModifierModes,mode))return;
@@ -247,8 +309,9 @@ document.addEventListener('submit',event=>{
   event.preventDefault();if(form.dataset.consumed||!dialog.open)return;
   const a=c(),x=a?.gear?.find(item=>item.id===form.dataset.id),usage=x?.artifact?.usage;
   if(a?.id!==form.dataset.sheet||!x||!usage||!gearFunctional(x)||Number(form.dataset.count)!==usage.count){form.querySelector('[role="alert"]').textContent='O artefato foi atualizado. Abra o controle de uso novamente.';return}
-  const limit=artifactLimit(a,usage);if(usage.count>=999999||limit!=null&&usage.count>=limit){form.querySelector('[role="alert"]').textContent='O limite de utilizações foi alcançado.';return}
-  form.dataset.consumed='true';usage.count++;usage.lastAt=Date.now();refreshArtifact(a,x,{close:true});
+  const step=artifactUseCheck(a,x);
+  if(!step.allowed||String(step.cracks??'')!==form.dataset.cracks||String(step.limit??'')!==form.dataset.limit){form.querySelector('[role="alert"]').textContent='O limite ou a integridade mudou. Abra o controle novamente.';return}
+  form.dataset.consumed='true';completeArtifactUse(a,x);refreshArtifact(a,x,{close:true,recalculate:step.damage});
 });
 document.addEventListener('change',event=>{
   const input=event.target,form=input.form;

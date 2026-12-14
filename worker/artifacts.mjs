@@ -21,6 +21,7 @@ function validCounters(value){
 }
 function validUsage(value){
   if(!record(value)||!resets.has(value.reset)||!finiteInt(value.count,0,999999)||(value.lastAt!=null&&!validTime(value.lastAt)))return false;
+  if(value.overcrack!=null&&typeof value.overcrack!=='boolean')return false;
   if(value.mode==='stat')return statKeys.has(value.stat)&&value.limit==null;
   return ['fixed','manual'].includes(value.mode)&&value.stat==null&&(value.limit==null?value.mode==='manual':finiteInt(value.limit,0,999999));
 }
@@ -44,10 +45,15 @@ export function validArtifact(item){
   if(item.type!=='artifact')return item.artifact==null;
   if(!text(item.id,64)||!/^[a-z0-9-]+$/i.test(item.id)||!text(item.name,100)||!item.name.trim()||item.qty!==1||
     !Number.isFinite(item.slots)||item.slots<0||item.slots>999||!Number.isInteger(item.slots*2)||!record(item.artifact))return false;
-  return Object.entries(item.artifact).every(([key,value])=>{
+  const art=item.artifact;
+  if(art.usage?.overcrack===true&&(art.cracks==null||art.usage.mode!=='stat'&&art.usage.limit==null))return false;
+  if((art.cracks===5)!==(art.destruction!=null))return false;
+  return Object.entries(art).every(([key,value])=>{
     if(key==='properties')return Array.isArray(value)&&value.length<=24&&value.every(pair);
     if(key==='counters')return validCounters(value);
     if(key==='usage')return validUsage(value);
+    if(key==='cracks')return finiteInt(value,0,5);
+    if(key==='destruction')return record(value)&&validTime(value.at)&&(value.source==='manual'?value.use==null:value.source==='overuse'&&finiteInt(value.use,1,999999));
     return Object.hasOwn(textLimits,key)&&text(value,textLimits[key]);
   });
 }
