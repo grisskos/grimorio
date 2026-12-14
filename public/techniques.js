@@ -104,21 +104,33 @@ function spellPricingHint({base,discounts}){
   return discounts.length?'Custo-base: '+base+' PE. Descontos: '+discounts.join(', ')+'.':'';
 }
 function spellActions(x,kind,allowVariant=false){
-  return (x.attack&&kind!=='passive'?rollControls(x,true):'')+
-    (allowVariant?button('spellvariant',icon('plus')+'Criar feitiço variante','btn variant-add',x.id):'')+
-    button('buffnew',icon('sparkles')+'Criar buff','btn','Técnica|'+x.name,'Criar um buff a partir de '+x.name)+
-    button('spelledit','Editar','',x.id)+button('spellremove','Remover','',x.id);
+  const rolls=x.attack&&kind!=='passive'?rollControls(x,true):'';
+  const tools=button('spelledit',icon('edit')+'Editar','skill-book-quiet',x.id)+
+    (kind==='active'||kind==='passive'?button('spellcopy','Duplicar','skill-book-quiet',x.id):'')+
+    (allowVariant?button('spellvariant',icon('plus')+'Criar feitiço variante','skill-book-quiet',x.id):'')+
+    button('buffnew',icon('sparkles')+'Criar buff','skill-book-quiet','Técnica|'+x.name,'Criar um buff a partir de '+x.name)+
+    button('spellremove','Remover','linkbtn',x.id);
+  return bookCardActions(rolls,tools);
+}
+const spellExtraFields=[['area','Área de efeito'],['duration','Duração'],['resistance','Teste de resistência'],['conditions','Condições'],['requirements','Requisitos']];
+function spellDetails(x,passive,meta,hint){
+  return bookFacts([...meta,...spellExtraFields.map(([key,label])=>[label,x[key]]),
+    ['Dano',!passive&&x.attack?damagePreview(x.attack):''],
+    ['Efeito adicional',!passive&&x.attack?.effect||'']])+
+    (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
+    (x.description?'<p class="skill-book-text">'+esc(x.description)+'</p>':'');
 }
 function spellRow(a,x,soul,kind='active',base=null){
   const level=spellLevel(x.level),mark=kind!=='passive'&&a.origin==='Inato'&&(base?base.signature:x.signature);
   const pricing=spellEntryPricing(a,kind,level,mark,base),{cost}=pricing;
   const passive=kind==='passive',displayCost=passive?(cost?'−'+cost:'0')+' PE':cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
-  const meta=[[passive?'PE máximo': 'Custo',displayCost],['Alcance',x.range],['Ação',x.action]].filter(([,v])=>v);
-  const subtitle='Nível '+level+(base?' · Variante de '+base.name:'');
-  const hint=spellPricingHint(pricing);
-  return '<details class="ability entryrow '+(passive?'passive-spell':base?'variant-spell':'')+'"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+(base?' '+base.name:'')))+'"><summary><span class="iconbox">'+icon(passive?'layers':base?'sparkles':'bolt')+'</span><span class="spell-heading"><strong>'+esc(x.name)+'</strong><small>'+esc(subtitle)+'</small></span>'+(mark?'<small>Marca Registrada</small>':'')+(level>spellAccess(a)?'<span class="abpend">Acima do acesso</span>':'')+'</summary><div class="detail"><div class="entrymeta">'+meta.map(([k,v])=>'<span>'+k+' <b>'+esc(v)+'</b></span>').join('')+'</div>'+
-    (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
-    (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+'<div class="entryactions">'+spellActions(x,kind,kind==='active'&&level<5)+'</div></div></details>';
+  const meta=[[passive?'PE máximo':'Custo',displayCost],['Alcance',x.range],['Ação',x.action]];
+  const variants=!base&&x.variants?.length,labels=[passive?displayCost+' máx.':displayCost,passive?'':x.action,
+    variants?variants+(variants===1?' variante':' variantes'):'',mark?'Marca Registrada':'',level>spellAccess(a)?'Acima do acesso':''];
+  return bookCard({id:x.id,name:x.name,symbol:passive?'shield':base?'layers':'bolt',level:'Nível '+level,
+    kind:passive?'Passivo':base?'Variante de '+base.name:'',tone:'level-'+level,labels,
+    attrs:sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+(base?' '+base.name:'')))+'"',
+    detail:spellDetails(x,passive,meta,spellPricingHint(pricing))+spellActions(x,kind,kind==='active'&&level<5)});
 }
 const domainTabKey=a=>a.id+'/'+(isMutant(a)?activeCoreId(a):'personagem');
 const hasDomainTab=a=>domainAllowed(a)&&Boolean(a.domains?.[0]);
@@ -159,7 +171,7 @@ function maximumSpellPanel(a,t,soul){
   return '<section class="maximum-card entryrow"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+' Técnica Máxima'))+'">'+heading+
     '<h4>'+esc(x.name)+'</h4><dl>'+stats.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>'+
     (x.description?'<p class="entrydesc">'+esc(x.description)+'</p>':'')+
-    '<div class="entryactions">'+spellActions(x,'maximum')+'</div></section>';
+    spellActions(x,'maximum')+'</section>';
 }
 function spellsPanel(a,t,soul){
   const entries=techniqueSpells(t).filter(x=>x.kind!=='maximum'||!maximumAccessError(a));
@@ -207,12 +219,14 @@ function techniqueForm(a,t){
 }
 function spellForm(id,requestedKind='active'){
   const a=c(),found=id?locateSpell(a,id):null;
-  const creatingVariant=requestedKind==='variant',t=found?.technique||techActive(a);
+  const creatingVariant=requestedKind==='variant',copy=requestedKind==='copy',t=found?.technique||techActive(a);
   if(!t||(id&&!found))return;
   if(creatingVariant&&(found?.kind!=='active'||spellLevel(found.spell.level)>=5))return;
+  if(copy&&!['active','passive'].includes(found?.kind))return;
   if(requestedKind==='maximum'&&t.maximumSpell)return;
   const base=creatingVariant?found.spell:found?.base;
-  const x=creatingVariant?{...base,id:'',name:base.name.slice(0,85)+' · Variante',level:spellLevel(base.level)+1}:found?.spell||{};
+  const x=creatingVariant?{...base,id:'',name:base.name.slice(0,85)+' · Variante',level:spellLevel(base.level)+1}:
+    copy?{...found.spell,id:'',name:found.spell.name.slice(0,90)+' · Cópia',signature:false}:found?.spell||{};
   const kind=creatingVariant?'variant':found?.kind||requestedKind,passive=kind==='passive',maximum=kind==='maximum';
   if(maximum){const error=maximumAccessError(a);if(error){notify(error);return}}
   const acc=spellAccess(a),lv=spellLevel(x.level),choices=base?spellLevels.filter(n=>n>spellLevel(base.level)):spellLevels;
@@ -227,6 +241,7 @@ function spellForm(id,requestedKind='active'){
     (kind==='active'&&a.origin==='Inato'?'<label class="carrycheck"><input type="checkbox" name="signature" '+(x.signature?'checked':'')+'> Marca Registrada (−1 PE)</label>':'')+
     '<p class="sectionhint" id="spell-pricing"'+(hint?'':' hidden')+'>'+esc(hint)+'</p>'+
     '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(x.description||'')+'</textarea></label>'+
+    bookDisclosure('Outros detalhes','<div class="fgrid">'+spellExtraFields.map(([key,label])=>field(label,key,x[key]||'','text','maxlength="160"')).join('')+'</div>')+
     (passive?'':spellRollEditor(a,x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
   const f=$('#spellform');if(!passive&&!x.attack)f.elements.attackAttr.value=techAttr(a,t);
 }
@@ -256,6 +271,7 @@ document.addEventListener('click',e=>{
   if(act==='techremove'){const t=techList(a).find(x=>x.id===v);if(t)openModal('Remover técnica','<p>Remover '+esc(t.name||'esta técnica')+(t.spells?.length?' e os '+t.spells.length+' feitiços dela':'')+'? Isso não pode ser desfeito.</p><div class="entryactions">'+button('close','Voltar')+button('techconfirm','Remover técnica','add',t.id)+'</div>')}
   if(act==='techconfirm'){a.techniques=techList(a).filter(x=>x.id!==v);techTab=null;domainTabFor=null;techSave();dialog.close();render();notify('Técnica removida')}
   if(act==='spellnew'||act==='spelledit')spellForm(v);
+  if(act==='spellcopy')spellForm(v,'copy');
   if(act==='spellvariant')spellForm(v,'variant');
   if(act==='spellpassive')spellForm('','passive');
   if(act==='spellmaximum')spellForm('','maximum');
@@ -301,6 +317,7 @@ document.addEventListener('submit',e=>{
   const d=Object.fromEntries(new FormData(f)),level=spellLevel(d.level);
   const entry={name:(d.name||'').trim(),range:(d.range||'').trim(),action:(d.action||'').trim(),description:(d.description||'').trim()};
   if(!entry.name)return;
+  for(const [key] of spellExtraFields)if(typeof d[key]==='string'&&(d[key].trim()||old?.[key]))entry[key]=d[key].trim().slice(0,160);
   if(kind==='variant'&&(!base||!String(d.level??'').trim()||!spellLevels.includes(Number(d.level))||level<=spellLevel(base.level))){
     fail('Escolha um nível superior ao do feitiço-base, até o nível 5.');return;
   }

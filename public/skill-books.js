@@ -30,3 +30,20 @@ function bookProse(label,text,empty=''){
   return text.length>700||text.split('\n').length>7?bookDisclosure(label,content,'skill-book-prose'):
     '<div class="skill-book-prose"><h3>'+esc(label)+'</h3>'+content+'</div>';
 }
+
+function bookFacts(facts){
+  const values=facts.filter(([,value])=>value!=null&&String(value).trim());
+  return values.length?'<div class="skill-book-facts">'+values.map(([label,value])=>'<span>'+esc(label)+' <b>'+esc(value)+'</b></span>').join('')+'</div>':'';
+}
+
+function bookCard({id,name,symbol,level,tone='',labels=[],kind,detail,attrs='',favorite='',open=false}){
+  return '<article class="skill-book-card" data-book-tone="'+esc(tone)+'">'+favorite+
+    '<details class="skill-book-disclosure entryrow" data-book-entry="'+esc(id)+'"'+attrs+(open?' open':'')+'><summary>'+
+    '<span class="skill-book-card-icon">'+icon(symbol)+'</span><span class="skill-book-card-heading"><strong>'+esc(name||'Sem nome')+'</strong>'+
+    '<span class="skill-book-card-meta"><span class="skill-book-level">'+esc(level)+'</span>'+[kind,...labels].filter(Boolean).map(label=>'<span>'+esc(label)+'</span>').join('')+'</span></span>'+bookExpandMark()+'</summary>'+
+    '<div class="skill-book-card-body">'+detail+'</div></details></article>';
+}
+
+function bookCardActions(rolls,tools){
+  return (rolls?'<div class="entryactions skill-book-rolls">'+rolls+'</div>':'')+'<div class="entryactions skill-book-admin">'+tools+'</div>';
+}

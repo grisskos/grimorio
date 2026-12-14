@@ -30,6 +30,21 @@ details[open]>summary .skill-book-expand .ico:last-child{display:block}
 .skill-book-note .sectionhint{margin:8px 0 0}
 .skill-book-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:4px 0 0;font-family:var(--session-ui)}
 .skill-book-disclosure :focus-visible,.skill-book-quiet:focus-visible{outline-offset:3px}
+.skill-book-card{position:relative;min-width:0;margin-block:6px;background:var(--white);border:1px solid var(--line);border-radius:7px;--card-color:var(--ink-2);--card-accent:color-mix(in srgb,var(--card-color) 63%,var(--ink));border-inline-start:3px solid var(--card-color)}
+.skill-book-card>details{margin:0;border:0;background:none}
+.skill-book-card>details>summary{padding:10px 13px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
+.skill-book-card-icon{width:35px;height:35px;display:grid;place-items:center;border-radius:7px;color:var(--card-accent);background:color-mix(in srgb,var(--card-color) 13%,var(--white))}
+.skill-book-card-heading{min-width:0;display:grid;gap:4px}
+.skill-book-card-heading>strong{font:700 18px/1.17 var(--session-ui);color:var(--ink);overflow-wrap:anywhere}
+.skill-book-card-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;font:500 .83rem/1.3 var(--session-ui);color:var(--ink-2)}
+.skill-book-level{color:var(--card-accent);font-weight:750}
+.skill-book-card-body{padding:12px 15px 15px;border-top:1px solid var(--line);min-width:0}
+.skill-book-card-body>.skill-book-text{margin-top:10px}
+.skill-book-facts{display:flex;gap:6px 14px;flex-wrap:wrap;font:.88rem var(--session-ui);color:var(--ink-2)}
+.skill-book-facts b{color:var(--ink);overflow-wrap:anywhere}
+.skill-book-rolls,.skill-book-admin{margin-top:14px}
+.skill-book-admin{padding-top:11px;border-top:1px solid var(--line)}
+#spellform>details>.fgrid{margin-top:8px}
 @media(max-width:620px){
   .skill-book-banner{gap:10px;padding:15px}
   .skill-book-banner>.skill-book-quiet{grid-column:2;justify-self:start}
