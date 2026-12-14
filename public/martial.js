@@ -66,13 +66,13 @@ function martialRow(a,t,state){
 }
 function renderMartialPage(a){
   const m=martialActive(a),lim=martialLimit(a),acc=martialAccess(a),restricted=Rules.isRestricted(a),L=Number(a.level)||1;
-  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Artes marciais</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'marcial')+'</div></div>';
+  const intro='<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Artes marciais</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'marcial')+'</div></div>';
   if(!martialAllowed(a)){
     $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('swords')+'<p>O estilo marcial é do Restringido (p. 124). O mestre pode liberar “Técnica marcial para todos” nas regras da campanha.</p></section>';return;
   }
   const create=button('mstylenew',icon('plus')+'Novo estilo marcial','techadd');
   if(!m){$('#main').innerHTML=intro+panel('<p>Crie um estilo para adicionar suas técnicas marciais.</p>'+create,'emptystate');return}
-  const tabs='<div class="tech-nav"><div class="techtabs" id="martial-tablist" role="tablist" aria-label="Estilos marciais">'+martialStyles(a).map(style=>
+  const tabs='<div class="tech-nav skill-book-nav"><div class="techtabs" id="martial-tablist" role="tablist" aria-label="Estilos marciais">'+martialStyles(a).map(style=>
     '<button type="button" id="martial-tab-'+esc(style.id)+'" role="tab" class="techtab skill-book-tab" data-act="mstyletab" data-v="'+esc(style.id)+'" aria-controls="martial-view" tabindex="'+(style.id===m.id?0:-1)+'" aria-selected="'+(style.id===m.id)+'"'+bookColorStyle('martial',style)+'>'+bookSymbol('martial',style)+'<span>'+esc(style.name||'Sem nome')+'</span><small>'+(style.techniques||[]).length+'</small></button>').join('')+'</div>'+create+'</div>';
   const techniques=m.techniques||[];
   const values=[['Técnicas do estilo',String(techniques.length)],['Níveis liberados','1'+(acc>1?' a '+acc:'')],['Recurso',esc(costUnit(a))]];
@@ -89,6 +89,7 @@ function renderMartialPage(a){
     actions:button('mnew',icon('plus')+'Nova técnica marcial','add'),empty:'Adicione técnicas de ataque, auxiliares ou passivas seguindo o estilo.',
     row:({record},state)=>martialRow(a,record,state)};
   $('#main').innerHTML=intro+tabs+'<div class="skill-book skill-book-martial" id="martial-view" role="tabpanel" aria-labelledby="martial-tab-'+esc(m.id)+'">'+style+bookLibrary(library)+'</div>';
+  bookKeepTabInView('martial-tablist');
   bindBookLibrary(library);
 }
 function martialStyleForm(m){

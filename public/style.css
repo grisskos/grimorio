@@ -1035,12 +1035,6 @@ html[data-theme=dark] .tabbadge,html[data-theme=dark] .pending{background:#b5333
 .tech-nav .techtabs{margin:0;min-width:0}
 .tech-nav .techtab span{min-width:0;overflow-wrap:anywhere}
 .tech-nav .domain-add{padding-inline:12px}
-.tech-nav .domain-tab{color:var(--blood-d);border-color:var(--blood-line);background:var(--blood-l)}
-.tech-nav .domain-tab .ico{color:inherit}
-.tech-nav .domain-tab:hover{border-color:var(--blood)}
-.tech-nav .domain-tab[aria-selected=true],html[data-theme=dark] .tech-nav .domain-tab[aria-selected=true]{
-  color:#fff5f2;background:#902b3c;border-color:#b64554;box-shadow:inset 0 -2px #ef8791
-}
 .domain-layout{grid-template-areas:"numbers domain"}
 .domain-numbers{grid-area:numbers;min-width:0}
 .domain-main{grid-area:domain;min-width:0}

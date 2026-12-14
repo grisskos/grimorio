@@ -29,6 +29,9 @@ const domainAllowed=a=>!Rules.isRestricted(a)&&Number(a?.level)>=8&&techList(a).
 const domainEffectLimit=4;
 const domainGuaranteed=domain=>domain.guaranteed??{description:domain.effect||''};
 const domainFieldIcons={cost:'bolt',area:'layers',duration:'clock'};
+const domainGeometry='<svg class="skill-book-domain-geometry" viewBox="0 0 400 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">'+
+  '<g transform="translate(285 120)"><circle r="28"/><circle r="56"/><circle r="84"/><circle r="111" stroke-dasharray="2 6"/>'+
+  '<path d="M0-96 83 48h-166zM0 96l-83-48 83-48 83 48zM-111 0h20m182 0h20M0-120v16m0 208v16"/></g></svg>';
 function domainDetails(domain){
   const meta=sections['Expansão de domínio'].fields.filter(([key])=>domain[key])
     .map(([key,label])=>'<div><dt>'+icon(domainFieldIcons[key])+esc(label)+'</dt><dd>'+esc(domain[key])+'</dd></div>').join('');
@@ -53,7 +56,7 @@ function domainPanel(a){
   const archive=all.length>1?bookDisclosure('Registros anteriores ('+(all.length-1)+')',
     all.slice(1).map(y=>bookDisclosure(y.name||'Expansão sem nome','<div class="domain-content">'+domainDetails(y)+'</div>')).join(''),'domain-archive'):'';
   return '<article class="panel domain-card" data-book-kind="domain"'+bookColorStyle('domain',x)+'><div class="skill-book-banner">'+
-    bookCoverArt(x)+'<div class="skill-book-mark">'+bookSymbol('domain',x)+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
+    (bookCoverArt(x)||domainGeometry)+'<div class="skill-book-mark">'+bookSymbol('domain',x)+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
     button('domainedit',icon('edit')+'Editar expansão','skill-book-quiet')+'</div>'+
     '<div class="domain-content">'+domainDetails(x)+archive+'</div></article>';
 }

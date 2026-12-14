@@ -97,6 +97,17 @@ test('capas de habilidades permanecem na revisão da ficha e só são reenviadas
   assert.equal((await confirm()).sheet.martial.bookCover,original);
 });
 
+test('capas de fichas com núcleos acompanham o núcleo mesmo na troca da ficha ativa',()=>{
+  const first='data:image/webp;base64,YQ==',second='data:image/webp;base64,Yg==';
+  const old={techniques:[{id:'repetida',bookCover:first}],cores:{second:{techniques:[{id:'repetida',bookCover:second}]}}};
+  const next={coreId:'second',techniques:[{id:'repetida',bookCover:second}],cores:{primary:{techniques:[{id:'repetida',bookCover:first}]}}};
+  const payload=omitUnchangedBookCovers(next,old);
+  assert.equal(payload.retainedBookCovers.length,2);
+  assert.equal(payload.sheet.techniques[0].bookCover,null);
+  assert.equal(payload.sheet.cores.primary.techniques[0].bookCover,null);
+  assert.equal(next.techniques[0].bookCover,second);
+});
+
 test('Arena fica privada, carrega sem cartas padrão e conserva retratos legados quando solicitados', async t=>{
   const api=withWorker(t),path='/api/master/arena';
   for(const [options,status] of [

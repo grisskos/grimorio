@@ -146,7 +146,7 @@ function techTabs(a,showDomain){
   }).join('');
   const domain=hasDomainTab(a)?'<button type="button" role="tab" id="tech-domain-tab" aria-controls="tech-view" tabindex="'+(showDomain?0:-1)+'" class="techtab skill-book-tab domain-tab" data-act="techdomain" aria-selected="'+showDomain+'"'+bookColorStyle('domain',a.domains[0])+'>'+bookSymbol('domain',a.domains[0])+'<span>Expansão de domínio</span></button>':'';
   const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
-  return '<div class="tech-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
+  return '<div class="tech-nav skill-book-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
     '<div class="tech-nav-actions">'+
     (list.length<TECH_MAX?button('technew',icon('plus')+'Nova técnica','techadd','','Adicionar técnica ('+list.length+' de '+TECH_MAX+')'):'<span class="techmax">Limite de '+TECH_MAX+' técnicas</span>')+addDomain+'</div></div>';
 }
@@ -185,7 +185,7 @@ function spellLibrary(a,t,soul){
 }
 function renderTechniquePage(a){
   const t=techActive(a);if(t)techTab=t.id;
-  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'tecnica')+'</div></div>';
+  const intro='<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'tecnica')+'</div></div>';
   if(!t){
     const text=a.origin==='Sem Técnica'?'Sem Técnica: no 4º nível, o Novo Estilo da Sombra vale como técnica (p. 38). Se a sua mesa permitir, crie mesmo assim.':
       'Crie a técnica do personagem: o Funcionamento Básico vem primeiro e define os feitiços (p. 197).';
@@ -196,12 +196,14 @@ function renderTechniquePage(a){
   const nav=intro+techTabs(a,showDomain),n=techNumbers(a,t);
   if(showDomain){
     $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-domain-tab" class="skill-book">'+domainPanel(a)+techHeader(a,t,n,{showDomain:true})+'</div>';
+    bookKeepTabInView('tech-tablist');
     return;
   }
   const soul=soulState(a);
   const library=spellLibrary(a,t,soul);
   const actions=button('techedit',icon('edit')+'Editar técnica','skill-book-quiet',t.id);
   $('#main').innerHTML=nav+'<div id="tech-view" role="tabpanel" aria-labelledby="tech-tab-'+esc(t.id)+'" class="skill-book">'+techHeader(a,t,n,{actions})+bookLibrary(library)+maximumSpellPanel(a,t,soul)+'</div>';
+  bookKeepTabInView('tech-tablist');
   bindBookLibrary(library);
 }
 function techniqueForm(a,t){

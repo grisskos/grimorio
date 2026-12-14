@@ -126,7 +126,8 @@ function bookMetrics(values){
 }
 
 function bookCapacity(label,used,limit){
-  return '<div class="skill-book-capacity"><span>'+esc(label)+'</span><strong>'+used+' <small>/ '+limit+'</small></strong>'+
+  const balance=limit-used,caption=balance<0?Math.abs(balance)+' acima do limite':balance+(balance===1?' livre':' livres');
+  return '<div class="skill-book-capacity"><span>'+esc(label)+' <small>'+caption+'</small></span><strong>'+used+' <small>/ '+limit+'</small></strong>'+
     '<progress max="'+Math.max(1,limit)+'" value="'+Math.min(used,limit)+'" aria-label="'+esc(label)+'" aria-valuetext="'+used+' de '+limit+' utilizados"></progress></div>';
 }
 
@@ -238,6 +239,18 @@ function bookRevealEntry(row,{focus=true}={}){
   if(focus){const target=row.querySelector('summary,h3,h4,button')||row;if(!target.matches('summary,button'))target.tabIndex=-1;target.focus({preventScroll:true})}
   row.scrollIntoView({block:'nearest'});
 }
+function bookKeepTabInView(id){
+  const list=document.getElementById?.(id);
+  if(!list||!(list.scrollWidth>list.clientWidth))return;
+  const tab=list.querySelector('[aria-selected="true"]');if(!tab)return;
+  const bounds=list.getBoundingClientRect(),item=tab.getBoundingClientRect();
+  if(item.left<bounds.left)list.scrollLeft+=item.left-bounds.left-3;
+  if(item.right>bounds.right)list.scrollLeft+=item.right-bounds.right+3;
+}
+window.addEventListener('resize',()=>{
+  bookKeepTabInView('tech-tablist');
+  bookKeepTabInView('martial-tablist');
+});
 function bookJumpTo(id){
   const root=$('#skill-library');
   if(!root?.dispatchEvent)return;

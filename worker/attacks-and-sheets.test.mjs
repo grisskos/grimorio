@@ -421,6 +421,34 @@ test('a biblioteca vincula variantes, encontra-as pelo nível próprio e referen
   assert.doesNotMatch(filtered,/data-book-(?:entry|branch)="brisa"|Aerodinâmica/);
 });
 
+test('cores das três habilidades persistem separadas e preservam cálculos, limites e registros antigos',()=>{
+  const a=app();
+  a.run(`
+    const actor=fresh();actor.level=20;actor.trained['Feitiçaria']=2;
+    const t={id:'vento',name:'Ventos',attr:'INT',basics:'Nota antiga',spells:[{id:'p',name:'Passivo antigo',kind:'passive',level:2}],maximumSpell:{id:'max',name:'Rajada máxima'}};
+    actor.techniques=[t];actor.domains=[{id:'barreira',name:'Barreira',effect:'Acerto antigo'}];
+    state={sheets:[actor],active:actor.id};location.hash='#tecnica';render();
+    const original=JSON.stringify([techNumbers(actor,t),spellsExpected(actor),passiveSpellReduction(actor)]);
+  `);
+  assert.doesNotMatch(a.node('#main').innerHTML,/<textarea|data-book-hex/);
+  a.click('techedit','vento');
+  assert.match(a.node('#dialogbody').innerHTML,/type="color"[\s\S]*#E45463/);
+  a.submit({id:'techform',dataset:{id:'vento'},data:{name:'Ventos',attr:'INT',basics:'Nota antiga',themeColor:'#aabbcc'}});
+  a.submit({id:'spellform',dataset:{id:'max',technique:'vento'},elements:{},data:{name:'Rajada máxima',themeColor:'#ffffff'}});
+  a.submit({id:'domainform',data:{name:'Barreira',guaranteedDescription:'Acerto antigo',themeColor:'#000000'}});
+  assert.equal(a.run("[t.themeColor,t.maximumSpell.themeColor,actor.domains[0].themeColor].join()"),'#AABBCC,#FFFFFF,#000000');
+  assert.equal(a.run('JSON.stringify([techNumbers(actor,t),spellsExpected(actor),passiveSpellReduction(actor)])===original'),true);
+  assert.match(a.node('#main').innerHTML,/--book-color:#000000/);
+  a.run("bookStoreColor(t,'#FF; background:url(test)','technique')");
+  assert.equal(a.run('t.themeColor'),'#AABBCC');
+  assert.equal(validSheet(a.run("({sheet:{...actor,techniques:[{...t,themeColor:'invalid'}]},summary:summary(actor),revision:null})")),false);
+  assert.equal(validSheet(a.run("({sheet:actor,summary:summary(actor),revision:null})")),true);
+  a.run("bookStoreColor(t,'#e45463','technique')");
+  assert.equal(a.run('t.themeColor'),undefined);
+  assert.equal(a.run('t.maximumSpell.themeColor'),'#FFFFFF');
+  assert.equal(a.run('actor.domains.length'),1);
+});
+
 test('buffs temporizados expiram no avanço da rodada e consumíveis renovam a duração configurada',()=>{
   const a=app();
   a.run(`
