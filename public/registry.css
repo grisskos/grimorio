@@ -41,6 +41,9 @@
 
 .registry-page { width: min(100%, 970px); margin: 22px auto 42px }
 .registry-tools { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 14px }
+.registry-section-tools { display: flex; justify-content: flex-end; margin-block: 7px 12px }
+.registry-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 1px dotted currentColor; border-radius: 3px; color: var(--reg-accent); background: transparent; font: 700 13px/1.25 var(--reg-type) }
+.registry-quiet:hover { background: var(--reg-note) }
 .registry-paper {
   --reg-ink: #242424;
   --reg-muted: #66625c;
@@ -153,6 +156,7 @@
   width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 15px;
   margin: clamp(25px, 4vw, 50px) 0 0; padding: 0; border: 0; color: inherit; font: inherit;
 }
+.registry-footer-meta { display: grid; justify-items: end; gap: 3px; text-align: right; font-size: .75em; color: var(--reg-muted); min-width: 0 }
 .registry-signature { display: flex; flex-direction: column; min-width: 0; width: min(100%, 390px) }
 .registry-signature b { border-bottom: 1px solid var(--reg-line); padding: 3px 5px 6px; min-height: 34px }
 .registry-signature .registry-autograph { color: var(--reg-accent) }

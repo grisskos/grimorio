@@ -7,7 +7,9 @@ const registryProfileFields=[['personality','Personalidade',6000,true],['fears',
   ['likes','Gostos',6000],['dislikes','Desgostos',6000],['habits','Hábitos e peculiaridades',6000],
   ['vulnerabilities','Vulnerabilidades emocionais',6000],['quote','Frase característica',500,true]];
 const registryStoryFields=[['story','História',12000,true]];
-const registryFields=[...registryIdentityFields,...registryProfileFields.map(([key,label,max])=>[key,label,max,true]),...registryStoryFields];
+const registrySections={identity:{label:'Identificação',fields:registryIdentityFields},
+  profile:{label:'Perfil psicológico',fields:registryProfileFields.map(([key,label,max])=>[key,label,max,true])},
+  history:{label:'História',fields:registryStoryFields}};
 const registryPhotoFilters={bw:'Preto e branco',original:'Colorido original',sepia:'Sépia'};
 const registryDefaultColor='#962C25';
 const registryEmblems={grimorio:['Grimório',''],barreira:['Barreira','layers'],escudo:['Escudo','shield'],olho:['Olho','SAB'],estrela:['Estrela','star'],cristal:['Cristal','gem']};
@@ -70,6 +72,16 @@ function registryProfile(data){
   return sections.length?'<section class="registry-appendix"><h2>Perfil psicológico</h2><div class="registry-profile">'+sections.join('')+'</div></section>':'';
 }
 
+const registryEditButton=section=>button('registryedit',icon('edit')+'Editar '+registrySections[section].label.toLocaleLowerCase('pt-BR'),'registry-quiet',section);
+function registryFooter(campaign,brand,data){
+  const date=Number.isSafeInteger(data.updatedAt)&&data.updatedAt>0&&data.updatedAt<=8640000000000000?new Date(data.updatedAt):null;
+  const formatted=date?.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  return '<footer class="registry-footer"><div class="registry-signature"><span>Assinado por</span>'+
+    (campaign?.registrySigner?'<b class="registry-autograph">'+esc(campaign.registrySigner)+'</b>':'<b class="registry-empty">Sem assinatura</b>')+
+    '</div><div class="registry-footer-meta"><span class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</span>'+
+    (campaign?.name?'<span>'+esc(campaign.name)+'</span>':'')+(formatted?'<time datetime="'+date.toISOString()+'">Atualizado em '+esc(formatted)+'</time>':'')+'</div></footer>';
+}
+
 const registryHasText=value=>typeof value==='string'&&Boolean(value.trim());
 function registryIdentification(a,data){
   const portrait=portraitOf(a),photoFilter=Object.hasOwn(registryPhotoFilters,data.photoFilter)?data.photoFilter:'bw';
@@ -94,46 +106,57 @@ function renderRegistry(a){
       '<li>'+esc(name)+(classes.length>1?' <b>'+esc(level)+'</b>':'')+'</li>').join('')+'</ul></dd>'+
     (style?'<dt>Técnica marcial</dt><dd>'+esc(style)+'</dd>':'')+'</dl></aside>';
   $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Registro do personagem">'+
-    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+button('registryedit',icon('edit')+'Editar registro','btn')+'</nav>'+
+    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav>'+
     '<article class="registry-paper" aria-labelledby="registry-title" style="--reg-brand:'+brand.color+'">'+registryHeader(a,campaign,brand)+
-    registryIdentification(a,data)+classification+registryProfile(data)+
+    '<div class="registry-section-tools">'+registryEditButton('identity')+'</div>'+registryIdentification(a,data)+classification+
+    '<div class="registry-section-tools">'+registryEditButton('profile')+'</div>'+registryProfile(data)+
+    '<div class="registry-section-tools">'+registryEditButton('history')+'</div>'+
     (registryHasText(data.story)?'<section class="registry-history"><h2>História</h2>'+registryRichText(data.story)+'</section>':'')+
-    '<footer class="registry-footer"><div class="registry-signature"><span>Assinado por</span>'+
-    (campaign?.registrySigner?'<b class="registry-autograph">'+esc(campaign.registrySigner)+'</b>':'<b class="registry-empty">Sem assinatura</b>')+
-    '</div><div class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</div></footer></article></div>';
+    registryFooter(campaign,brand,data)+'</article></div>';
 }
 
-function registryForm(a){
-  const data=a.registry||{};
+function registryForm(a,section){
+  const data=a.registry||{},spec=registrySections[section];if(!spec)return;
   const input=([key,label,max,long])=>long?'<label>'+label+'<textarea name="'+key+'" maxlength="'+max+'" rows="'+(key==='story'?9:3)+'">'+esc(data[key])+'</textarea></label>':field(label,key,data[key]||'','text','maxlength="'+max+'"');
-  openModal('Editar registro','<form id="registryform" class="form" data-sheet="'+esc(a.id)+'"><div class="fgrid">'+
-    field('Nome','name',a.name,'text','required maxlength="72"')+
-    registryFields.filter(([, , ,long])=>!long).map(input).join('')+'</div>'+
-    '<label>Tratamento do retrato<select name="photoFilter">'+Object.entries(registryPhotoFilters).map(([key,label])=>'<option value="'+key+'"'+(key===(data.photoFilter||'bw')?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-    registryFields.filter(([, , ,long])=>long).map(input).join('')+
+  openModal('Editar '+spec.label.toLocaleLowerCase('pt-BR'),'<form id="registryform" class="form" data-sheet="'+esc(a.id)+'" data-section="'+section+'">'+
+    (section==='identity'?'<div class="fgrid">'+field('Nome na ficha','name',a.name,'text','required maxlength="72"')+
+      spec.fields.filter(([, , ,long])=>!long).map(input).join('')+'</div><label>Tratamento do retrato<select name="photoFilter">'+
+      Object.entries(registryPhotoFilters).map(([key,label])=>'<option value="'+key+'"'+(key===(data.photoFilter||'bw')?' selected':'')+'>'+label+'</option>').join('')+'</select></label>':'')+
+    (section==='history'?'<p class="sectionhint">Use # para títulos, ## para subtítulos, **negrito**, *itálico*, &gt; para citações e --- para divisórias. Separe parágrafos com uma linha em branco.</p>':'')+
+    spec.fields.filter(([, , ,long])=>long).map(input).join('')+
     '<p class="attackerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+
     '<button class="add" type="submit">Salvar registro</button></div></form>');
 }
 
+function registryCommit(a,next,name=a.name){
+  if(a.name===name&&JSON.stringify(next)===JSON.stringify(a.registry||{}))return false;
+  a.name=name;
+  a.registry={...next,updatedAt:Date.now()};
+  save();return true;
+}
+
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-act]'),a=c();
-  if(btn?.dataset.act==='registryedit'&&a&&characterPage()==='Registro')registryForm(a);
+  if(btn?.dataset.act==='registryedit'&&a&&characterPage()==='Registro')registryForm(a,btn.dataset.v||'identity');
 });
 
 document.addEventListener('submit',e=>{
   const form=e.target;if(form.id!=='registryform')return;
   e.preventDefault();
   const a=c();if(a?.id!==form.dataset.sheet||characterPage()!=='Registro')return;
-  const data=new FormData(form),name=String(data.get('name')||'').trim(),registry={};
+  const section=form.dataset.section||'identity',spec=registrySections[section];if(!spec)return;
+  const data=new FormData(form),name=section==='identity'?String(data.get('name')||'').trim():a.name,registry={...a.registry};
   if(!name||name.length>72){form.querySelector('[role="alert"]').textContent='Informe um nome de até 72 caracteres.';return}
-  for(const [key,label,max] of registryFields){
+  for(const [key,label,max] of spec.fields){
     const value=String(data.get(key)||'').trim();
     if(value.length>max){form.querySelector('[role="alert"]').textContent=label+' pode ter até '+max+' caracteres.';return}
-    if(value)registry[key]=value;
+    if(value)registry[key]=value;else delete registry[key];
   }
-  if(registry.fullName===name)delete registry.fullName;
-  const treatment=data.get('photoFilter');
-  if(treatment&&treatment!=='bw'&&Object.hasOwn(registryPhotoFilters,treatment))registry.photoFilter=treatment;
-  a.name=name;a.registry=registry;
-  save();dialog.close();render();notify('Registro salvo.');
+  if(section==='identity'){
+    if(registry.fullName===name)delete registry.fullName;
+    const treatment=data.get('photoFilter');
+    if(treatment==='bw')delete registry.photoFilter;
+    else if(treatment&&Object.hasOwn(registryPhotoFilters,treatment))registry.photoFilter=treatment;
+  }
+  const changed=registryCommit(a,registry,name);dialog.close();render();if(changed)notify('Registro salvo.');
 });

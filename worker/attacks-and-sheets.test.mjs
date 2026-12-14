@@ -310,8 +310,10 @@ test('Registro reutiliza nome, retrato e classificação da ficha e mantém os d
   a.click('registryedit');
   assert.match(a.node('#dialogbody').innerHTML,/name="name" value="Nome original"/);
   assert.doesNotMatch(a.node('#dialogbody').innerHTML,/name="signer"/);
-  a.submit({id:'registryform',dataset:{sheet:a.run('actor.id')},data:{name:'Outro nome',age:'19 anos',scars:'Corte no braço',
-    fears:'Escuro',personality:'Atenta',story:'Primeiro parágrafo\n\n<script>texto</script>',registrySigner:'Forjado'}});
+  const form={id:'registryform',dataset:{sheet:a.run('actor.id')}};
+  a.submit({...form,data:{name:'Outro nome',age:'19 anos',scars:'Corte no braço',registrySigner:'Forjado'}});
+  a.submit({...form,dataset:{...form.dataset,section:'profile'},data:{fears:'Escuro',personality:'Atenta'}});
+  a.submit({...form,dataset:{...form.dataset,section:'history'},data:{story:'Primeiro parágrafo\n\n<script>texto</script>'}});
   html=a.node('#main').innerHTML;
   assert.match(html,/Outro nome/);
   assert.match(html,/19 anos/);
