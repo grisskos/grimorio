@@ -41,6 +41,10 @@
 
 .registry-page { width: min(100%, 970px); margin: 22px auto 42px }
 .registry-tools { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 14px }
+.registry-tabs { display: flex; flex-wrap: wrap; gap: 5px; align-items: end; padding-inline: 7px; margin-bottom: -1px }
+.registry-tab { border: 1px solid var(--reg-line,#c8c5be); border-radius: 6px 6px 0 0; padding: 8px clamp(10px, 2vw, 18px); color: #3d3732; background: #e6e2d9; font: 700 14px/1.3 'Courier Prime','Courier New',monospace }
+.registry-tab:hover { background: #f0eee9 }
+.registry-tab[aria-selected="true"] { position: relative; z-index: 1; color: #81271f; background: #faf9f5; border-bottom-color: #faf9f5; box-shadow: inset 0 3px #962c25 }
 .registry-section-tools { display: flex; justify-content: flex-end; margin-block: 7px 12px }
 .registry-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 9px; border: 1px dotted currentColor; border-radius: 3px; color: var(--reg-accent); background: transparent; font: 700 13px/1.25 var(--reg-type) }
 .registry-quiet:hover { background: var(--reg-note) }

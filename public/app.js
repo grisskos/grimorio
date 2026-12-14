@@ -129,6 +129,7 @@ function dicePanel(a=c(),{beforeRoll='',rollButton=''}={}){
     (note?'<p class="dicenote">'+note+'</p>':'')+'</details>','dicecard compact-roller')}
 function render({keepBuffForm=false}={}){
   const page=characterPage(),a=c();
+  if(page!=='Registro')registryLeave();
   if(gmEdit?.inlineRelations){gmPaintRelationships(a);paintMasterRoller();trackPlayerEncounter(a);return}
   if(gmView){paintMasterRoller();return}
   if(!a){

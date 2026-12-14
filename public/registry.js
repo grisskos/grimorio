@@ -10,6 +10,14 @@ const registryStoryFields=[['story','História',12000,true]];
 const registrySections={identity:{label:'Identificação',fields:registryIdentityFields},
   profile:{label:'Perfil psicológico',fields:registryProfileFields.map(([key,label,max])=>[key,label,max,true])},
   history:{label:'História',fields:registryStoryFields}};
+const registryTabs={identity:['Registro',''],profile:['Perfil','Anexo A · Perfil psicológico'],history:['Histórico','Anexo B · História e cronologia'],links:['Vínculos','Anexo C · Vínculos pessoais']};
+let registryActiveView=null;
+function registryView(a){
+  const key=JSON.stringify([typeof account==='string'?account:'',typeof gmEdit!=='undefined'?gmEdit?.key:'',a.id,sheetCampaign(a)?.id]);
+  if(registryActiveView?.key!==key)registryActiveView={key,tab:'identity'};
+  return registryActiveView;
+}
+function registryLeave(){registryActiveView=null}
 const registryPhotoFilters={bw:'Preto e branco',original:'Colorido original',sepia:'Sépia'};
 const registryDefaultColor='#962C25';
 const registryEmblems={grimorio:['Grimório',''],barreira:['Barreira','layers'],escudo:['Escudo','shield'],olho:['Olho','SAB'],estrela:['Estrela','star'],cristal:['Cristal','gem']};
@@ -28,9 +36,9 @@ function registryEmblem(brand){
   const entry=Object.hasOwn(registryEmblems,brand.emblem)?registryEmblems[brand.emblem]:registryEmblems.grimorio;
   return entry[1]?icon(entry[1]):seal;
 }
-function registryHeader(a,campaign,brand,annex=''){
+function registryHeader(a,campaign,brand,annex='',id='registry-title'){
   return '<header class="registry-header"><div class="registry-headline"><span class="registry-seal" aria-hidden="true">'+registryEmblem(brand)+'</span><div>'+
-    '<p class="registry-kind">'+esc(brand.name||'Arquivo de Feiticeiros')+'</p><h1 id="registry-title">Registro</h1>'+
+    '<p class="registry-kind">'+esc(brand.name||'Arquivo de Feiticeiros')+'</p><h1 id="'+id+'">Registro</h1>'+
     (brand.subtitle?'<p class="registry-subtitle">'+esc(brand.subtitle)+'</p>':'')+'</div></div>'+
     '<div class="registry-issue">'+(campaign?.name?'<p class="registry-campaign"><span>Campanha</span><b>'+esc(campaign.name)+'</b></p>':'')+
     '<p><span>Documento nº</span> <b>'+registryDocumentNumber(a)+'</b></p><p class="registry-clearance">'+esc(brand.classification||'Acesso restrito')+'</p>'+
@@ -95,24 +103,38 @@ function registryIdentification(a,data){
     (entries.some(([, , ,long])=>long)?'<dl class="registry-appearance">'+entries.filter(([, , ,long])=>long).map(entry).join('')+'</dl>':'')+'</div>';
 }
 
-function renderRegistry(a){
-  const data=a.registry||{},campaign=sheetCampaign(a);
-  const brand=registryBrand(campaign);
+function registryClassification(a){
   const origin=originLabel(a)||'Sem registro',clan=originClan(a),classes=classEntries(a);
   const style=Rules.isRestricted(a)?martialStyles(a)[0]?.name:'';
-  const classification='<aside class="registry-note" aria-label="Anotação sobre a origem e a especialização"><dl>'+
+  return '<aside class="registry-note" aria-label="Anotação sobre a origem e a especialização"><dl>'+
     '<dt>Origem</dt><dd>'+esc(origin+(clan?' · Clã '+clan:''))+'</dd>'+
     '<dt>'+(classes.length>1?'Especializações':'Especialização')+'</dt><dd><ul>'+classes.map(([name,level])=>
       '<li>'+esc(name)+(classes.length>1?' <b>'+esc(level)+'</b>':'')+'</li>').join('')+'</ul></dd>'+
     (style?'<dt>Técnica marcial</dt><dd>'+esc(style)+'</dd>':'')+'</dl></aside>';
-  $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Registro do personagem">'+
-    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav>'+
-    '<article class="registry-paper" aria-labelledby="registry-title" style="--reg-brand:'+brand.color+'">'+registryHeader(a,campaign,brand)+
-    '<div class="registry-section-tools">'+registryEditButton('identity')+'</div>'+registryIdentification(a,data)+classification+
-    '<div class="registry-section-tools">'+registryEditButton('profile')+'</div>'+registryProfile(data)+
-    '<div class="registry-section-tools">'+registryEditButton('history')+'</div>'+
-    (registryHasText(data.story)?'<section class="registry-history"><h2>História</h2>'+registryRichText(data.story)+'</section>':'')+
-    registryFooter(campaign,brand,data)+'</article></div>';
+}
+
+function registryAnnex(a,tab,interactive){
+  const data=a.registry||{};
+  const edit=registrySections[tab]&&interactive?'<div class="registry-section-tools">'+registryEditButton(tab)+'</div>':'';
+  if(tab==='identity')return edit+registryIdentification(a,data)+registryClassification(a);
+  if(tab==='profile')return edit+(registryProfile(data)||'<p class="registry-empty">Nenhuma informação de perfil registrada.</p>');
+  if(tab==='history')return edit+'<section class="registry-history"><h2>História</h2>'+
+    (registryHasText(data.story)?registryRichText(data.story):'<p class="registry-empty">Nenhuma história registrada.</p>')+'</section>';
+  return '<p class="registry-empty">Nenhum vínculo pessoal registrado.</p>';
+}
+
+function registryPaper(a,tab,interactive=true,id='registry-title'){
+  const campaign=sheetCampaign(a),brand=registryBrand(campaign);
+  return '<article class="registry-paper" aria-labelledby="'+id+'" style="--reg-brand:'+brand.color+'">'+
+    registryHeader(a,campaign,brand,registryTabs[tab]?.[1],id)+registryAnnex(a,tab,interactive)+registryFooter(campaign,brand,a.registry||{})+'</article>';
+}
+
+function renderRegistry(a){
+  const {tab}=registryView(a);
+  $('#main').innerHTML='<div class="registry-page"><nav class="registry-tools" aria-label="Controles do Registro">'+
+    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a></nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
+    Object.entries(registryTabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
+    '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';
 }
 
 function registryForm(a,section){
@@ -137,7 +159,20 @@ function registryCommit(a,next,name=a.name){
 
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-act]'),a=c();
-  if(btn?.dataset.act==='registryedit'&&a&&characterPage()==='Registro')registryForm(a,btn.dataset.v||'identity');
+  if(!btn?.dataset.act?.startsWith('registry')||!a||characterPage()!=='Registro')return;
+  if(btn.dataset.act==='registryedit')registryForm(a,btn.dataset.v||'identity');
+  if(btn.dataset.act==='registrytab'&&!dialog.open&&Object.hasOwn(registryTabs,btn.dataset.v)){
+    registryView(a).tab=btn.dataset.v;
+    render();$('#registry-tabs [aria-selected="true"]')?.focus?.({preventScroll:true});
+  }
+});
+
+document.addEventListener('keydown',e=>{
+  const button=e.target.closest?.('#registry-tabs [role="tab"]');
+  if(!button||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const tabs=[...button.parentElement.querySelectorAll('[role="tab"]')],i=tabs.indexOf(button);
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;
+  e.preventDefault();tabs[next].click();
 });
 
 document.addEventListener('submit',e=>{
