@@ -34,7 +34,7 @@ function currentDefenses(a,r){
   const equipped=wornGear(a);
   if(r.shieldRd&&equipped.shield?.id)duplicate.add(equipped.shield.id);
   if(r.armorRd&&equipped.uniform?.id)duplicate.add(equipped.uniform.id);
-  return (a.defenses||[]).filter(d=>defenseSourceState(a,d)&&
+  return [...(a.defenses||[]).filter(d=>defenseSourceState(a,d)),...buffList(a).flatMap(b=>b.defenses||[])].filter(d=>
     !(d.kind==='rd'&&duplicate.has(d.source.slice(d.source.indexOf(':')+1)))&&
     !(r.fragile&&['rd','resist'].includes(d.kind)));
 }
@@ -100,14 +100,17 @@ function damageResolution(parts,{general,defenses,settings={},penetration=0,igno
   let total=0;
   for(const line of lines){
     const value=Math.round(line.amount*line.factor*1e8)/1e8;
+    if(!Number.isFinite(value)||value>Number.MAX_SAFE_INTEGER)throw Error('O resultado supera o limite numérico da ficha. Revise os percentuais.');
     line.final=Number.isInteger(value)?value:damageChoice(settings,'round','o arredondamento do dano')==='up'?Math.ceil(value):Math.floor(value);
     total+=line.final;
   }
+  if(!Number.isSafeInteger(total))throw Error('O dano total supera o limite numérico da ficha.');
   return {total,lines};
 }
-function previewTypedDamage(a,parts,options){
+function previewTypedDamage(a,parts,options,plan=[]){
   const r=liveResources(a),standard=officialTypedRD(a,r),result=damageResolution(parts,{
-    general:standard.general,defenses:[...standard.typed,...currentDefenses(a,r)],settings:mechanicsCatalog(a)?.damage,...options
+    general:standard.general,defenses:[...standard.typed,...currentDefenses(a,r),
+      ...plan.filter(e=>!(r.fragile&&['rd','resist'].includes(e.op))).map(mechanicalDefense)],settings:mechanicsCatalog(a)?.damage,...options
   });
   const temporary=Math.min(tempOf(a,'pv'),result.total);
   return {...result,temporary,life:result.total-temporary};
@@ -123,11 +126,12 @@ function damageResolutionText(a,result){
     line.final+' final'
   ].filter(Boolean).join(' · ')).join('\n')+'\n'+result.total+' de dano final · '+result.temporary+' PV temporários consumidos · '+result.life+' PV perdidos';
 }
-function applyTypedDamage(a,parts,options){
-  const result=previewTypedDamage(a,parts,options),damageLog=damageResolutionText(a,result);
-  return trackResources(a,'Dano recebido',()=>({
-    ...(result.total?applyRes(a,'pv','sub',result.total):{}),damageLog
-  }),true);
+function applyTypedDamage(a,parts,options,plan=[]){
+  const result=previewTypedDamage(a,parts,options,plan),damageLog=damageResolutionText(a,result);
+  return trackResources(a,'Dano recebido',()=>{
+    spendMechanicalEffects(a,plan);
+    return {...(result.total?applyRes(a,'pv','sub',result.total):{}),damageLog};
+  },true);
 }
 function openDefenses(a){
   if(!mechanicsEnabled(a,'defenses'))return;
@@ -154,31 +158,44 @@ function defenseForm(a,id){
     '<label>Ativação<select name="when">'+optionList([['always','Permanente'],['source','Quando a fonte estiver em uso'],['manual','Controle manual']],d.when||'always')+'</select></label>'+
     '<p role="alert" class="attackerror"></p><div class="entryactions">'+button('special-defenses','Voltar','btn')+'<button class="add">Salvar defesa</button></div></form>');
 }
-function damagePortion(a){
-  return '<div class="mechanics-portion">'+field('Dano bruto','amount',0,'number','required min="0" max="99999"')+damageTypeField(a)+button('typed-remove','Retirar parcela','linkbtn')+'</div>';
+function damagePortion(a,part={}){
+  return '<div class="mechanics-portion">'+field('Dano bruto','amount',part.total??0,'number','required min="0" max="99999"')+
+    damageTypeField(a,part.damage?.id||'')+button('typed-remove','Retirar parcela','linkbtn')+'</div>';
 }
 function showTypedDamage(a,master=null){
+  const roll=globalThis.tableRollFeed?.latestDamage?.(sheetCampaign(a)?.id);
   openModal('Aplicar dano · '+a.name,'<form id="typed-damage-form" class="form">'+
     '<div data-damage-parts>'+damagePortion(a)+'</div>'+button('typed-add','Adicionar parcela','skill-book-quiet')+
+    (roll?button('typed-import','Trazer última rolagem de dano da mesa','skill-book-quiet'):'')+
     field('Penetração de RD','penetration',0,'number','required min="0" max="99999"')+
     bookDisclosure('Ignorar defesas','<div class="form">'+Object.entries(defenseNames).map(([kind,name])=>
       '<label class="carrycheck"><input name="ignore" type="checkbox" value="'+kind+'"> '+esc(name)+'</label>').join('')+'</div>')+
-    '<output class="mechanics-preview" aria-live="polite"></output><button type="submit" class="add" disabled>Confirmar dano</button></form>');
-  const form=$('#typed-damage-form');typedDamageDrafts.set(form,{a,master});updateTypedPreview(form);
+    '<div data-incoming-effects></div><output class="mechanics-preview" aria-live="polite"></output><button type="submit" class="add" disabled>Confirmar dano</button></form>');
+  const form=$('#typed-damage-form');typedDamageDrafts.set(form,{a,master,roll});updateTypedPreview(form);
 }
 function readTypedDamage(form){
   const parts=[...form.querySelectorAll('.mechanics-portion')].map(row=>({
     type:row.querySelector('[name=damageType]').value,amount:Number(row.querySelector('[name=amount]').value)
   })).filter(row=>row.amount>0);
-  return {parts,options:{penetration:Number(form.elements.penetration.value),ignore:new FormData(form).getAll('ignore')}};
+  const data=new FormData(form);
+  return {parts,options:{penetration:Number(form.elements.penetration.value),ignore:data.getAll('ignore')},selected:new Set(data.getAll('useEffect'))};
+}
+function incomingDamageEffects(a,parts){
+  return parts.length?availableMechanicalEffects(a,['receiveDamage'],parts.map(p=>p.type)).map(e=>
+    e.conditionType&&!e.type?{...e,type:e.conditionType}:e):[];
 }
 function updateTypedPreview(form){
-  const {a}=typedDamageDrafts.get(form),output=form.querySelector('output'),confirm=form.querySelector('[type=submit]');
+  const draft=typedDamageDrafts.get(form),{a}=draft,output=form.querySelector('output'),confirm=form.querySelector('[type=submit]');
   confirm.disabled=true;
   try{
-    const {parts,options}=readTypedDamage(form);
+    const {parts,options}=readTypedDamage(form),available=incomingDamageEffects(a,parts),key=JSON.stringify(available);
+    if(draft.effectsKey!==key){
+      draft.effectsKey=key;
+      form.querySelector('[data-incoming-effects]').innerHTML=mechanicalEffectChoices(available);
+    }
     if(!form.checkValidity()||!parts.length){output.textContent='Informe o dano de cada parcela.';return}
-    output.textContent=damageResolutionText(a,previewTypedDamage(a,parts,options));confirm.disabled=false;
+    const {selected}=readTypedDamage(form),plan=mechanicalPlan(a,available.filter(e=>selected.has(e.id)));
+    output.textContent=damageResolutionText(a,previewTypedDamage(a,parts,options,plan));confirm.disabled=false;
   }catch(error){output.textContent=error.message}
 }
 async function openMasterTypedDamage(key){
@@ -215,11 +232,15 @@ document.addEventListener('click',event=>{
     else if(d.when==='manual')d.active=!d.active;
     save();render();openDefenses(a);return;
   }
-  if(act==='typed-add'||act==='typed-remove'){
+  if(act==='typed-add'||act==='typed-remove'||act==='typed-import'){
     const f=b.form,draft=typedDamageDrafts.get(f);if(!draft)return;
     const list=f.querySelector('[data-damage-parts]');
     if(act==='typed-add'&&list.children.length<damageBounds.rows)list.insertAdjacentHTML('beforeend',damagePortion(draft.a));
     if(act==='typed-remove'&&list.children.length>1)b.closest('.mechanics-portion').remove();
+    if(act==='typed-import'&&draft.roll){
+      list.innerHTML=damagePortion(draft.a,draft.roll);
+      for(const input of f.querySelectorAll('[name=ignore]'))input.checked=draft.roll.ignoreDefenses?.includes(input.value)||false;
+    }
     updateTypedPreview(f);
   }
 });
@@ -244,15 +265,19 @@ document.addEventListener('submit',async event=>{
   event.preventDefault();
   const confirm=form.querySelector('[type=submit]');
   if(confirm.disabled||!form.checkValidity()||draft.saving)return;
-  const {a,master}=draft,{parts,options}=readTypedDamage(form);
+  const {a,master}=draft,{parts,options,selected}=readTypedDamage(form);
   if(master?(!gmView||!permitted||gmGeneration!==master.generation||gmQuickPending.has(master.key)):a!==c()||!mechanicsEnabled(a,'defenses'))return;
   draft.saving=true;confirm.disabled=true;
   try{
-    if(!master){applyTypedDamage(a,parts,options);save();dialog.close();render();return}
+    if(master&&JSON.stringify(gmCampaign(master.key)?.mechanics)!==JSON.stringify(mechanicsCatalog(a)))
+      throw Error('As regras da campanha mudaram. Abra a prévia novamente.');
+    const plan=mechanicalPlan(a,incomingDamageEffects(a,parts).filter(e=>selected.has(e.id)));
+    if(plan.length!==selected.size)throw Error('Um efeito selecionado ficou indisponível. Abra a prévia novamente.');
+    if(!master){applyTypedDamage(a,parts,options,plan);save();dialog.close();render();return}
     gmQuickPending.add(master.key);
     const thumb=master.portrait?await makeThumb(master.portrait):null;
     if(gmGeneration!==master.generation||!dialog.open||!form.isConnected)return;
-    const sheet={...a};applyTypedDamage(sheet,parts,options);
+    const sheet={...a};applyTypedDamage(sheet,parts,options,plan);
     const {response,snapshot}=await gmWriteSheet(master.key,master.revision,sheet,master.portrait,thumb);
     if(response.status===409)throw Error('A ficha mudou. Abra a prévia novamente para conferir o dano.');
     if(!response.ok)throw Error('Não foi possível salvar o dano.');

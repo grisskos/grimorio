@@ -1,6 +1,6 @@
 import {validGearImage} from './gear-images.mjs';
 import {validArtifact, validGearModes, validGearMods} from './artifacts.mjs';
-import {validBurst,validDamageMark,validDamageRef,validDefenses} from './mechanics.mjs';
+import {validBurst,validDamageMark,validDamageRef,validDefenses,validMechanicalEffects,validMechanicalBuff,validIgnoredDefenses} from './mechanics.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
 const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -25,7 +25,7 @@ const fields = spec => value => isRecord(value) &&
 export const validRollOrigins=value=>Array.isArray(value)&&value.length<=300&&value.every(label=>['','Dados-base','Dados adicionais'].includes(label));
 const roll = fields({name:string, expr:string, total:number, face:number, sides:number, critFrom:number,
   at:number,rollId:value=>string(value)&&idPattern.test(value),origins:validRollOrigins,
-  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark,burst:validBurst});
+  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark,burst:validBurst,ignoreDefenses:validIgnoredDefenses});
 const entry = {id:string, name:string, description:string};
 const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
 const healingOverflow=value=>isRecord(value)&&Number.isInteger(value.percent)&&value.percent>=1&&value.percent<=100&&
@@ -79,7 +79,7 @@ const aptitudeExtra=value=>value===0||aptitudeRank(value);
 const aptitudeBuff=value=>isRecord(value)&&string(value.id)&&idPattern.test(value.id)&&
   ['primary','second','third'].includes(value.core)&&aptitudeRank(value.rank)&&aptitudeExtra(value.extra);
 const buffDefinition=fields({...entry, source:string, note:string, itemId:value=>string(value)&&idPattern.test(value), effects:list(effect),
-  rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff,damageType:validDamageRef});
+  rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff,damageType:validDamageRef,mechanical:validMechanicalBuff,defenses:validDefenses});
 const aptitudeTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','initiative','attention','hit','damage','cd']);
 function aptitudeModifiers(value){
   if(!Array.isArray(value)||value.length>12)return false;
@@ -189,7 +189,7 @@ const sheetFields = fields({
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
   npcRelationSession:value=>string(value)&&idPattern.test(value),
-  history:list(roll), abilities:strings, custom:list(value=>fields({...entry,level:number,category:string,progression:validAptitudeProgress})(value)&&
+  history:list(roll), abilities:strings, custom:list(value=>fields({...entry,level:number,category:string,progression:validAptitudeProgress,mechanicalEffects:validMechanicalEffects})(value)&&
     (value.progression==null||value.category==='Aptidão')),
   abilityFavorites:value=>strings(value)&&value.every(Boolean)&&new Set(value).size===value.length,
   abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,defenses:validDefenses,

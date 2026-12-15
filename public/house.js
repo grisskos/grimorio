@@ -25,7 +25,7 @@ function house(a,key){
   return legacyHouseRules.has(key)&&!!a?.house?.[key];
 }
 const legendaryActive=a=>house(a,'legendary')||Number(a?.level)>20;
-function houseSettings(rules){
-  return houseRules.map(([k,label,hint])=>'<label class="house-option"><input type="checkbox" name="house:'+k+'"'+
+function houseSettings(rules,include=()=>true){
+  return houseRules.filter(([key])=>include(key)).map(([k,label,hint])=>'<label class="house-option"><input type="checkbox" name="house:'+k+'"'+
     (rules?.[k]?' checked':'')+'><span>'+label+'<small>'+hint+'</small></span></label>').join('');
 }

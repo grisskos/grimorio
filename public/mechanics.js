@@ -47,7 +47,8 @@ function mechanicalModules(){
   return [
     ['damageTypes','Tipos de dano','Disponibiliza tipos homebrew no catálogo da campanha.'],
     ['defenses','Defesas especiais','Libera a aplicação de dano por tipo e os registros de defesa na ficha.'],
-    ['overflow','Cura excedente','Permite que habilidades de cura convertam parte do excedente em PV temporários.']
+    ['overflow','Cura excedente','Permite que habilidades de cura convertam parte do excedente em PV temporários.'],
+    ['effects','Efeitos mecânicos de habilidades','Libera gatilhos e operações declarativas nas habilidades personalizadas.']
   ];
 }
 const damageSettings=[
@@ -81,7 +82,8 @@ function mechanicsCampaignEditor(config){
   const group=(kind,label)=>'<div data-mechanics-list="'+kind+'">'+(config?.[kind]||[]).map(x=>mechanicsRow(kind,x)).join('')+'</div>'+
     button('mechanicsadd',icon('plus')+label,'skill-book-quiet',kind);
   const typeModule=mechanicalModules().find(([key])=>key==='damageTypes');
-  return '<div class="mechanics-central">'+bookDisclosure('Regras da casa',houseSettings(config?.house),'mechanics-section')+
+  const energy=new Set(['doublePE','lockedSoul','stamina']);
+  return '<div class="mechanics-central">'+bookDisclosure('Regras da casa',houseSettings(config?.house,key=>!energy.has(key)),'mechanics-section')+
     bookDisclosure('Tipos de dano',mechanicModuleOption(...typeModule,config)+
       bookDisclosure('Tipos oficiais','<p>'+Equip.allDamageTypes.map(esc).join(' · ')+'</p>','mechanics-section')+
       group('types','Adicionar tipo')+button('mechanicspresets','Adicionar conjunto homebrew','skill-book-quiet'),'mechanics-section')+
@@ -89,6 +91,9 @@ function mechanicsCampaignEditor(config){
       damageConfigFields(config,['rd'])+'<p class="sectionhint">A RD geral e a penetração são aplicadas uma vez por ataque. Quando for preciso distribuir RD entre parcelas, vale a ordem informada na prévia.</p>','mechanics-section')+
     bookDisclosure('Resistências, imunidades e vulnerabilidades',damageConfigFields(config,['resist','round','percent','mixed']),'mechanics-section')+
     bookDisclosure('Cura e recuperação',mechanicModuleOption(...mechanicalModules().find(([key])=>key==='overflow'),config),'mechanics-section')+
+    bookDisclosure('Automações de rolagem','<p class="sectionhint">Oficial · Explosão Encadeada e Explosão Máxima seguem as habilidades adquiridas.</p>'+
+      mechanicModuleOption(...mechanicalModules().find(([key])=>key==='effects'),config),'mechanics-section')+
+    bookDisclosure('Energia amaldiçoada',houseSettings(config?.house,key=>energy.has(key)),'mechanics-section')+
     bookDisclosure('Regras personalizadas',group('rules','Adicionar regra'),'mechanics-section')+'</div>';
 }
 function readMechanicsRule(row){
@@ -118,6 +123,7 @@ function viewCampaignMechanics(a){
     (config?.enabled.defenses?bookDisclosure('Configuração de dano','<ul class="mechanics-list">'+damageSettings.map(([key,label,opts])=>
       '<li><b>'+esc(label)+'</b><p>'+esc(opts.find(([code])=>code===config.damage?.[key])?.[1]||'A mesa define quando necessário.')+'</p></li>').join('')+'</ul>','mechanics-section'):'')+
     (config?.enabled.overflow?bookDisclosure('Cura e recuperação','<p>Habilidades configuradas podem converter cura excedente em PV temporários, respeitando o limite e a substituição usuais.</p>','mechanics-section'):'')+
+    (config?.enabled.effects?bookDisclosure('Automações de rolagem','<p>Os efeitos mecânicos configurados nas habilidades aprendidas podem ser utilizados nesta campanha.</p>','mechanics-section'):'')+
     (rules.length?bookDisclosure('Regras personalizadas ativas','<ul class="mechanics-list">'+rules.map(rule=>'<li><b>'+esc(rule.name)+'</b><p>'+esc(rule.description)+'</p></li>').join('')+'</ul>','mechanics-section'):'')+'</div>');
 }
 document.addEventListener('click',event=>{

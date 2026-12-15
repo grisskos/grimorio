@@ -1559,6 +1559,31 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('efeitos configurados usam gatilhos, custos, limites e dados com transformação única',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.level=12;state={sheets:[actor],active:actor.id};
+    actor[campaignOverride]={mechanics:{enabled:{effects:true,defenses:true},types:[]}};
+    const x={id:'homebrew',name:'Homebrew',custom:true,category:'Personalizada',level:1,description:'Narrativa',
+      mechanicalEffects:[{id:'maximo',name:'Dados',trigger:'damage',op:'maximize',value:1,conditionType:'Impacto',confirm:false,cost:1,uses:1,rest:'long',description:''}]};
+    actor.custom=[x];actor.abilities=[x.id];
+    const plan=availableMechanicalEffects(actor,['damage'],['Impacto']),start=resCurrent(actor,'pe');
+  `);
+  assert.equal(run('availableMechanicalEffects(actor,["damage"],["Cortante"]).length'),0);
+  assert.equal(run('availableMechanicalEffects(actor,["attack"],["Impacto"]).length'),0);
+  assert.equal(run('resolvePool(readTerms("1d6"),1,false,()=>1,mechanicalDicePlan(plan)).total'),6);
+  assert.match(run('resolvePool(readTerms("1d6"),1,false,()=>1,mechanicalDicePlan(plan)).parts[0]'),/1→6/);
+  run('spendMechanicalEffects(actor,mechanicalPlan(actor,plan));');
+  assert.equal(run("resCurrent(actor,'pe')"),run('start-1'));
+  assert.equal(run('availableMechanicalEffects(actor,["damage"],["Impacto"]).length'),0);
+  run("rechargeAbilityUses(actor,'long')");
+  assert.equal(run('availableMechanicalEffects(actor,["damage"],["Impacto"]).length'),1);
+  assert.throws(()=>run('mechanicalPlan(actor,[...plan,...plan])'),/apenas um/);
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  run("x.mechanicalEffects[0].op='script'");
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),false);
+});
+
 test('explosões oficiais usam só os máximos do dano do feitiço e mantêm a rolagem original',()=>{
   const {run}=app();
   run(`

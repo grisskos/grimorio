@@ -131,11 +131,11 @@ function updateMartialPreview(f){
   f.elements.fewer.max=Math.max(0,(t.action==='Completa'?t.level+1:t.action==='Bônus'?Math.max(1,Math.floor(t.level/2)):t.level)-1);
   $('#mbuild').innerHTML='<b>Ação '+esc(b.action.toLowerCase())+' · '+b.attacks+(b.attacks===1?' ataque':' ataques')+'</b>'+(b.lines.length?': '+esc(b.lines.join('; ')):'')+(b.warn.length?'<span class="mwarn">'+esc(b.warn.join(' '))+'</span>':'');
 }
-function martialRoll(a,t,damage,crit=false,kokusen=null,random=rnd){
+function martialRoll(a,t,damage,crit=false,kokusen=null,random=rnd,dicePlan=null){
   const b=martialBuild(t),cfg={...t.attack};
   if(!cfg.manual&&b.hit)cfg.hit=(cfg.hit?cfg.hit+' + ':'')+b.hit;
   if(!cfg.manual&&b.dmg){cfg.effect=t.name;cfg.effectDice=(cfg.effectDice?cfg.effectDice+' + ':'')+b.dmg}
-  const r=attackRoll(a,{name:t.name,attack:cfg},false,damage,random,crit,kokusen);
+  const r=attackRoll(a,{name:t.name,attack:cfg},false,damage,random,crit,kokusen,null,dicePlan);
   return {...r,name:r.name+(b.attacks>1?' (1 de '+b.attacks+')':'')};
 }
 document.addEventListener('change',e=>{const f=e.target.form;if(f?.id==='martialform')updateMartialPreview(f)});
@@ -164,11 +164,12 @@ document.addEventListener('click',e=>{
   if(act==='mstrike'||act==='mdamage'||act==='mcrit'){
     const t=allMartialTechniques(a).find(x=>x.id===v);if(!t?.attack)return;
     const ref='m:'+t.id;
-    try{
-      const roll=act==='mstrike'?rollWithEnergy(a,t.attack.peCost,()=>combatHit(a,ref,martialRoll(a,t,false),attackPools(t.attack).base[0]?.sides)):
-        combatDamage(a,ref,act==='mcrit',(crit,kokusen)=>martialRoll(a,t,true,crit,kokusen));
-      recordRoll(roll);
-    }catch(err){notify(err.message)}
+    const hit=act==='mstrike';
+    try{withMechanicalEffects(a,[hit?'attack':'damage'],[t.attack.damageType],hit?t.attack.peCost:0,plan=>{
+      const roll=hit?rollWithEnergy(a,t.attack.peCost,()=>combatHit(a,ref,martialRoll(a,t,false),attackPools(t.attack).base[0]?.sides)):
+        combatDamage(a,ref,act==='mcrit',(crit,kokusen)=>martialRoll(a,t,true,crit,kokusen,rnd,mechanicalDicePlan(plan)));
+      spendMechanicalEffects(a,plan);recordRoll(mechanicalRollResult(a,roll,plan));
+    })}catch(err){notify(err.message)}
   }
 });
 document.addEventListener('submit',e=>{

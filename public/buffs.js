@@ -10,7 +10,7 @@ const buffTargets=[
 const buffOneShot=['temppv','temppe'];
 let buffEditing=null,buffPreset={};
 function buffTargetName(a,t){const s=resourceClass(a)==='Restringido';if(t==='pemax')return s?'Estamina máxima':'Energia máxima';if(t==='temppe')return s?'Estamina temporária':'Energia temporária';if(t==='soulmax')return 'Integridade máxima';return (buffTargets.find(x=>x[0]===t)||['',t])[1]}
-function buffList(a){return (a.buffs||[]).filter(b=>b.active&&(!b.aptitude||aptitudeBuffAvailable(a,b.aptitude)))}
+function buffList(a){return (a.buffs||[]).filter(b=>b.active&&(!b.aptitude||aptitudeBuffAvailable(a,b.aptitude))&&(!b.mechanical||mechanicalBuffAvailable(a,b)))}
 let abilityIndex=null;
 function abilityById(id){if(!abilityIndex)abilityIndex=new Map(Rules.abilities.map(x=>[x.id,x]));return abilityIndex.get(id)}
 // Efeitos fixos das habilidades escolhidas.
@@ -21,10 +21,10 @@ function featEffects(a){
   out.push(...choiceEffects(a),...martialEffectsOf(a),...extEffects(a));
   return out;
 }
-function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,sourceId:b.id,buff:true});out.push(...featEffects(a),...gearEffects(a));return out}
+function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,sourceId:b.id,buff:true,...(b.damageType?{damageType:b.damageType}:{})});out.push(...featEffects(a),...gearEffects(a));return out}
 function buffSum(a,t,k){let s=0;for(const e of effectsOf(a))if(e.t===t&&(k===undefined||e.k===k)){const n=Number(e.v);if(Number.isFinite(n))s+=n}return s}
 function bonusSources(a,t,k){return effectsOf(a).filter(e=>e.t===t&&(k===undefined||e.k===k)&&Number(e.v)).map(e=>e.src+' '+sign(Number(e.v)))}
-function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src});return out}
+function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src,...(e.damageType?{type:e.damageType}:{})});return out}
 // Personagem com os bônus aplicados (atributos e ajustes). Os dados salvos não mudam.
 function eff(a){
   const fx=effectsOf(a);if(!fx.length)return a;
@@ -137,6 +137,7 @@ function grantBuffTemps(a,b){
   return got;
 }
 function setBuff(a,b,on){
+  if(on&&b.mechanical)return 'Ative o efeito na habilidade de origem.';
   if(on&&b.aptitude){
     if(!aptitudeBuffAvailable(a,b.aptitude))return 'Adquira o nível correspondente antes de ligar este buff.';
     for(const other of a.buffs||[])if(other!==b&&other.active&&sameAptitude(other.aptitude,b.aptitude)){

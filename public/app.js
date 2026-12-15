@@ -242,6 +242,7 @@ function customForm(a,x=null,from='catalog'){
     '<label>Descrição<textarea name="description" required maxlength="4000">'+esc(x?.description)+'</textarea></label>'+
     field('Nível mínimo','level',x?.level??min,'number','required min="'+min+'" max="30"')+
     aptitudeProgressEditor(x,kind)+
+    mechanicalEffectEditor(a,x)+
     '<p class="attackerror" role="alert"></p><div class="entryactions">'+button('customback','Cancelar','btn',from)+
     '<button type="submit" class="add">Salvar habilidade</button></div></form>');
   initAptitudeEditor($('#custom'),x);
@@ -285,6 +286,8 @@ function submitCustomAbility(a,f,d){
     delete x.group;
   }
   try{
+    const effects=mechanicsEnabled(a,'effects')?readMechanicalEffects(f):undefined;
+    if(effects!==undefined){if(effects.length)x.mechanicalEffects=effects;else delete x.mechanicalEffects}
     const progression=readAptitudeProgress(f);
     if(progression){
       const before=aptitudeProgress(previous)?.rank||1;
@@ -320,8 +323,11 @@ function recordRoll(result){if(gmView)return recordMasterRoll(result);const a=c(
 function reconcile(a){
   if(a.multi?.length)a.multi=Rules.normalizeMulti(a);
   if(a.abilityFavorites?.length)pruneAbilityFavorites(a);
-  for(const buff of a.buffs||[])if(buff.active&&buff.aptitude?.core===activeCoreId(a)&&!aptitudeBuffAvailable(a,buff.aptitude)){
-    buff.active=false;delete buff.roundsLeft;
+  for(const buff of a.buffs||[]){
+    if(!buff.active)continue;
+    const core=activeCoreId(a),aptitudeLost=buff.aptitude?.core===core&&!aptitudeBuffAvailable(a,buff.aptitude);
+    const effectLost=buff.mechanical?.core===core&&!mechanicalBuffAvailable(a,buff);
+    if(aptitudeLost||effectLost){buff.active=false;delete buff.roundsLeft}
   }
   const r=liveResources(a);
   a.spent=clamp(Number(a.spent)||0,0,r.pe);

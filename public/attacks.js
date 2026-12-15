@@ -26,16 +26,19 @@ function addPoolDie(expression,sides){
   }
   return ordered.map((t,i)=>(t.direction<0?(i?' - ':'-'):(i?' + ':''))+(t.sides?t.count+'d'+t.sides:t.value)).join('');
 }
-function resolvePool(terms,reroll,explode,random=rnd){
+function resolvePool(terms,reroll,explode,random=rnd,dicePlan=null){
   let total=0,face=0;const parts=[],maxima=[];
   for(const term of terms){
     let sum=0,line;
     if(term.sides){const faces=[],extra=[];
       for(let i=0;i<term.count;i++){
-        const first=random(term.sides),replace=reroll>0&&first<=reroll,kept=replace?random(term.sides):first;
+        const first=random(term.sides),eligible=dicePlan&&term.direction>0&&term.origin!=='Dados adicionais'&&first<=dicePlan.value;
+        const replace=eligible||reroll>0&&first<=reroll;
+        const kept=eligible&&dicePlan.op==='maximize'?term.sides:replace?random(term.sides):first;
         if(!parts.length&&term.direction>0&&term.count===1&&term.sides===20)face=kept;
         faces.push(replace?first+'→'+kept:String(kept));sum+=kept;
-        if(explode&&term.direction===1&&kept===term.sides){
+        const explosionFace=eligible&&!dicePlan.explosion?first:kept;
+        if(explode&&term.direction===1&&explosionFace===term.sides){
           if(explode==='offer')maxima.push(term.sides);
           else{const bonus=explosionDie(term.sides,random).value;extra.push(bonus);sum+=bonus}
         }
@@ -78,7 +81,7 @@ function resolveOfferedExplosion(enabled){
   const {original,maxima,maximum}=pending;
   recordRoll(enabled?finishSpellExplosion(original,maxima,maximum):original);
 }
-dialog.addEventListener('close',()=>resolveOfferedExplosion(false));
+dialog.addEventListener('close',()=>{if(!dialog.open)resolveOfferedExplosion(false)});
 const baseTerm=term=>term.sides&&term.direction>0;
 function attackPools(cfg){
   if(cfg.baseDice!=null)return {base:readTerms(cfg.baseDice),mods:readTerms(cfg.damageMods),extra:readTerms(cfg.extraDice)};
@@ -235,11 +238,11 @@ function attacksBody(a){
   const weapons=weaponAttackRows(a),pen=soulState(a).penalty,hb=buffSum(a,'hit'),db=buffDamage(a);
   return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(pen?'<p class="rstatus soul">'+esc(soulState(a).label)+': as jogadas de acerto já aplicam −'+pen+(soulState(a).disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+'Buffs e modificadores entram nas rolagens: '+[hb?'acerto '+sign(hb):'',db.length?'dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(', ')+'.</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
 }
-function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,explosion=null){
+function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,explosion=null,dicePlan=null){
   const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0,maxima;
   function add(amount,label){total+=amount;parts.push(sign(amount)+' '+label)}
   function rollPool(terms,reroll,explode,label=''){
-    const result=resolvePool(terms,reroll,explode,random);
+    const result=resolvePool(terms,reroll,explode,random,damage&&!label?dicePlan:null);
     if(result.parts.length){total+=result.total;parts.push((label?label+' ':'')+result.parts.join(' '))}
     if(damage)for(const term of terms)if(term.sides)origins.push(term.origin||'');
     return result;
@@ -257,7 +260,7 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,expl
     if(!(critical&&manual&&cfg.manualCrit)){
       if(!manual&&cfg.damageAttr)add(Rules.mod(e.attrs[cfg.damageAttr]),cfg.damageAttr);
       pool(cfg.effectDice,cfg.reroll,false,cfg.effect||'Habilidade');
-      if(!manual)for(const d of buffDamage(a))pool(d.expr,0,false,d.name);
+      if(!manual)for(const d of buffDamage(a))pool(d.expr,0,false,d.name+(d.type?' · '+damageTypeLabel(a,d.type):''));
     }
     if(kokusen)rollPool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,'Kokusen:');
   }
@@ -310,27 +313,32 @@ document.addEventListener('click',e=>{
   if(act==='healingconfirm'){a.heals=(a.heals||[]).filter(item=>item.id!==v);save();dialog.close();render()}
   if(act==='healingroll'){
     const heal=(a.heals||[]).find(item=>item.id===v);if(!heal)return;
-    try{
+    try{withMechanicalEffects(a,['heal','receiveHeal'],[],heal.peCost,plan=>{
       const {roll,recovered,converted,excess}=trackResources(a,'Cura · '+heal.name,()=>{
-        const roll=rollWithEnergy(a,heal.peCost,()=>healingRoll(a,heal),false);
-        return {roll,...applyHealing(a,roll.total,mechanicsEnabled(a,'overflow')?heal.overflow:null)};
+        const roll=rollWithEnergy(a,heal.peCost,()=>mechanicalRollResult(a,healingRoll(a,heal),plan),false);
+        const effect=plan.find(e=>e.op==='overflow');
+        spendMechanicalEffects(a,plan);
+        return {roll,...applyHealing(a,roll.total,effect?{percent:effect.value,round:effect.round}:mechanicsEnabled(a,'overflow')?heal.overflow:null)};
       });
       if(recovered>0||converted>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:converted};
       recordRoll({...roll,expr:roll.expr+' · '+recovered+' PV recuperados'+(excess?' · '+excess+' de excedente · '+converted+' PV temporários ganhos':'')});
-    }catch(err){notify(err.message)}
+    })}catch(err){notify(err.message)}
   }
   if(act==='strike'||act==='damage'||act==='attackcrit'){
     const spell=v.startsWith('s:'),entry=spell?locateSpell(a,v.slice(2)):null;
     const x=spell?entry?.spell:a.attacks?.find(x=>x.id===v.slice(2));if(!x?.attack)return;
     if(entry?.kind==='maximum'){const error=maximumAccessError(a);if(error){notify(error);return}}
-    try{
-      const hit=act==='strike';
+    const hit=act==='strike';
+    try{withMechanicalEffects(a,[hit?'attack':'damage'],[x.attack.damageType],hit&&!spell?x.attack.peCost:0,plan=>{
       const explosion=spell&&!hit?spellExplosionAccess(a):null;
-      const roll=spell?attackRoll(a,x,true,!hit,rnd,false,null,explosion):hit?
+      const dicePlan=mechanicalDicePlan(plan);
+      const original=spell?attackRoll(a,x,true,!hit,rnd,false,null,explosion,dicePlan):hit?
         rollWithEnergy(a,x.attack.peCost,()=>combatHit(a,v,attackRoll(a,x,false,false),attackPools(x.attack).base[0]?.sides)):
-        combatDamage(a,v,act==='attackcrit',(crit,kokusen)=>attackRoll(a,x,false,true,rnd,crit,kokusen));
+        combatDamage(a,v,act==='attackcrit',(crit,kokusen)=>attackRoll(a,x,false,true,rnd,crit,kokusen,null,dicePlan));
+      spendMechanicalEffects(a,plan);
+      const roll=mechanicalRollResult(a,original,plan);
       if(explosion)offerSpellExplosion(a,roll);else recordRoll(roll);
-    }catch(err){notify(err.message)}
+    })}catch(err){notify(err.message)}
   }
 });
 document.addEventListener('submit',e=>{

@@ -118,6 +118,7 @@ globalThis.tableRollFeed=(()=>{
     }
   });
   return {slot,track,
+    latestDamage(table){return view?.table===table?view.rolls?.find(roll=>roll.damage&&roll.total>0&&roll.total<=99999):null},
     player(a,result){if(!gmView&&!gmEdit){const target=context(a);if(target)void send(target,result)}},
     master(result){const target=gmView&&context();return target?send(target,result):Promise.resolve(false)}
   };

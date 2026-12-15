@@ -99,7 +99,7 @@ function renderAbilityDetail(view,x,place){
   return '<p class="ability-detail-meta">'+esc(abilityMeta(x))+
     (counter?' · <span class="ability-use-count">'+availableAbilityUses(counter)+'/'+counter.max+' usos</span>':'')+
     (need>0?' · <span class="abpend">'+(need===1?'1 escolha':need+' escolhas')+'</span>':'')+'</p>'+
-    abilityText(x,full)+aptitudeDetails(a,x)+pick+choiceBlock(a,x,favorite?'-favorite':'')+
+    abilityText(x,full)+aptitudeDetails(a,x)+mechanicalAbilityDetails(a,x)+pick+choiceBlock(a,x,favorite?'-favorite':'')+
     (x.pre&&!full?'<p class="prereq">Pré-requisito: '+esc(x.pre)+'</p>':'')+
     (req.length?'<p class="unmet">Falta: '+esc(req.join(', '))+'</p>':'')+abilityUseControls(ck,counter)+
     '<div class="detailacts">'+(aptitudeProgress(x)?(req.length?'':button('aptitudebuff',icon('sparkles')+'Criar / revisar buff','btn small',x.id)):

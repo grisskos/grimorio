@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {cleanMesas,campaignForKey} from './mesas.mjs';
 import worker from './index.mjs';
+import {tableRolls} from './table-rolls.mjs';
 
 const damageEngine=vm.createContext({document:{addEventListener(){}}});
 vm.runInContext(readFileSync(new URL('../public/typed-damage.js',import.meta.url),'utf8'),damageEngine);
@@ -63,4 +64,22 @@ test('resistência fracionária e combinações indefinidas exigem configuraçã
   assert.equal(resolve(parts,{general:2,defenses,settings:{resist:'before',round:'down'}}).total,2);
   assert.equal(resolve(parts,{general:2,defenses,settings:{resist:'after',round:'up'}}).total,4);
   assert.equal(resolve([{type:'',amount:2}],{general:99,defenses:[]}).total,0);
+});
+
+test('histórico compartilhado guarda o tipo estável, dados da explosão e defesa ignorada',async()=>{
+  const records=new Map([['mestre/mesas.json',tables],['escudo/player/a',{sheet:{name:'Teste'}}]]);
+  const bucket={
+    async get(key){return records.has(key)?{etag:'rev-'+key,json:async()=>records.get(key)}:null},
+    async put(key,value){records.set(key,JSON.parse(value));return {etag:'rev-'+key}}
+  };
+  const input={rollId:'rodada-1',name:'Dano do feitiço',expr:'1d6 [6]',total:13,
+    damage:{id:damage.id,name:damage.name,color:damage.color,icon:damage.icon},
+    burst:{original:6,extra:[{sides:6,value:3}],bonus:4},ignoreDefenses:['rd']};
+  const [archive]=await tableRolls(bucket,'escudo/player/',false,'uma','a',input);
+  assert.deepEqual(archive.rolls[0].damage,input.damage);
+  assert.deepEqual(archive.rolls[0].burst,input.burst);
+  assert.deepEqual(archive.rolls[0].ignoreDefenses,['rd']);
+  await tableRolls(bucket,'escudo/player/',false,'uma','a',input);
+  assert.equal(records.get('mestre/rolagens/uma.json').length,1);
+  assert.equal((await tableRolls(bucket,'escudo/player/',false,'outra','a'))[1],403);
 });

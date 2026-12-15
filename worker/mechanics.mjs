@@ -12,6 +12,40 @@ export const validDamageMark=x=>record(x)&&validDamageRef(x.id)&&named(x.name)&&
 export const validBurst=x=>record(x)&&Number.isSafeInteger(x.original)&&Array.isArray(x.extra)&&x.extra.length>=1&&x.extra.length<=100&&
   (x.bonus===0||x.bonus===4*x.extra.length)&&x.extra.every(d=>record(d)&&integer(d.sides,2,1000)&&integer(d.value,1,d.sides));
 const defenseKinds=new Set(['rd','resist','immune','weak']);
+export const validIgnoredDefenses=value=>Array.isArray(value)&&value.length<=4&&
+  new Set(value).size===value.length&&value.every(kind=>defenseKinds.has(kind));
+const effectKinds={
+  attack:['modifier','dice'],damage:['modifier','dice','reroll','maximize','ignore','type'],
+  receiveDamage:['rd','resist','immune'],heal:['modifier','dice'],receiveHeal:['overflow'],activate:['modifier','rd','resist','immune']
+};
+const effectStats=new Set(['defense','rd','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd']);
+export function validMechanicalEffects(rows){
+  if(!Array.isArray(rows)||rows.length>12)return false;
+  const seen=new Set();
+  return rows.every(e=>{
+    if(!record(e)||typeof e.id!=='string'||!id.test(e.id)||seen.has(e.id)||!named(e.name)||!text(e.description,800)||
+      !Object.hasOwn(effectKinds,e.trigger)||!effectKinds[e.trigger].includes(e.op)||typeof e.confirm!=='boolean'||!integer(e.cost,0,999)||
+      (e.conditionType!=null&&!validDamageRef(e.conditionType))||(e.type!=null&&!validDamageRef(e.type))||
+      (e.hpLimit!=null&&!integer(e.hpLimit,1,100))||
+      (e.rounds!=null&&(e.trigger!=='activate'||!integer(e.rounds,1,99)))||
+      (e.uses!=null&&(!integer(e.uses,1,99)||!['short','long'].includes(e.rest))))return false;
+    seen.add(e.id);
+    switch(e.op){
+      case 'modifier':return integer(e.value,-9999,9999)&&(e.trigger!=='activate'||effectStats.has(e.stat));
+      case 'dice':return integer(e.value,1,20)&&integer(e.sides,2,1000);
+      case 'reroll':case 'maximize':return integer(e.value,1,1000)&&(e.explosion==null||typeof e.explosion==='boolean');
+      case 'rd':return integer(e.value,1,9999);
+      case 'resist':return integer(e.value,1,100);
+      case 'overflow':return integer(e.value,1,100)&&['down','up'].includes(e.round);
+      case 'ignore':return defenseKinds.has(e.defense);
+      case 'type':return validDamageRef(e.type);
+      case 'immune':return true;
+      default:return false;
+    }
+  });
+}
+export const validMechanicalBuff=x=>record(x)&&typeof x.id==='string'&&id.test(x.id)&&
+  text(x.ability,100)&&!!x.ability.trim()&&['primary','second','third'].includes(x.core);
 export function validDefenses(rows){
   if(!Array.isArray(rows)||rows.length>60)return false;
   const seen=new Set();

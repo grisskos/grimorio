@@ -302,11 +302,12 @@ document.addEventListener('click',e=>{
   if(act==='wstrike'||act==='wdamage'||act==='wcrit'){
     const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;
     const ref='w:'+x.id;
-    try{
-      const roll=act==='wstrike'?rollWithEnergy(a,x.peCost,()=>combatHit(a,ref,weaponHit(a,x),Number(String(x.damage||'').match(/d\s*(\d+)/i)?.[1]))):
-        combatDamage(a,ref,act==='wcrit',(crit,kokusen)=>weaponDamage(a,x,crit,rnd,kokusen));
-      recordRoll(roll);reopenGear(x.id);
-    }catch(err){notify(err.message)}
+    const hit=act==='wstrike';
+    try{withMechanicalEffects(a,[hit?'attack':'damage'],[weaponStats(a,x).type],hit?x.peCost:0,plan=>{
+      const roll=hit?rollWithEnergy(a,x.peCost,()=>combatHit(a,ref,weaponHit(a,x),Number(String(x.damage||'').match(/d\s*(\d+)/i)?.[1]))):
+        combatDamage(a,ref,act==='wcrit',(crit,kokusen)=>weaponDamage(a,x,crit,rnd,kokusen,mechanicalDicePlan(plan)));
+      spendMechanicalEffects(a,plan);recordRoll(mechanicalRollResult(a,roll,plan));reopenGear(x.id);
+    })}catch(err){notify(err.message)}
   }
 });
 document.addEventListener('submit',async e=>{
@@ -527,7 +528,7 @@ function weaponHit(a,x,random=rnd){
   const tag=t.face===20?' · crítico':t.face===1?' · desastre':t.face>=st.crit?' · crítico se acertar':'';
   return {name:'Acerto · '+x.name+tag,total:t.face+mod+lvl+tr+st.hit+hb-t.penalty,expr:parts.join(' · '),face:t.face,sides:20,critFrom:st.crit};
 }
-function weaponDamage(a,x,crit,random=rnd,kokusen=null){
+function weaponDamage(a,x,crit,random=rnd,kokusen=null,dicePlan=null){
   const e=eff(a),st=weaponStats(e,x),p=Equip.parseDice(crit?st.baseDice:st.dice);
   if(!p||!p.dice.length&&!p.flat)throw Error('Defina o dano desta arma em Equipamentos.');
   let dice=p.dice.slice(),extra=[];
@@ -537,9 +538,9 @@ function weaponDamage(a,x,crit,random=rnd,kokusen=null){
     dice=[...dice,...dice];if(st.mortal)extra.push(st.mortal);if(st.destroy)extra.push(Math.max(...p.dice));
   }
   const expr=Equip.formatDice({dice:[...dice,...extra],flat:p.flat});
-  const result=resolvePool(readTerms(expr),0,false,random),mod=Rules.mod(e.attrs[st.attr]);
+  const result=resolvePool(readTerms(expr),0,false,random,dicePlan),mod=Rules.mod(e.attrs[st.attr]);
   const parts=[result.parts.join(' '),sign(mod)+' '+st.attr,...st.flat.map(([v,l])=>'+'+v+' '+l)];let buffExtra=0;
-  for(const d of buffDamage(a)){const r=resolvePool(readTerms(d.expr),0,false,random);buffExtra+=r.total;parts.push(d.name+' '+r.parts.join(' '))}
+  for(const d of buffDamage(a)){const r=resolvePool(readTerms(d.expr),0,false,random);buffExtra+=r.total;parts.push(d.name+' '+r.parts.join(' ')+(d.type?' · '+damageTypeLabel(a,d.type):''))}
   if(kokusen){
     const r=resolvePool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,random);
     buffExtra+=r.total;parts.push('Kokusen: '+r.parts.join(' '));
