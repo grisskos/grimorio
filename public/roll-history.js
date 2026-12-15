@@ -183,6 +183,9 @@ function rollDetailHtml(h,details,tone){
     (details.costs.length?'<div class="roll-detail-heading">Recursos</div><ul class="roll-mods">'+details.costs.map(cost=>
       '<li><span>Gasto</span><b>'+esc(cost.amount+' '+cost.unit)+'</b></li>').join('')+'</ul>':'')+
     (details.notes.length?'<p class="roll-notes">'+details.notes.map(esc).join(' · ')+'</p>':'')+
+    (h.burst?'<div class="roll-detail-heading">'+(h.burst.bonus?'Explosão Máxima':'Explosão Encadeada')+'</div>'+
+      '<p class="roll-notes">Dano original '+esc(h.burst.original)+(h.burst.bonus?' · bônus +'+esc(h.burst.bonus):'')+'</p>'+
+      '<div class="roll-chips">'+h.burst.extra.map(d=>'<span class="roll-chip explosion" title="Dado adicional de explosão">d'+esc(d.sides)+' · '+esc(d.value)+'</span>').join('')+'</div>':'')+
     '<div class="roll-final"><span>Total</span><b>'+esc(h.total)+'</b></div></div>';
 }
 
@@ -209,7 +212,7 @@ function rollEntries(rolls,actor){
   const repeats=new Map();
   return rolls.filter(Boolean).map(roll=>{
     const fingerprint=JSON.stringify([actor,roll.id,roll.rollId,roll.at,roll.actor,roll.name,roll.expr,roll.total,
-      roll.face,roll.sides,roll.critFrom,roll.kokusen,roll.visibility,roll.origins]);
+      roll.face,roll.sides,roll.critFrom,roll.kokusen,roll.visibility,roll.origins,roll.damage,roll.burst]);
     const base=roll.rollId?'local/'+roll.rollId:roll.id?'mesa/'+roll.id+'/'+roll.at:'legado/'+fingerprint;
     const occurrence=repeats.get(base)||0;
     repeats.set(base,occurrence+1);

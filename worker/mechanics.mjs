@@ -9,6 +9,8 @@ const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
 export const validDamageRef=x=>text(x,100)&&(/^[\p{L} -]+$/u.test(x)||/^hb-[a-z0-9-]{1,97}$/.test(x));
 export const validDamageMark=x=>record(x)&&validDamageRef(x.id)&&named(x.name)&&
   (x.color==null||typeof x.color==='string'&&hex.test(x.color))&&(x.icon==null||icons.has(x.icon));
+export const validBurst=x=>record(x)&&Number.isSafeInteger(x.original)&&Array.isArray(x.extra)&&x.extra.length>=1&&x.extra.length<=100&&
+  (x.bonus===0||x.bonus===4*x.extra.length)&&x.extra.every(d=>record(d)&&integer(d.sides,2,1000)&&integer(d.value,1,d.sides));
 const defenseKinds=new Set(['rd','resist','immune','weak']);
 export function validDefenses(rows){
   if(!Array.isArray(rows)||rows.length>60)return false;

@@ -1559,6 +1559,28 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('explosões oficiais usam só os máximos do dano do feitiço e mantêm a rolagem original',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.className='Especialista em Técnica';actor.level=12;
+    actor.abilities=['especialista-em-tecnica-explosao-encadeada','especialista-em-tecnica-explosao-maxima'];
+    state={sheets:[actor],active:actor.id};
+    const x={name:'Feitiço',attack:{damage:'2d6 + 1d8 + 2',effectDice:'1d4',reroll:1,explode:true}};
+    const access=spellExplosionAccess(actor),faces=[1,6,4,8,4];const original=attackRoll(actor,x,true,true,()=>faces.shift(),false,null,access);
+    const final=finishSpellExplosion(original,original.spellExplosion.maxima,true,sides=>sides);
+  `);
+  assert.equal(run('access.maximum'),true);
+  assert.equal(run('original.total'),24);
+  assert.match(run('original.expr'),/1→6/);
+  assert.equal(run('original.spellExplosion.maxima.join()'),'6,8');
+  assert.equal(run('final.total'),46);
+  assert.equal(run('final.burst.extra.length'),2);
+  assert.equal(run('final.burst.bonus'),8);
+  assert.match(run('rollCardHtml(final,"teste","")'),/Explosão Máxima/);
+  run('actor.level=9');
+  assert.equal(run('spellExplosionAccess(actor).maximum'),false);
+});
+
 test('cura excedente converte PV sem acumular temporários existentes e conserva a cura comum',()=>{
   const {run}=app();
   run(`

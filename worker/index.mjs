@@ -7,7 +7,7 @@ import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
 import {gearImage, validGearImage} from './gear-images.mjs';
-import {validDamageMark} from './mechanics.mjs';
+import {validBurst,validDamageMark} from './mechanics.mjs';
 import {tracksArtifactIntegrity, validArtifactTransition} from './artifacts.mjs';
 import {readPrivateRegistry, savePrivateRegistry} from './registry.mjs';
 import {tableRolls} from './table-rolls.mjs';
@@ -69,7 +69,8 @@ async function masterSummary(bucket,key){
     ...(Number(h.face)>0?{face:Number(h.face)}:{}),...(Number(h.sides)>0?{sides:Number(h.sides)}:{}),
     ...(Number(h.critFrom)>0?{critFrom:Number(h.critFrom)}:{}),...(Number(h.at)>0?{at:Number(h.at)}:{}),
     ...(typeof h.rollId==='string'?{rollId:h.rollId}:{}),...(h.kokusen===true?{kokusen:true}:{}),
-    ...(validRollOrigins(h.origins)?{origins:h.origins}:{}),...(validDamageMark(h.damage)?{damage:h.damage}:{})
+    ...(validRollOrigins(h.origins)?{origins:h.origins}:{}),...(validDamageMark(h.damage)?{damage:h.damage}:{}),
+    ...(validBurst(h.burst)?{burst:h.burst}:{})
   }));
   return {...summary,history,soulDamage:Number(sheet?.soulDamage)||0,soulMaxLoss:Number(sheet?.soulMaxLoss)||0,
     soulMaxBonus:Number(sheet?.soulMaxBonus)||0,soulAbilities,

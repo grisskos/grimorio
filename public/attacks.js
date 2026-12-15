@@ -27,7 +27,7 @@ function addPoolDie(expression,sides){
   return ordered.map((t,i)=>(t.direction<0?(i?' - ':'-'):(i?' + ':''))+(t.sides?t.count+'d'+t.sides:t.value)).join('');
 }
 function resolvePool(terms,reroll,explode,random=rnd){
-  let total=0,face=0;const parts=[];
+  let total=0,face=0;const parts=[],maxima=[];
   for(const term of terms){
     let sum=0,line;
     if(term.sides){const faces=[],extra=[];
@@ -35,14 +35,50 @@ function resolvePool(terms,reroll,explode,random=rnd){
         const first=random(term.sides),replace=reroll>0&&first<=reroll,kept=replace?random(term.sides):first;
         if(!parts.length&&term.direction>0&&term.count===1&&term.sides===20)face=kept;
         faces.push(replace?first+'→'+kept:String(kept));sum+=kept;
-        if(explode&&term.direction===1&&kept===term.sides){const bonus=random(term.sides);extra.push(bonus);sum+=bonus}
+        if(explode&&term.direction===1&&kept===term.sides){
+          if(explode==='offer')maxima.push(term.sides);
+          else{const bonus=explosionDie(term.sides,random).value;extra.push(bonus);sum+=bonus}
+        }
       }
       line=term.count+'d'+term.sides+' ['+faces.join(', ')+']'+(extra.length?' + explosão ['+extra.join(', ')+']':'');
     }else{sum=term.value;line=String(sum)}
     parts.push((term.direction<0?'− ':parts.length?'+ ':'')+line);total+=term.direction*sum;
   }
-  return {total,parts,face};
+  return {total,parts,face,...(maxima.length?{maxima}:{})};
 }
+const explosionDie=(sides,random)=>({sides,value:random(sides)});
+function spellExplosionAccess(a){
+  const has=id=>{
+    const ability=abilityById('especialista-em-tecnica-explosao-'+id);
+    return ability&&a.abilities.includes(ability.id)&&Rules.eligible(a,ability);
+  };
+  return has('encadeada')?{maximum:!!has('maxima')}:null;
+}
+function finishSpellExplosion(original,maxima,maximum,random=rnd){
+  const extra=maxima.map(sides=>explosionDie(sides,random));
+  const bonus=maximum?4*extra.length:0;
+  return {...original,total:original.total+bonus+extra.reduce((sum,d)=>sum+d.value,0),burst:{original:original.total,extra,bonus}};
+}
+let pendingSpellExplosion=null;
+function offerSpellExplosion(a,roll){
+  if(!roll.spellExplosion?.maxima?.length){const {spellExplosion,...result}=roll;recordRoll(result);return}
+  const {spellExplosion,...original}=roll;
+  pendingSpellExplosion={a,original,...spellExplosion};
+  const added=spellExplosion.maxima.length;
+  openModal('Explosão '+(spellExplosion.maximum?'Máxima':'Encadeada'),'<div class="form"><p>Dano original <b>'+original.total+'</b></p><p>'+
+    esc(original.expr)+'</p><p>'+added+' '+(added===1?'dado elegível':'dados elegíveis')+
+    (spellExplosion.maximum?' · +'+added*4+' de Explosão Máxima':'')+'</p><div class="entryactions">'+
+    button('spell-explosion-skip','Manter original','btn')+button('spell-explosion-apply','Aplicar explosão','add')+'</div></div>');
+}
+function resolveOfferedExplosion(enabled){
+  const pending=pendingSpellExplosion;
+  if(!pending)return;
+  pendingSpellExplosion=null;
+  if(pending.a!==c())return;
+  const {original,maxima,maximum}=pending;
+  recordRoll(enabled?finishSpellExplosion(original,maxima,maximum):original);
+}
+dialog.addEventListener('close',()=>resolveOfferedExplosion(false));
 const baseTerm=term=>term.sides&&term.direction>0;
 function attackPools(cfg){
   if(cfg.baseDice!=null)return {base:readTerms(cfg.baseDice),mods:readTerms(cfg.damageMods),extra:readTerms(cfg.extraDice)};
@@ -199,8 +235,8 @@ function attacksBody(a){
   const weapons=weaponAttackRows(a),pen=soulState(a).penalty,hb=buffSum(a,'hit'),db=buffDamage(a);
   return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(pen?'<p class="rstatus soul">'+esc(soulState(a).label)+': as jogadas de acerto já aplicam −'+pen+(soulState(a).disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+'Buffs e modificadores entram nas rolagens: '+[hb?'acerto '+sign(hb):'',db.length?'dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(', ')+'.</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
 }
-function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
-  const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0;
+function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,explosion=null){
+  const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0,maxima;
   function add(amount,label){total+=amount;parts.push(sign(amount)+' '+label)}
   function rollPool(terms,reroll,explode,label=''){
     const result=resolvePool(terms,reroll,explode,random);
@@ -210,7 +246,7 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
   }
   const pool=(expr,reroll,explode,label)=>rollPool(readTerms(expr),reroll,explode,label);
   if(damage){
-    if(spell)pool(cfg.damage,cfg.reroll,cfg.explode);
+    if(spell)maxima=pool(cfg.damage,cfg.reroll,explosion?'offer':cfg.explode).maxima;
     else if(critical&&manual&&cfg.manualCrit)pool(cfg.manualCrit,cfg.reroll,false);
     else if(!critical&&cfg.baseDice==null)pool(cfg.damage,cfg.reroll,false);
     else{
@@ -229,7 +265,8 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null){
   else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);add(Rules.mod(e.attrs[cfg.attr]),cfg.attr);if(t.penalty)add(-t.penalty,'alma');add(Math.floor(a.level/2),'nível');if(spell||cfg.trained)add(Rules.training(a.level),'treino');if(spell)for(const [v,l] of spellExtras(a).hit)add(v,l);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
   return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',
     ...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{}),...(origins.some(Boolean)?{origins:origins.slice(0,300)}:{}),
-    ...(damage&&cfg.damageType?{damage:damageMark(a,cfg.damageType)}:{})};
+    ...(damage&&cfg.damageType?{damage:damageMark(a,cfg.damageType)}:{}),
+    ...(maxima?.length?{spellExplosion:{maxima,maximum:explosion.maximum}}:{})};
 }
 let pendingKokusen=null;
 function kokusenCheck(a,face,sides,random=rnd){
@@ -257,6 +294,7 @@ function combatDamage(a,ref,critical,rollDamage){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
+  if(act==='spell-explosion-apply'||act==='spell-explosion-skip'){resolveOfferedExplosion(act==='spell-explosion-apply');dialog.close();return}
   if(act==='appenddie'){const [key,sides]=v.split('|'),input=b.form.elements[key];try{input.value=addPoolDie(input.value,Number(sides));b.form.querySelector('.attackerror').textContent=''}catch(err){b.form.querySelector('.attackerror').textContent=err.message}input.focus();return}
   if(act==='attacknew')presetForm();
   if(act==='attackedit')presetForm(a.attacks.find(x=>x.id===v));
@@ -287,10 +325,11 @@ document.addEventListener('click',e=>{
     if(entry?.kind==='maximum'){const error=maximumAccessError(a);if(error){notify(error);return}}
     try{
       const hit=act==='strike';
-      const roll=spell?attackRoll(a,x,true,!hit):hit?
+      const explosion=spell&&!hit?spellExplosionAccess(a):null;
+      const roll=spell?attackRoll(a,x,true,!hit,rnd,false,null,explosion):hit?
         rollWithEnergy(a,x.attack.peCost,()=>combatHit(a,v,attackRoll(a,x,false,false),attackPools(x.attack).base[0]?.sides)):
         combatDamage(a,v,act==='attackcrit',(crit,kokusen)=>attackRoll(a,x,false,true,rnd,crit,kokusen));
-      recordRoll(roll);
+      if(explosion)offerSpellExplosion(a,roll);else recordRoll(roll);
     }catch(err){notify(err.message)}
   }
 });

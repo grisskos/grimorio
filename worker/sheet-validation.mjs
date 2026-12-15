@@ -1,6 +1,6 @@
 import {validGearImage} from './gear-images.mjs';
 import {validArtifact, validGearModes, validGearMods} from './artifacts.mjs';
-import {validDamageMark,validDamageRef,validDefenses} from './mechanics.mjs';
+import {validBurst,validDamageMark,validDamageRef,validDefenses} from './mechanics.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
 const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -25,7 +25,7 @@ const fields = spec => value => isRecord(value) &&
 export const validRollOrigins=value=>Array.isArray(value)&&value.length<=300&&value.every(label=>['','Dados-base','Dados adicionais'].includes(label));
 const roll = fields({name:string, expr:string, total:number, face:number, sides:number, critFrom:number,
   at:number,rollId:value=>string(value)&&idPattern.test(value),origins:validRollOrigins,
-  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark});
+  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark,burst:validBurst});
 const entry = {id:string, name:string, description:string};
 const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
 const healingOverflow=value=>isRecord(value)&&Number.isInteger(value.percent)&&value.percent>=1&&value.percent<=100&&
