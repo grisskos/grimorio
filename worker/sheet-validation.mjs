@@ -28,6 +28,9 @@ const roll = fields({name:string, expr:string, total:number, face:number, sides:
   kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark});
 const entry = {id:string, name:string, description:string};
 const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
+const healingOverflow=value=>isRecord(value)&&Number.isInteger(value.percent)&&value.percent>=1&&value.percent<=100&&
+  (value.cap==null||Number.isInteger(value.cap)&&value.cap>=0&&value.cap<=99999)&&
+  (['down','up'].includes(value.round)||value.round==null&&value.percent===100);
 const attack = fields({attr:string, damageAttr:string, hit:string, damage:string, effect:string, effectDice:string, reroll:number,
   baseDice:string, damageMods:string, extraDice:string, manual:value=>typeof value==='boolean', manualHit:string, manualCrit:string, peCost:rollCost,damageType:validDamageRef});
 const spellData = fields({...entry, level:number, attack, favorite:value=>typeof value==='boolean'});
@@ -204,7 +207,7 @@ const sheetFields = fields({
   gear:gear=>validGear(gear)&&uniqueArtifactIds(gear),
   spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
     maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),
-  domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost})),
+  domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost,overflow:healingOverflow})),
   buffs:list(value=>buffDefinition(value)&&(value.roundsLeft==null||value.active===true&&roundCount(value.rounds)&&value.roundsLeft<=value.rounds)),
   summons:list(summon),
   martial:martialStyle, martialStyles:list(martialStyle),

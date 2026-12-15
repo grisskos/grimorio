@@ -46,7 +46,8 @@ function damageBadge(mark){
 function mechanicalModules(){
   return [
     ['damageTypes','Tipos de dano','Disponibiliza tipos homebrew no catálogo da campanha.'],
-    ['defenses','Defesas especiais','Libera a aplicação de dano por tipo e os registros de defesa na ficha.']
+    ['defenses','Defesas especiais','Libera a aplicação de dano por tipo e os registros de defesa na ficha.'],
+    ['overflow','Cura excedente','Permite que habilidades de cura convertam parte do excedente em PV temporários.']
   ];
 }
 const damageSettings=[
@@ -87,6 +88,7 @@ function mechanicsCampaignEditor(config){
     bookDisclosure('Reduções de dano',mechanicModuleOption(...mechanicalModules().find(([key])=>key==='defenses'),config)+
       damageConfigFields(config,['rd'])+'<p class="sectionhint">A RD geral e a penetração são aplicadas uma vez por ataque. Quando for preciso distribuir RD entre parcelas, vale a ordem informada na prévia.</p>','mechanics-section')+
     bookDisclosure('Resistências, imunidades e vulnerabilidades',damageConfigFields(config,['resist','round','percent','mixed']),'mechanics-section')+
+    bookDisclosure('Cura e recuperação',mechanicModuleOption(...mechanicalModules().find(([key])=>key==='overflow'),config),'mechanics-section')+
     bookDisclosure('Regras personalizadas',group('rules','Adicionar regra'),'mechanics-section')+'</div>';
 }
 function readMechanicsRule(row){
@@ -115,6 +117,7 @@ function viewCampaignMechanics(a){
     (active?bookDisclosure('Regras da casa ativas','<ul class="mechanics-list">'+active+'</ul>','mechanics-section'):'')+
     (config?.enabled.defenses?bookDisclosure('Configuração de dano','<ul class="mechanics-list">'+damageSettings.map(([key,label,opts])=>
       '<li><b>'+esc(label)+'</b><p>'+esc(opts.find(([code])=>code===config.damage?.[key])?.[1]||'A mesa define quando necessário.')+'</p></li>').join('')+'</ul>','mechanics-section'):'')+
+    (config?.enabled.overflow?bookDisclosure('Cura e recuperação','<p>Habilidades configuradas podem converter cura excedente em PV temporários, respeitando o limite e a substituição usuais.</p>','mechanics-section'):'')+
     (rules.length?bookDisclosure('Regras personalizadas ativas','<ul class="mechanics-list">'+rules.map(rule=>'<li><b>'+esc(rule.name)+'</b><p>'+esc(rule.description)+'</p></li>').join('')+'</ul>','mechanics-section'):'')+'</div>');
 }
 document.addEventListener('click',event=>{

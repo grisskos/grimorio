@@ -1559,6 +1559,24 @@ test('armadura converte toda a Defesa do uniforme em RD com o mesmo revestimento
   assert.equal(a.run('liveResources(actor).armorRd'),0);
 });
 
+test('cura excedente converte PV sem acumular temporários existentes e conserva a cura comum',()=>{
+  const {run}=app();
+  run(`
+    const actor=fresh();actor.pvAdjust=100-liveResources(actor).pv;
+    actor.damage=25;actor.tempPV=12;state={sheets:[actor],active:actor.id};
+    const first=applyHealing(actor,50,{percent:100});
+  `);
+  assert.equal(run('resCurrent(actor,"pv")'),100);
+  assert.equal(run('actor.tempPV'),25);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(first)')),{recovered:25,excess:25,converted:13});
+  assert.equal(run('applyHealing(actor,50,{percent:50,cap:4,round:"down"}).converted'),0);
+  run('actor.tempPV=0;actor.damage=5;applyHealing(actor,7,null)');
+  assert.equal(run('actor.tempPV'),0);
+  assert.equal(run('applyHealing(actor,9,{percent:50,round:"up"}).converted'),5);
+  assert.equal(run('applyHealing(actor,500,{percent:100}).converted'),45);
+  assert.equal(run('summary(actor).pv.temp'),50);
+});
+
 test('progressão de Concentrar soma bônus e herda custos e ação no nível correto',()=>{
   const {run}=app();
   run(`

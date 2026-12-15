@@ -148,13 +148,38 @@ function healingForm(a,id){
     exprField('healingPool','Fórmula de cura',heal.formula||'','Ex.: 2d6 + 3')+
     '<label>Atributo na cura<select name="attr">'+attackOptions([['','Nenhum'],...Object.entries(Rules.attrs)],heal.attr||'')+'</select></label>'+
     '<label>Descrição<textarea name="description" maxlength="2000">'+esc(heal.description)+'</textarea></label>'+
+    (mechanicsEnabled(a,'overflow')?overflowHealingFields(heal.overflow):'')+
     '<p class="attackerror" role="alert"></p><button class="add">Salvar cura</button></form>');
+}
+function overflowHealingFields(config){
+  return bookDisclosure('Cura excedente','<label class="carrycheck"><input type="checkbox" name="overflowEnabled"'+(config?' checked':'')+'> Converter excedente em PV temporários</label>'+
+    '<div class="fgrid" data-overflow-config'+(config?'':' hidden')+'>'+
+    field('Conversão (%)','overflowPercent',config?.percent??100,'number','min="1" max="100" step="1"')+
+    field('Limite da conversão','overflowCap',config?.cap??'','number','min="0" max="99999" step="1" placeholder="Sem limite adicional"')+
+    '<label>Arredondar frações<select name="overflowRound">'+optionList([['','Escolha para conversão parcial'],['down','Para baixo'],['up','Para cima']],config?.round||'')+'</select></label></div>'+
+    '<p class="sectionhint">Aplica as regras usuais de PV temporários. O maior valor permanece, até metade do máximo de PV.</p>','mechanics-section');
+}
+function readOverflowHealing(data){
+  if(!data.overflowEnabled)return null;
+  const percent=Number(data.overflowPercent),cap=data.overflowCap===''?null:Number(data.overflowCap),round=data.overflowRound;
+  if(!Number.isInteger(percent)||percent<1||percent>100||cap!==null&&(!Number.isInteger(cap)||cap<0||cap>99999)||
+    percent!==100&&!['up','down'].includes(round))throw Error('Confira o percentual, o limite e o arredondamento da conversão.');
+  return {percent,...(cap===null?{}:{cap}),...(round==='up'||round==='down'?{round}:{})};
+}
+function applyHealing(a,amount,overflow){
+  const {before,after}=applyRes(a,'pv','add',amount),recovered=after.cur-before.cur;
+  if(!overflow||deathProgress(a).dead)return {recovered,converted:0,excess:0};
+  const excess=Math.max(0,Math.trunc(amount)-recovered),portion=excess*overflow.percent/100;
+  const points=Math.min(overflow.cap??Infinity,overflow.round==='up'?Math.ceil(portion):Math.floor(portion));
+  const result=points>0?applyRes(a,'pv','temp',points):null;
+  return {recovered,excess,converted:result?result.after.temp-result.before.temp:0};
 }
 function healingRow(a,heal){
   const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'';
   const formula=[heal.formula,attr].filter(Boolean).join(' + ');
   return '<div class="attackrow"'+sheetEntryAttr('heal',heal.id)+'><div>'+micro('Habilidade de cura')+'<h3>'+esc(heal.name)+'</h3><small>'+esc(formula)+'</small>'+
-    (heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+'</div><div class="entryactions">'+
+    (heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+
+    (heal.overflow&&mechanicsEnabled(a,'overflow')?'<p class="sectionhint">'+heal.overflow.percent+'% do excedente pode virar PV temporários.</p>':'')+'</div><div class="entryactions">'+
     button('healingroll',pricedRollLabel(a,'Rolar cura',heal.peCost),'add',heal.id)+button('healingedit','Editar','',heal.id)+button('healingremove','Remover','',heal.id)+'</div></div>';
 }
 function healingRoll(a,heal,random=rnd){
@@ -248,13 +273,12 @@ document.addEventListener('click',e=>{
   if(act==='healingroll'){
     const heal=(a.heals||[]).find(item=>item.id===v);if(!heal)return;
     try{
-      const {roll,recovered}=trackResources(a,'Cura · '+heal.name,()=>{
+      const {roll,recovered,converted,excess}=trackResources(a,'Cura · '+heal.name,()=>{
         const roll=rollWithEnergy(a,heal.peCost,()=>healingRoll(a,heal),false);
-        const {before,after}=applyRes(a,'pv','add',roll.total);
-        return {roll,recovered:after.cur-before.cur};
+        return {roll,...applyHealing(a,roll.total,mechanicsEnabled(a,'overflow')?heal.overflow:null)};
       });
-      if(recovered>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:0};
-      recordRoll({...roll,expr:roll.expr+' · '+recovered+' PV recuperados'});
+      if(recovered>0||converted>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:converted};
+      recordRoll({...roll,expr:roll.expr+' · '+recovered+' PV recuperados'+(excess?' · '+excess+' de excedente · '+converted+' PV temporários ganhos':'')});
     }catch(err){notify(err.message)}
   }
   if(act==='strike'||act==='damage'||act==='attackcrit'){
@@ -286,12 +310,14 @@ document.addEventListener('submit',e=>{
     const previous=(a.heals||[]).find(item=>item.id===f.dataset.id);
     if(f.dataset.id&&!previous)return;
     const heal={name,formula,attr:Object.hasOwn(Rules.attrs,data.attr)?data.attr:'',description:data.description?.trim()||'',peCost:readRollCost(data.peCost)};
+    if(mechanicsEnabled(a,'overflow'))heal.overflow=readOverflowHealing(data);
     if(previous)Object.assign(previous,heal);
     else (a.heals??=[]).push({...heal,id:uid()});
     save();dialog.close();render();notify('Habilidade de cura salva');
   }catch(err){f.querySelector('.attackerror').textContent=err.message}
 });
 document.addEventListener('change',e=>{
+  if(e.target.name==='overflowEnabled')e.target.form.querySelector('[data-overflow-config]').hidden=!e.target.checked;
   if(e.target.name==='enableAttack')e.target.form.querySelector('.attackfields').hidden=!e.target.checked;
   if(e.target.name==='manualAttack'){
     const fields=e.target.closest('.attackfields'),manual=e.target.checked;
