@@ -122,16 +122,22 @@
   const training = level => {const l=Math.min(30,Math.max(1,Number(level)||1));return l>=26?8:l>=21?7:2+Math.floor((Math.min(20,l)-1)/4)};
   // Nos níveis lendários, PV e energia só crescem a cada dois níveis (22, 24, 26, 28 e 30).
   const growthLevel = lv => lv<=20 ? lv : 20+Math.floor((lv-20)/2);
-  function skillBonus(c, skill) {
+  function skillBonusParts(c, skill) {
     if(typeof skill==='string') skill = skills.find(s=>s.name===skill);
-    if(!skill) return 0;
+    if(!skill) return [];
     const bt=training(c.level);
     const rank=skillRank(c,skill.name);
     const physicalMaster=isRestricted(c) && c.level>=10 && ['FOR','DES','CON'].includes(skill.attr);
     const mastery=rank>=2 ? (physicalMaster ? bt : Math.floor(bt/2)) : 0;
     const versatile=isRestricted(c) && c.level>=2 ? (c.level>=10 ? 2 : 1) : 0;
-    return mod(c.attrs?.[skill.attr])+Math.floor(c.level/2)+(rank>0?bt:0)+mastery+versatile+(c.shadowEyes&&c.origin==='Feto Amaldiçoado Híbrido'&&skill.name==='Percepção'?2:0)+Number(c.skillAdjust?.[skill.name]||0);
+    return [
+      [mod(c.attrs?.[skill.attr]),attrs[skill.attr],'Atributo'],[Math.floor(c.level/2),'Metade do nível','Progressão'],
+      [rank>0?bt:0,'Treinamento','Graduação'],[mastery,'Maestria','Graduação'],[versatile,'Versatilidade','Especialização'],
+      [c.shadowEyes&&c.origin==='Feto Amaldiçoado Híbrido'&&skill.name==='Percepção'?2:0,'Olhos Sombrios','Origem'],
+      [Number(c.skillAdjust?.[skill.name]||0),'Modificador externo','Ajuste da perícia']
+    ];
   }
+  const skillBonus=(c,skill)=>skillBonusParts(c,skill).reduce((total,[value])=>total+value,0);
   function resources(c) {
     const levels=classLevels(c),primary=Object.keys(levels)[0],[base,perLevel,energy]=classStats[primary]||classStats[fighter];
     const lv=totalLevel(c),gl=growthLevel(lv),others=lv-levels[primary],pGrowth=Math.max(1,gl-others);
@@ -178,5 +184,5 @@
     for (const need of [].concat(a.needs||[])) if (!hasAbility(c,need)) unmet.push(abilities.find(x=>x.id===need)?.name||need);
     return unmet;
   }
-  globalThis.Rules={attrs,classes,skills,abilities,aptitudes,mod,training,growthLevel,skillBonus,resources,requirements,hasAbility,craftRank,classLevels,classLevel,lifeDice,effLevel,isMulti,isRestricted,normalizeMulti,multiReq,multiPage,eligible:(c,a)=>requirements(c,a).length===0};
+  globalThis.Rules={attrs,classes,skills,abilities,aptitudes,mod,training,growthLevel,skillBonus,skillBonusParts,resources,requirements,hasAbility,craftRank,classLevels,classLevel,lifeDice,effLevel,isMulti,isRestricted,normalizeMulti,multiReq,multiPage,eligible:(c,a)=>requirements(c,a).length===0};
 })();

@@ -55,11 +55,6 @@ document.addEventListener('change',e=>{
  if(['origin','clan','originMode'].includes(e.target.name)){const d=Object.fromEntries(new FormData(f));f.querySelector('#originopts').innerHTML=originConfig({...d,originSkills:[d.pick0,d.pick1]})}
  if(f.elements.pick1){const p0=f.elements.pick0?.value;f.elements.pick1.setCustomValidity(p0&&p0===f.elements.pick1.value?'Escolha duas perícias diferentes.':'')}
 });
-function rankButton(a,s,n){
- const active=skillRank(a,s.name)===n,word=n===1?'Treinado':'Mestre';
- return '<button type="button" class="rank rank'+n+'" data-act="rank" data-v="'+esc(s.name)+'" data-rank="'+n+'" aria-label="'+word+' em '+esc(skillLabel(a,s.name))+'" aria-pressed="'+active+'" title="'+word+(originRank(a,s.name)===n?' pela origem':'')+'">'+(n===1?'T':'M')+'</button>';
-}
-
 function customOriginDetails(a){
  const o=customOrigin(a);
  return '<div class="ability-origin-info">'+(o.description?'<p class="ability-origin-description">'+esc(o.description)+'</p>':'')+

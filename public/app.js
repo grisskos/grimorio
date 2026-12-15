@@ -82,32 +82,7 @@ function tabBody(a){
   if(tab==='Ataques')return attacksBody(a);if(tab==='Habilidades')return abilitiesBody(a);if(tab==='Buffs')return buffBody(a);
   if(tab==='Relações')return relationshipsBody(a);
   if(tab==='Anotações')return '<label class="fieldlabel" for="notes">Notas de sessão</label><textarea id="notes" placeholder="Registre pistas, votos e detalhes da sessão…">'+esc(a.notes)+'</textarea>';
-  const editing=skillTrainingFor===a.id,p=skillProgress(a);
-  return '<div class="session-skills'+(editing?' distributing':'')+'">'+savesBlock(a,editing)+
-    '<section class="session-tests" aria-labelledby="skill-heading"><div class="test-heading"><div><h2 id="skill-heading">Perícias</h2>'+
-    trainingSummary(p.used,p.total,p.masteryUsed,p.masteryNeed)+'</div></div>'+
-    (editing?skillProgressCard(a):'')+
-    '<div class="filters"><input id="skillsearch" value="'+esc(search)+'" placeholder="Buscar perícia" aria-label="Buscar perícia"></div>'+
-    '<div id="skillrows">'+skillRows(a,editing)+'</div>'+skillNote(a)+'</section></div>';
-}
-function trainingSummary(trained,trainedNeed,master,masterNeed){
-  return '<p class="training-summary">'+trained+'/'+trainedNeed+' treinados'+(masterNeed?' · '+master+'/'+masterNeed+' maestria':'')+'</p>';
-}
-function rankLabel(rank){return rank?'<span class="session-rank '+(rank>=2?'master':'trained')+'">'+(rank>=2?'Mestre':'Treinado')+'</span>':''}
-function skillNote(a){const s=soulState(a),{uniform,shield}=wornGear(a),notes=[];if(s.penalty)notes.push(esc(s.label)+': −'+s.penalty+(s.disadvantage?' e desvantagem':'')+' já aplicado nos testes.');if(uniform||shield)notes.push('Uniforme e escudo equipados já entram nas perícias de Destreza.');return notes.length?'<p class="rstatus soul">'+notes.join(' ')+'</p>':''}
-function skillName(a,s){
-  return esc(skillLabel(a,s.name))+' <small>'+s.attr+'</small>';
-}
-function skillRows(a,editing=skillTrainingFor===a.id){
-  const pen=soulState(a).penalty,e=eff(a);
-  return Rules.skills.filter(s=>fold(skillLabel(a,s.name)).includes(fold(search))||fold(s.name).includes(fold(search))).map(s=>{
-    const gear=gearSkillMod(a,s.name),bf=skillBuff(a,s.name)+(Rules.mod(e.attrs[s.attr])-Rules.mod(a.attrs[s.attr])),total=skillTotal(a,s.name)-pen,label=skillLabel(a,s.name);
-    const src=[...bonusSources(a,'skill',s.name),...bonusSources(a,'skills'),...bonusSources(a,'attrtests',s.attr),...bonusSources(a,'attr',s.attr)];
-    const adj=Number(a.skillAdjust?.[s.name]||0),why=[gear?'equipamento '+sign(gear):'',bf?'bônus '+sign(bf):'',adj?'outros '+sign(adj):'',pen?'alma −'+pen:''].filter(Boolean).join(', '),locked=s.requiresTraining&&!skillRank(a,s.name);
-    const rank=skillRank(a,s.name);
-    return '<div class="pericia'+(rank?' trained':'')+'"'+sheetEntryAttr('skill',s.name)+'><span class="pname">'+skillName(a,s)+'</span>'+
-      (editing?'<span class="training-tools">'+rankButton(a,s,1)+rankButton(a,s,2)+adjControl('skill',a,s.name)+'</span>':rankLabel(rank))+
-      '<button type="button" class="skillroll'+(pen||gear<0?' penalized':'')+(bf>0?' buffed':'')+'" data-act="skill" data-v="'+esc(s.name)+'" '+(locked?'disabled title="Exige treinamento"':'title="Rolar '+esc(label)+(why?' ('+esc(why)+')':'')+'"')+'>'+icon('dice')+'<span>'+sign(total)+'</span>'+(bf>0?buffMark(a,'Bônus '+sign(bf)+': '+src.join(', ')):'')+'</button></div>'}).join('')||'<p class="empty">Nenhuma perícia encontrada.</p>';
+  return skillsPane(a);
 }
 const dieShapes={
  4:['M60 8 112 104H8Z','M60 8V72M8 104 60 72l52 32',[60,97,17]],
@@ -341,10 +316,9 @@ case 'close':dialog.close();break;case 'new':editor(fresh(),true);break;case 'ed
 case 'dice':{const tray=$('#roller .dicecard');if(!tray)break;tray.scrollIntoView({behavior:'smooth',block:'center'});$('#roller .rollbtn').focus({preventScroll:true});break}
 case 'dieselect':die=Number(v);render();break;case 'mod':modifier=clamp(modifier+Number(v),-99,99);render();break;case 'roll':roll('Rolagem livre',die,modifier);break;
 case 'advmode':advMode=v;render();notify(v==='normal'?'Rolagens normais':'Testes de d20 com '+v);break;
-case 'rank':{const n=Number(b.dataset.rank),floor=originRank(a,v);if(n<floor||(n===floor&&skillRank(a,v)===floor)){notify('Treinamento concedido pela origem. Altere a escolha da origem no cartão do personagem.');break}a.trained[v]=skillRank(a,v)===n?0:n;save();render();break}
 case 'attribute':rollTest(Rules.attrs[v],Rules.mod(eff(a).attrs[v]));break;
 case 'initiative':if(!rollEncounterInitiative(a))rollTest('Iniciativa',liveResources(a).initiative);break;
-case 'skill':rollTest(skillLabel(a,v),skillTotal(a,v));break;
+case 'skill':if(a&&canRollSkill(a,Rules.skills.find(s=>s.name===v)))rollTest(skillLabel(a,v),skillTotal(a,v));break;
 case 'level':{const top=maxLevel(a),level=Number(a.level)||1,next=clamp(level+Number(v),1,top);if(next===level){notify(top===20&&Number(v)>0?'O mestre pode liberar os níveis 21 a 30 nas regras da campanha.':'Níveis disponíveis de 1 a '+top+'.');break}const available=Rules.abilities.filter(x=>Rules.eligible(a,x)).length;a.level=next;reconcile(a);save();render();const diff=Rules.abilities.filter(x=>Rules.eligible(a,x)).length-available;const pend=pendingChoices(a);notify('Nível '+next+(pend?' · '+(pend===1?'1 escolha pendente':pend+' escolhas pendentes'):'')+(diff>0?' · '+diff+' habilidades liberadas no catálogo':''));break}
 case 'resource':{const [type,value]=v.split(':'),delta=Number(value),res=adjustResource(a,type,delta<0?'sub':'add',Math.abs(delta));resFlash={id:a.id,t:type,delta:res.after.cur-res.before.cur,temp:res.after.temp-res.before.temp};save();render();break}
 case 'tab':if(v!=='Perícias'||tab!==v)skillTrainingFor=null;tab=v;render();break;
@@ -365,7 +339,7 @@ case 'customremove':{
 case 'learn':{const x=[...Rules.abilities,...a.custom].find(i=>i.id===v);if(x&&Rules.eligible(a,x)&&!a.abilities.includes(v))a.abilities.push(v);reconcile(a);save();render();catalogList();notify('Habilidade adicionada'+(x?.pick?': escolha '+(x.pick==='attr'?'o atributo':'a perícia')+' na habilidade':''));break}
 case 'forget':a.abilities=a.abilities.filter(i=>i!==v);if(a.picks)delete a.picks[v];reconcile(a);save();render();notify('Habilidade retirada da ficha');break;
 }});
-document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true});if(e.target.id==='skillsearch'){search=e.target.value;$('#skillrows').innerHTML=skillRows(c())}if(e.target.id==='notes'){c().notes=e.target.value;save()}});
+document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true});if(e.target.id==='notes'){c().notes=e.target.value;save()}});
 document.addEventListener('change',e=>{
   if(e.target.id==='locked')catalogList({resetScroll:true});
   if(e.target.form?.id==='custom'&&e.target.name==='category'){
@@ -373,7 +347,6 @@ document.addEventListener('change',e=>{
     input.min=String(min);
     if(Number(input.value)<min)input.value=String(min);
   }
-  if(e.target.dataset.skill){c().trained[e.target.dataset.skill]=Number(e.target.value);save();render()}
 });
 document.addEventListener('toggle',e=>{if(e.target.classList?.contains('dice-settings'))diceOptionsOpen=e.target.open},true);
 function submitCharacterEditor(f,d){

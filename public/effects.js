@@ -117,17 +117,32 @@ function rawMovement(a,load){
   return 9+bonus-load.movementPenalty;
 }
 const movement=(a,load)=>Math.max(0,rawMovement(a,load));
-function gearSkillMod(a,name){
-  const s=Rules.skills.find(k=>k.name===name);if(!s)return 0;
-  const {uniform,shield}=wornGear(a);let v=0;
-  if(s.attr==='DES'){if(uniform)v-=uniformStats(uniform).pen;if(shield)v-=shieldStats(shield).pen}
+function gearSkillParts(a,skill){
+  const {uniform,shield}=wornGear(a),parts=[],name=skill.name;
+  if(skill.attr==='DES'){
+    if(uniform)parts.push([-uniformStats(uniform).pen,uniform.name||'Uniforme','Penalidade de equipamento']);
+    if(shield)parts.push([-shieldStats(shield).pen,shield.name||'Escudo','Penalidade de equipamento']);
+  }
   if(uniform){const u=uniformStats(uniform);
-    if(uniform.mod==='medida'&&(name==='Acrobacia'||name==='Furtividade'))v+=2;
-    if(name==='Furtividade'&&hasEnc(uniform,'Ajustado')&&u.base.pen===0)v+=2;
-    if(name==='Furtividade'&&hasEnc(uniform,'Furtivo'))v+=u.base.cost;}
-  return v;
+    if(uniform.mod==='medida'&&(name==='Acrobacia'||name==='Furtividade'))parts.push([2,uniform.name||'Uniforme','Equipamento sob medida']);
+    if(name==='Furtividade'&&hasEnc(uniform,'Ajustado')&&u.base.pen===0)parts.push([2,'Ajustado','Encantamento de equipamento']);
+    if(name==='Furtividade'&&hasEnc(uniform,'Furtivo'))parts.push([u.base.cost,'Furtivo','Encantamento de equipamento']);
+  }
+  return parts;
 }
-function skillTotal(a,name){return Rules.skillBonus(eff(a),name)+gearSkillMod(a,name)+skillBuff(a,name)}
+function skillModifier(a,skill,fx,effective){
+  const base=Rules.skillBonusParts(effective,skill),gear=gearSkillParts(a,skill),effects=skillModifierEffects(skill,fx);
+  const sum=parts=>parts.reduce((n,[value])=>n+value,0);
+  const modifiers={skill:0,skills:0,attrtests:0};
+  for(const effect of effects)modifiers[effect.t]+=Number(effect.v);
+  const total=sum(base)+sum(gear)+(modifiers.skill+modifiers.skills+modifiers.attrtests);
+  return {base,gear,effects,total};
+}
+function skillTotal(a,name){
+  const skill=Rules.skills.find(s=>s.name===name);if(!skill)return 0;
+  const fx=effectsOf(a);
+  return skillModifier(a,skill,fx,eff(a,fx)).total;
+}
 function gmTags(s,extra=[]){
   const tags=[];
   const soul=s.soul?soulStatus(s.soul.value,s.soul.max):null;

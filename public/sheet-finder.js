@@ -40,7 +40,7 @@ function sheetEntryIndex(a,keys){
     roll:typeOf(x)==='arma'&&x.carried!==false&&x.showAttack!==false?['wstrike',x.id,'Rolar acerto',x.peCost]:null}));
   add('buff',()=>a.buffs||[],x=>({description:x.note,meta:x.source}));
   add('skill',()=>Rules.skills,x=>({id:x.name,name:skillLabel(a,x.name),meta:x.attr,aliases:x.name,
-    roll:!x.requiresTraining||skillRank(a,x.name)?['skill',x.name,'Rolar perícia']:null}));
+    roll:canRollSkill(a,x)?['skill',x.name,'Rolar perícia']:null}));
   return index;
 }
 
@@ -130,12 +130,14 @@ function toggleSheetPin(key){
 function revealSheetEntry(key){
   if(key.startsWith('gear:')&&focusArsenalItem(key.slice(5)))return;
   if(key.startsWith('spell:')&&$('#skill-library')?.dispatchEvent){bookJumpTo(key.slice(6));return}
-  const current=[...document.querySelectorAll('#main [data-sheet-entry]')].find(node=>node.dataset.sheetEntry===key);
+  const matches=[...document.querySelectorAll('#main [data-sheet-entry]')].filter(node=>node.dataset.sheetEntry===key);
+  const current=matches.find(node=>node.getClientRects?.().length)||matches.find(node=>node.closest('[data-skill-section]')?.dataset.skillSection!=='favorites')||matches[0];
   if(!current)return;
   revealAbilityCategory(current);
+  const skills=current.closest('[data-skill-section]');if(skills)skills.open=true;
   if(current.tagName==='DETAILS')current.open=true;
   current.classList.add('sheet-entry-found');
-  const target=current.querySelector('summary,h3,h4,button:not([disabled])')||current;
+  const target=current.querySelector('.skill-name')||current.querySelector('summary,h3,h4,button:not([disabled])')||current;
   if(!target.matches('summary,button'))target.tabIndex=-1;
   target.focus({preventScroll:true});
   current.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -143,7 +145,7 @@ function revealSheetEntry(key){
 
 function prepareSheetDestination(entry){
   inlineKey=null;
-  if(entry.tab){tab=entry.tab;skillTrainingFor=null;search='';if(tab==='Buffs')buffEditing=null}
+  if(entry.tab){tab=entry.tab;skillTrainingFor=null;search='';skillFilter='all';if(tab==='Buffs')buffEditing=null}
   if(entry.technique){techTab=entry.technique;domainTabFor=null}
 }
 

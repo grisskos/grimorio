@@ -26,14 +26,16 @@ function buffSum(a,t,k){let s=0;for(const e of effectsOf(a))if(e.t===t&&(k===und
 function bonusSources(a,t,k){return effectsOf(a).filter(e=>e.t===t&&(k===undefined||e.k===k)&&Number(e.v)).map(e=>e.src+' '+sign(Number(e.v)))}
 function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src,...(e.damageType?{type:e.damageType}:{})});return out}
 // Personagem com os bônus aplicados (atributos e ajustes). Os dados salvos não mudam.
-function eff(a){
-  const fx=effectsOf(a);if(!fx.length)return a;
+function eff(a,fx=effectsOf(a)){
+  if(!fx.length)return a;
   const sum=(t,k)=>fx.reduce((s,e)=>s+(e.t===t&&(k===undefined||e.k===k)&&Number.isFinite(Number(e.v))?Number(e.v):0),0);
   const attrs={...a.attrs};for(const k in attrs)attrs[k]=Number(attrs[k])+sum('attr',k);
   return {...a,attrs,pvAdjust:Number(a.pvAdjust||0)+sum('pvmax'),peAdjust:Number(a.peAdjust||0)+sum('pemax'),defenseAdjust:Number(a.defenseAdjust||0)+sum('defense')};
 }
 function attrBuff(a,k){return buffSum(a,'attr',k)}
-function skillBuff(a,name){const at=Rules.skills.find(s=>s.name===name)?.attr;return buffSum(a,'skill',name)+buffSum(a,'skills')+(at?buffSum(a,'attrtests',at):0)}
+function skillModifierEffects(skill,fx){
+  return fx.filter(e=>(e.t==='skills'||e.t==='skill'&&e.k===skill?.name||e.t==='attrtests'&&skill?.attr&&e.k===skill.attr)&&Number.isFinite(Number(e.v))&&Number(e.v)!==0);
+}
 function buffMark(a,title){return '<span class="bmark" title="'+esc(title)+'">'+icon('sparkles')+'<span class="sr-only"> ('+esc(title)+')</span></span>'}
 function bonusMark(a,t,k,extra=0){const n=buffSum(a,t,k)+extra;if(!n)return '';const src=bonusSources(a,t,k);return buffMark(a,'Bônus '+sign(n)+(src.length?': '+src.join(', '):''))}
 function effectLabel(a,e){

@@ -13,11 +13,21 @@ const mentalNames={INT:'Inteligência',SAB:'Sabedoria'};
 // Habilidades que dão treinamentos ou maestrias além da conta da especialização.
 const extraTrainings={'artesao-amaldicoado':1},extraMasteries={'especialista-em-tecnica-especializacao':3,'conhecimento-iluminado':3};
 function mentalBest(a){return ['INT','SAB'].map(k=>({k,mod:Rules.mod(a.attrs?.[k])})).reduce((x,y)=>y.mod>x.mod?y:x)}
+function skillSlotsUsed(a,masteryNeed,change){
+  let trained=0,mastery=0;
+  for(const {name} of Rules.skills){
+    const rank=change?.name===name?change.rank:Number(a.trained?.[name]||0),origin=originRank(a,name);
+    if(rank>=1&&!origin)trained++;
+    if(rank>=2&&origin<2)mastery++;
+  }
+  // Uma maestria além das vagas é paga com um treinamento extra (p. 283).
+  const masteryExtra=Math.max(0,mastery-masteryNeed);
+  return {used:trained+masteryExtra,masteryUsed:Math.min(mastery,masteryNeed),masteryExtra};
+}
 function skillProgress(a){
   const cls=classSkills[a.className]||classSkills['Lutador'],best=mentalBest(a),bonus=Math.max(0,best.mod),has=id=>(a.abilities||[]).includes(id);
   const classCount=(cls.ofi||0)+(cls.fixed||[]).length+(cls.choice||[]).length+cls.free;
   const extra=Object.entries(extraTrainings).reduce((s,[id,n])=>s+(has(id)?n:0),0)+buffSum(a,'trainslots'),total=classCount+bonus+extra;
-  const manual=Rules.skills.filter(s=>Number(a.trained?.[s.name]||0)>=1&&!originRank(a,s.name)).map(s=>s.name);
   const fromOrigin=Rules.skills.filter(s=>originRank(a,s.name)).map(s=>skillLabel(a,s.name));
   const req=[];
   if(cls.ofi)req.push({label:skillLabel(a,'Ofício'),ok:!!skillRank(a,'Ofício')});
@@ -26,10 +36,8 @@ function skillProgress(a){
   for(const g of cls.choice||[])req.push({label:g.join(' ou '),ok:g.some(s=>skillRank(a,s))});
   const banned=(cls.banned||[]).filter(s=>Number(a.trained?.[s]||0)>=1);
   const masteryNeed=((Number(a.level)||1)>=10?1:0)+Object.entries(extraMasteries).reduce((s,[id,n])=>s+(has(id)?n:0),0)+buffSum(a,'masteryslots');
-  const masteryUsed=Rules.skills.filter(s=>Number(a.trained?.[s.name]||0)>=2&&originRank(a,s.name)<2).length;
-  // Um treinamento extra pode virar maestria numa perícia já treinada (p. 283): maestrias além das exigidas gastam treinamentos.
-  const masteryExtra=Math.max(0,masteryUsed-masteryNeed),used=manual.length+masteryExtra;
-  return {cls,classCount,best,bonus,extra,total,used,left:total-used,fromOrigin,req,banned,masteryNeed,masteryUsed:Math.min(masteryUsed,masteryNeed),masteryExtra};
+  const slots=skillSlotsUsed(a,masteryNeed);
+  return {cls,classCount,best,bonus,extra,total,...slots,left:total-slots.used,fromOrigin,req,banned,masteryNeed};
 }
 const evensAbove20=L=>L>20?Math.floor((L-20)/2):0,oddsAbove20=L=>L>20?Math.ceil((L-20)/2):0;
 function abilityProgress(a){
@@ -123,17 +131,14 @@ function levelHistory(a,p){
     (Rules.isMulti(a)?'<p class="calc">Ordem considerada: '+esc(Object.entries(Rules.classLevels(a)).map(([cls,n])=>cls+' '+n).join(', depois '))+'.</p>':'')+
     '<ol>'+list+'</ol></details>';
 }
-function skillProgressCard(a){
-  const p=skillProgress(a),cls=a.className,ment=mentalNames[p.best.k];
+function skillTrainingGuide(a,p){
+  const cls=a.className,ment=mentalNames[p.best.k];
   const calc=esc(cls)+' '+p.classCount+' + '+ment+' '+sign(p.best.mod)+(p.bonus?'':' (não soma)')+(p.extra?' + habilidades '+p.extra:'')+' = <b>'+p.total+'</b> treinamentos'+(Rules.isMulti(a)?' (a multiclasse não dá treinamentos novos, p. 47)':'');
-  const missing=Math.max(0,p.left)+Math.max(0,p.masteryNeed-p.masteryUsed);
-  return '<section class="progress" aria-label="Treinamentos em perícias">'+progressHead('Treinamentos em perícias',missing,'Tudo distribuído')+'<div class="progrows">'+
-    progRow('Perícias treinadas',p.used,p.total,'Clique em T para treinar uma perícia.'+(p.masteryExtra?' Maestrias além das exigidas contam como treinamento (p. 283).':''))+
-    (p.masteryNeed?progRow('Maestrias',p.masteryUsed,p.masteryNeed,'Uma no 10º nível'+(p.masteryNeed>1?' e as de habilidades como Especialização ou Conhecimento Iluminado':'')+'. Clique em M.'):'')+'</div>'+
+  return '<div class="training-guide"><p>Use —, T e M para definir o grau. Maestrias além das vagas usam um treino extra. Clique no ajuste ao lado para lançar um bônus externo.</p>'+
     '<p class="calc">'+calc+'. O livro dá treinamentos pelo modificador de Inteligência ou Sabedoria (p. 283); a mesa usa o maior dos dois.'+(p.masteryExtra?' '+p.masteryExtra+(p.masteryExtra===1?' maestria extra conta':' maestrias extras contam')+' como treinamento.':'')+'</p>'+
     (p.fromOrigin.length?'<p class="calc">Pela origem: '+p.fromOrigin.map(esc).join(', ')+'. Não contam no total.</p>':'')+
     '<div class="reqs" aria-label="Perícias da especialização">'+p.req.map(r=>'<span class="req '+(r.ok?'ok':'miss')+'">'+(r.ok?icon('tick'):'')+esc(r.label)+'</span>').join('')+'</div>'+
-    (p.banned.length?'<p class="calc warn">Restringidos não podem ser treinados em '+p.banned.map(esc).join(', ')+'.</p>':'')+'</section>';
+    (p.banned.length?'<p class="calc warn">Restringidos não podem ser treinados em '+p.banned.map(esc).join(', ')+'.</p>':'')+'</div>';
 }
 function pendingChoices(a){return abilityProgress(a).pending}
 function pendingSkills(a){const p=skillProgress(a);return Math.max(0,p.left)+Math.max(0,p.masteryNeed-p.masteryUsed)}

@@ -53,11 +53,16 @@ function saveProgress(a){
   if(masterNeed)req.push(restricted?{label:'Mestre em '+list.join(' e '),ok:list.every(n=>saveRank(a,n)>=2)}:{label:'Mestre em '+list.join(' ou '),ok:list.some(n=>saveRank(a,n)>=2)});
   return {trainedNeed,masterNeed,trained:manualTrained,master:manualMaster,req,missing:Math.max(0,trainedNeed-manualTrained)+Math.max(0,masterNeed-manualMaster)};
 }
-function saveRankButton(a,s,n){
-  const r=saveRank(a,s.name),word=n===1?'Treinado':'Mestre',g=saveGranted(a,s.name),pressed=r===n;
-  const lock=n===2&&!g.n?saveMasterLock(a,s.name):'';
-  const hint=lock||(word+(g.n&&pressed&&saveManual(a,s.name)<n?' por '+g.src.join(', '):''));
-  return '<button type="button" class="rank rank'+n+'" data-act="saverank" data-v="'+esc(s.name)+'" data-rank="'+n+'" aria-label="'+word+' em '+esc(s.name)+'" aria-pressed="'+pressed+'"'+(lock?' aria-disabled="true"':'')+' title="'+esc(hint)+'">'+(n===1?'T':'M')+'</button>';
+function saveRankChange(a,name,wanted,progress,granted=saveGranted(a,name)){
+  if(wanted===saveRank(a,name))return {};
+  if(wanted<granted.n)return {error:'Grau concedido por '+granted.src.join(', ')+'.'};
+  const rank=wanted-granted.n,lock=rank===2?saveMasterLock(a,name):'';
+  if(lock)return {error:lock};
+  const saves={...a.saves};if(rank)saves[name]=rank;else delete saves[name];
+  const projected=saveProgress({...a,saves});
+  if(projected.master>progress.masterNeed&&projected.master>progress.master)return {error:'Limite de maestrias em TR atingido.'};
+  if(projected.trained>progress.trainedNeed&&projected.trained>progress.trained)return {error:'Limite de treinamentos em TR atingido.'};
+  return {saves};
 }
 // Campo "outros": bônus externo digitado no próprio lugar.
 function adjControl(kind,a,name){
@@ -65,22 +70,21 @@ function adjControl(kind,a,name){
   return inl(key,v?sign(v):'+0','adjval'+(v?' on':''),'');
 }
 function savesBlock(a,editing=false){
-  const p=saveProgress(a),pen=soulState(a).penalty,list=classSaves[a.className]||[];
+  const p=saveProgress(a),pen=soulState(a).penalty;
   const rows=saveList.map(s=>{
-    const total=saveTotal(a,s.name)-pen,src=saveSources(a,s.name),parts=saveParts(a,s.name),fx=parts.find(x=>x[1]==='buffs e habilidades');
-    const why=parts.map(([v,l])=>l+' '+sign(v)).join(', ')+(pen?', alma −'+pen:'');
-    const rank=saveRank(a,s.name);
-    return '<div class="pericia save'+(rank?' trained':'')+(list.includes(s.name)?' classsave':'')+'"><span class="pname">'+esc(s.name)+' <small>'+s.attr+'</small></span>'+
-      (editing?'<span class="training-tools">'+saveRankButton(a,s,1)+saveRankButton(a,s,2)+adjControl('save',a,s.name)+'</span>':rankLabel(rank))+
-      '<button type="button" class="skillroll'+(pen?' penalized':'')+(fx&&fx[0]>0?' buffed':'')+'" data-act="saveroll" data-v="'+esc(s.name)+'" title="Rolar '+esc(s.name)+' ('+esc(why)+')">'+icon('dice')+'<span>'+sign(total)+'</span>'+(fx&&fx[0]>0?buffMark(a,'Bônus '+sign(fx[0])+': '+src.join(', ')):'')+'</button></div>';
+    const total=saveTotal(a,s.name)-pen,parts=saveParts(a,s.name),sources=saveSources(a,s.name);
+    const hint=[...parts.filter(([value])=>value).map(([value,label])=>label+' '+sign(value)),...sources,pen?'alma −'+pen:''].filter(Boolean).join(' · ');
+    const rank=saveRank(a,s.name),granted=editing&&saveGranted(a,s.name);
+    return '<div class="test-save-card" data-test-attr="'+s.attr+'"><div class="test-save-identity"><strong>'+esc(s.name)+'</strong><div><abbr class="test-attr-tag" title="'+esc(Rules.attrs[s.attr])+'">'+s.attr+'</abbr>'+trainingBadge(rank)+'</div></div>'+
+      testRollButton('saveroll',s.name,s.name,total,{hint})+
+      (editing?'<div class="test-edit-tools">'+trainingButtons('saverank',s.name,s.name,rank,n=>saveRankChange(a,s.name,n,p,granted))+adjControl('save',a,s.name)+'</div>':'')+'</div>';
   }).join('');
   const guidance=editing?'<div class="training-guide"><p>Escolha T para treinar ou M para marcar maestria'+(p.masterNeed?' (Teste de Resistência Mestre, 9º nível)':'')+'. Clique no valor ao lado para editar o bônus externo.</p>'+
     '<div class="reqs" aria-label="Testes de resistência da especialização">'+p.req.map(r=>'<span class="req '+(r.ok?'ok':'miss')+'">'+(r.ok?icon('tick'):'')+esc(r.label)+'</span>').join('')+'</div>'+
     '<p>Com maestria, superar a CD por 10 ou mais é sucesso crítico. O 20 natural sobe um grau de sucesso (p. 281).</p></div>':'';
   return '<section class="session-tests saves" aria-labelledby="save-heading"><div class="test-heading"><div><h2 id="save-heading">Testes de resistência</h2>'+
-    trainingSummary(p.trained,p.trainedNeed,p.master,p.masterNeed)+'</div>'+
-    '<button type="button" class="btn small quiet" data-act="trainings" aria-pressed="'+editing+'">'+(editing?'Concluir treinos':'Distribuir treinos')+'</button></div>'+
-    guidance+'<div class="saverows">'+rows+'</div></section>';
+    '</div><button type="button" class="skill-book-quiet test-mode" data-act="trainings" aria-pressed="'+editing+'">'+icon(editing?'tick':'edit')+(editing?'Concluir treinos':'Distribuir treinos')+'</button></div>'+
+    trainingMeters(p.trained,p.trainedNeed,p.master,p.masterNeed)+guidance+'<div class="test-save-grid">'+rows+'</div></section>';
 }
 // Atalho no painel de combate: os cinco TRs prontos para rolar.
 function saveChips(a){
@@ -95,12 +99,11 @@ Object.assign(inlineDefs,{
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
   if(act==='saveroll'){const total=saveTotal(a,v),r=saveRank(a,v);rollTest(v+' (TR'+(r>=2?', mestre':'')+')',total)}
-  if(act==='saverank'){
-    // Mesmo comportamento das perícias: clicar no grau atual desmarca; o que vem de habilidade não sai.
-    const n=Number(b.dataset.rank),g=saveGranted(a,v),total=saveRank(a,v);
-    if(n<g.n||(n===g.n&&total===g.n)){notify((g.n>=2?'Maestria':'Treinamento')+' concedido por '+g.src.join(', ')+'.');return}
-    const next=(total===n?g.n:n)-g.n,lock=next===2?saveMasterLock(a,v):'';
-    if(lock){notify(lock);return}
-    const o={...(a.saves||{})};if(next>0)o[v]=next;else delete o[v];a.saves=o;save();render();
+  if(act==='saverank'&&a&&skillTrainingFor===a.id){
+    const n=Number(b.dataset.rank);
+    if(!Number.isInteger(n)||n<0||n>2||!saveList.some(s=>s.name===v))return;
+    const next=saveRankChange(a,v,n,saveProgress(a));
+    if(next.error){notify(next.error);return}
+    if(next.saves){a.saves=next.saves;save();render()}
   }
 });

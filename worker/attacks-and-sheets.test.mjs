@@ -1151,14 +1151,15 @@ test('multiclasse só libera o TR mestre da especialização inicial no nível 9
   assert.equal(a.run("saveParts(actor,'Astúcia').some(([,label])=>label==='maestria')"),false);
   assert.equal(a.run("actor.saves['Astúcia']"),2);
 
-  a.run('actor.saves={Fortitude:1,Reflexos:1}');
+  a.run('actor.saves={Fortitude:1,Reflexos:1};tab="Perícias"');
+  a.click('trainings');
   a.click('saverank','Fortitude',{rank:'2'});
   a.click('saverank','Reflexos',{rank:'2'});
   a.click('saverank','Astúcia',{rank:'2'});
   assert.equal(a.run("saveRank(actor,'Fortitude')"),2);
   assert.equal(a.run("saveRank(actor,'Reflexos')"),1);
   assert.equal(a.run("saveRank(actor,'Astúcia')"),0);
-  a.click('saverank','Fortitude',{rank:'2'});
+  a.click('saverank','Fortitude',{rank:'1'});
   a.click('saverank','Reflexos',{rank:'2'});
   assert.equal(a.run("saveRank(actor,'Reflexos')"),2);
 });
@@ -2157,7 +2158,8 @@ test('ficha de sessão mostra identidade e rolagens, com treinos e ajustes em se
   const session=a.node('#main').innerHTML;
   assert.equal((session.match(/class="name-value">Sirius</g)||[]).length,1);
   assert.match(session,/Especialista em Combate <b>20/);
-  assert.match(session,/2\/2 treinados · 1\/1 maestria/);
+  assert.match(session,/aria-label="Treinamentos" aria-valuetext="2 de 2"/);
+  assert.match(session,/aria-label="Maestrias" aria-valuetext="1 de 1"/);
   assert.match(session,/3 temporários/);
   assert.match(session,/data-act="initiative"/);
   assert.match(session,/data-act="portraitsettings"/);
@@ -2177,6 +2179,45 @@ test('ficha de sessão mostra identidade e rolagens, com treinos e ajustes em se
   assert.match(a.node('#dialogbody').innerHTML,/name="level" value="30" required min="1" max="30"/);
   assert.doesNotMatch(a.node('#dialogbody').innerHTML,/name="ext:initiative"|name="saveAdjust:Fortitude"/);
   assert.match(a.node('#dialogbody').innerHTML,/id="portraitfile"/);
+});
+
+test('perícias usam a associação atual, colação pt-BR e bloqueiam rolagem sem treino',()=>{
+  const a=app();
+  a.run(`const actor=fresh();actor.oficios=['Cerâmica','Relojoaria'];
+    state={sheets:[actor],active:actor.id};
+    Rules.skills.push({name:'Análise do solo',attr:'CON'});`);
+  const html=a.run('skillRows(actor)');
+  assert.deepEqual([...html.matchAll(/data-skill-section="([A-Z]+)"/g)].map(x=>x[1]),['FOR','DES','CON','INT','SAB','PRE']);
+  assert.match(html,/data-skill-section="CON"[\s\S]*Análise do solo/);
+  assert.match(html,/data-skill-section="INT"[\s\S]*Ofício \(Cerâmica\)[\s\S]*Ofício \(Relojoaria\)/);
+  a.run("search='con'");
+  assert.deepEqual([...a.run('skillRows(actor)').matchAll(/data-skill-section="([A-Z]+)"/g)].map(x=>x[1]),['CON']);
+  a.click('skill','Medicina');
+  assert.equal(a.run('actor.history.length'),0);
+});
+
+test('distribuição preserva graus concedidos, aplica os limites e cobra treino por maestria extra',()=>{
+  const {run,click}=app();
+  run(`const actor=fresh();actor.origin='Herdado';actor.clan='Kamo';actor.originSkills=['Atletismo'];
+    state={sheets:[actor],active:actor.id};tab='Perícias';`);
+  click('trainings');
+  click('rank','Atletismo',{rank:'0'});
+  assert.equal(run("skillRank(actor,'Atletismo')"),1);
+  click('rank','Acrobacia',{rank:'2'});
+  assert.equal(run("skillRank(actor,'Acrobacia')"),2);
+  assert.equal(run('skillProgress(actor).used'),2);
+  for(const name of ['Intuição','Direção','Furtividade','Medicina'])click('rank',name,{rank:'1'});
+  assert.equal(run('skillProgress(actor).left'),0);
+  assert.equal(run("skillRank(actor,'Medicina')"),0);
+  click('rank','Acrobacia',{rank:'1'});
+  click('rank','Medicina',{rank:'1'});
+  assert.equal(run("skillRank(actor,'Medicina')"),1);
+  assert.equal(run('skillProgress(actor).left'),0);
+  click('saverank','Fortitude',{rank:'1'});
+  click('saverank','Fortitude',{rank:'2'});
+  click('saverank','Reflexos',{rank:'1'});
+  assert.equal(run("saveRank(actor,'Fortitude')"),1);
+  assert.equal(run("saveRank(actor,'Reflexos')"),0);
 });
 
 test('cartão da ficha permite aumentar o nível e distribuir ou reunir os níveis da especialização',()=>{

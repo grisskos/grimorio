@@ -192,6 +192,7 @@ const sheetFields = fields({
   history:list(roll), abilities:strings, custom:list(value=>fields({...entry,level:number,category:string,progression:validAptitudeProgress,mechanicalEffects:validMechanicalEffects})(value)&&
     (value.progression==null||value.category==='Aptidão')),
   abilityFavorites:value=>strings(value)&&value.every(Boolean)&&new Set(value).size===value.length,
+  skillFavorites:value=>strings(value)&&new Set(value).size===value.length&&value.every(name=>/^[^\x00-\x1f\x7f]{1,160}$/u.test(name)),
   abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,defenses:validDefenses,
   attrs:mapping(number), aptitudes:mapping(number), trained:mapping(number), saves:mapping(number),
   skillAdjust:mapping(number), saveAdjust:mapping(number), oficios:strings, originSkills:strings,
