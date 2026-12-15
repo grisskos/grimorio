@@ -2,7 +2,6 @@ const defenseNames={rd:'Redução de dano',resist:'Resistência',immune:'Imunida
 const damageBounds={rows:12,amount:99999};
 const typedDamageDrafts=new WeakMap();
 const amountAfterReduction=(amount,reduction)=>Math.max(0,amount-Math.max(0,Number(reduction)||0));
-const defenseUnit=(type,value)=>type==='immune'?'':type==='rd'?' '+value:' '+value+'%';
 const physicalDamageTypes=['Cortante','Perfurante','Impacto','Cortante e Perfurante'];
 
 function defenseSources(a){
@@ -133,30 +132,117 @@ function applyTypedDamage(a,parts,options,plan=[]){
     return {...(result.total?applyRes(a,'pv','sub',result.total):{}),damageLog};
   },true);
 }
-function openDefenses(a){
+const defenseKinds={rd:['shieldhalf','RD','Reduz um valor fixo.'],resist:['shield','Resistência','Reduz uma porcentagem.'],
+  immune:['circlecheck','Imunidade','Anula o dano.'],weak:['alert','Vulnerabilidade','Aumenta o dano em uma porcentagem.']};
+const defenseActivation=[['always','Permanente'],['source','Quando a fonte estiver em uso'],['manual','Controle manual']];
+const defenseValue=(kind,value)=>kind==='immune'?'Imune':kind==='rd'?String(value):value+'%';
+const defenseKey=(kind,value)=>kind==='immune'?'Imunidade':defenseKinds[kind][1]+' '+defenseValue(kind,value);
+const defenseRefs=(a,d)=>d.types.map(id=>damageVisual(damageTypeDetails(a,id)));
+function defenseTypeTag(ref){
+  return '<span class="defense-type-tag"'+damageTone(ref)+'>'+icon(ref.icon)+esc(ref.name)+'</span>';
+}
+function defenseCombatSummary(a,r,rdSources,combatLine){
+  const official=officialTypedRD(a,r),rows=[...official.typed,...currentDefenses(a,r)];
+  const items=list=>'<ul class="defense-combat-list">'+list.map(d=>{
+    const refs=defenseRefs(a,d);
+    return '<li data-protection="'+d.kind+'" title="'+esc(d.name)+'"><span class="defense-combat-types">'+
+      (refs.length?refs.slice(0,2).map(defenseTypeTag).join('')+(refs.length>2?'<small>+'+(refs.length-2)+' tipos</small>':''):'<span>'+icon(defenseKinds[d.kind][0])+' Geral</span>')+
+      '</span><b>'+defenseKey(d.kind,d.value)+'</b></li>';
+  }).join('')+'</ul>';
+  const extra=rows.length-3;
+  const sourceHint=[...rdSources,...(official.typed.length?['A RD física do escudo aparece nas defesas específicas.']:[])].join(' · ');
+  return combatLine('RD geral',official.general+(sourceHint?buffMark(a,sourceHint):''))+
+    '<div class="defense-combat">'+(rows.length?items(rows.slice(0,3)):'')+
+    (extra>0?bookDisclosure('+'+extra+(extra===1?' defesa ativa':' defesas ativas'),items(rows.slice(3)),'defense-combat-more'):'')+
+    button('special-defenses',icon('shield')+'Gerenciar defesas','skill-book-quiet')+'</div>';
+}
+function defenseCard(a,d,{active,origin,editable=false,open=false}){
+  const refs=defenseRefs(a,d),emblem=refs[0]||{icon:defenseKinds[d.kind][0]};
+  const status=active?'Ativa':'Inativa ou já incluída na ficha';
+  return '<details class="skill-book-disclosure defense-card" data-protection="'+d.kind+'" data-defense-id="'+esc(d.id)+'"'+(open?' open':'')+'><summary>'+damageEmblem(emblem)+
+    '<span class="defense-card-name"><strong>'+esc(d.name)+'</strong><small>'+defenseNames[d.kind]+(!active?' · Inativa':'')+'</small></span>'+
+    '<strong class="defense-card-value">'+defenseValue(d.kind,d.value)+'</strong>'+bookExpandMark()+
+    '<span class="defense-card-types">'+(refs.length?refs.map(defenseTypeTag).join(''):'<span class="defense-type-tag">'+icon('shield')+'Defesa geral</span>')+'</span></summary>'+
+    '<div class="defense-card-detail"><dl><div><dt>Origem</dt><dd>'+esc(origin)+'</dd></div><div><dt>Estado</dt><dd>'+status+'</dd></div>'+
+    '<div><dt>Ativação</dt><dd>'+(editable?defenseActivation.find(([key])=>key===d.when)?.[1]||'—':'Vinculada à origem')+'</dd></div></dl>'+
+    '<p>'+defenseKinds[d.kind][2]+(editable?'':' Alterações são feitas na origem da defesa.')+'</p>'+
+    (editable?'<div class="entryactions">'+button('defense-edit',icon('edit')+'Editar','btn small',d.id)+
+      (d.when==='manual'?button('defense-toggle',d.active?'Desligar':'Ligar','skill-book-quiet',d.id):'')+
+      button('defense-remove','Remover','linkbtn',d.id)+'</div>':'')+'</div></details>';
+}
+function openDefenses(a,expanded){
   if(!mechanicsEnabled(a,'defenses'))return;
-  const r=liveResources(a),active=new Set(currentDefenses(a,r).map(d=>d.id)),sources=new Map(defenseSources(a));
-  openModal('Defesas especiais','<p>RD geral da ficha <b>'+r.rd+'</b></p>'+
-    '<div class="entryactions">'+button('typed-damage','Aplicar dano com prévia','add')+button('defense-edit','Adicionar defesa','btn')+'</div>'+
-    '<ul class="mechanics-list">'+(a.defenses||[]).map(d=>'<li><b>'+esc(d.name)+'</b><p>'+esc(defenseNames[d.kind])+defenseUnit(d.kind,d.value)+' · '+
-      esc(sources.get(d.source)||'Fonte indisponível')+' · '+(active.has(d.id)?'Ativa':'Inativa ou já incluída na ficha')+'</p>'+
-      (d.types.length?'<div>'+d.types.map(type=>damageBadge(damageMark(a,type))).join(' ')+'</div>':'')+
-      '<div class="entryactions">'+(d.when==='manual'?button('defense-toggle',d.active?'Desligar':'Ligar','btn small',d.id):'')+
-      button('defense-edit','Editar','btn small',d.id)+button('defense-remove','Remover','linkbtn',d.id)+'</div></li>').join('')+'</ul>');
+  const r=liveResources(a),official=officialTypedRD(a,r),active=new Set(currentDefenses(a,r)),sources=new Map(defenseSources(a));
+  const saved=a.defenses||[],linked=buffList(a).flatMap(b=>(b.defenses||[]).filter(d=>active.has(d)).map(d=>({d,origin:'Buff · '+b.name})));
+  const cards=[...saved.map(d=>({d,active:active.has(d),origin:sources.get(d.source)||'Fonte indisponível',editable:true})),
+    ...linked.map(x=>({...x,active:true})),...official.typed.map(d=>({d,active:true,origin:'Escudo · Encantamento Reforçado'}))];
+  const metrics=[['RD geral',official.general],['Defesas',cards.length],['Imunidades ativas',[...active].filter(d=>d.kind==='immune').length]];
+  openModal('Defesas especiais','<div class="defense-manager"><dl class="defense-metrics">'+metrics.map(([label,value])=>
+    '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+    '<div class="entryactions defense-actions">'+button('defense-edit',icon('plus')+'Adicionar defesa','add')+button('typed-damage',icon('target')+'Aplicar dano com prévia','btn')+'</div>'+
+    (cards.length?'<div class="defense-card-list">'+cards.map(({d,...options})=>defenseCard(a,d,{...options,open:expanded===d.id})).join('')+'</div>':
+      '<p class="damage-empty">Nenhuma defesa especial registrada.</p>')+'</div>');
+  if(expanded)[...dialog.querySelectorAll('[data-defense-id]')].find(card=>card.dataset.defenseId===expanded)?.querySelector('summary').focus();
+}
+function defenseTypePicker(a,selected){
+  const catalog=campaignDamageTypes(a),official=Equip.allDamageTypes,available=mechanicsEnabled(a,'damageTypes')?catalog.filter(type=>!type.archived):[];
+  const groups=[['Oficiais',official],['Homebrew',available.map(x=>x.id)],['Referências salvas',selected.filter(id=>!official.includes(id)&&!available.some(x=>x.id===id))]];
+  const tile=(id,legacy)=>{
+    const ref=damageVisual(damageTypeDetails(a,id));
+    const note=legacy?(ref.archived?'Arquivado':'Indisponível no catálogo'):'';
+    return '<label class="damage-option" data-defense-type="'+esc(ref.name)+'"><input type="checkbox" name="types" value="'+esc(id)+'"'+(selected.includes(id)?' checked':'')+'>'+damageEmblem(ref)+
+      '<span><strong>'+esc(ref.name)+'</strong>'+(note?'<small>'+note+'</small>':'')+'</span><span class="damage-option-check" aria-hidden="true">'+icon('tick')+'</span></label>';
+  };
+  return '<fieldset class="defense-type-picker" data-defense-picker><legend>Tipos de dano</legend><div class="defense-picker-tools">'+
+    '<label>Buscar tipos<input type="search" data-defense-search placeholder="Digite o nome de um tipo"></label><span data-defense-count></span></div>'+
+    '<div class="defense-picker-list">'+groups.filter(([,ids])=>ids.length).map(([label,ids])=>'<section data-defense-type-group><h3>'+label+'</h3><div class="defense-picker-grid">'+
+      ids.map(id=>tile(id,label==='Referências salvas')).join('')+'</div></section>').join('')+'<p class="damage-empty" data-defense-empty role="status" hidden>Nenhum tipo corresponde à busca.</p></div></fieldset>';
 }
 function defenseForm(a,id){
-  const d=(a.defenses||[]).find(d=>d.id===id)||{},sources=defenseSources(a),types=damageTypeChoices(a);
+  const d=(a.defenses||[]).find(d=>d.id===id)||{},sources=defenseSources(a),scope=d.id?(d.types.length?'specific':'general'):'';
   if(d.source&&!sources.some(([key])=>key===d.source))sources.push([d.source,'Fonte indisponível']);
-  for(const value of d.types||[])if(!types.some(([key])=>key===value))types.push([value,damageTypeLabel(a,value)+' · Indisponível']);
-  openModal(d.id?'Editar defesa':'Adicionar defesa','<form id="mechanics-defense" data-id="'+esc(d.id)+'" class="form">'+
-    field('Nome','name',d.name||'','text','required maxlength="72"')+
-    '<div class="fgrid"><label>Efeito<select name="kind">'+optionList(Object.entries(defenseNames),d.kind||'rd')+'</select></label>'+
-    field('Valor fixo ou porcentagem','value',d.value??1,'number','required min="1" max="99999"')+'</div>'+
-    '<label>Tipos de dano<select name="types" multiple size="6">'+types.map(([type,label])=>'<option value="'+esc(type)+'"'+
-      (d.types?.includes(type)?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select><small>Uma defesa sem tipos selecionados é geral.</small></label>'+
-    '<label>Origem<select name="source">'+optionList(sources,d.source||'trait')+'</select></label>'+
-    '<label>Ativação<select name="when">'+optionList([['always','Permanente'],['source','Quando a fonte estiver em uso'],['manual','Controle manual']],d.when||'always')+'</select></label>'+
-    '<p role="alert" class="attackerror"></p><div class="entryactions">'+button('special-defenses','Voltar','btn')+'<button class="add">Salvar defesa</button></div></form>');
+  const scopes=[['general','shield','Defesa geral'],['specific','target','Tipos específicos']];
+  openModal(d.id?'Editar defesa':'Adicionar defesa','<form id="mechanics-defense" data-id="'+esc(d.id)+'" class="form defense-editor">'+
+    field('Nome da defesa','name',d.name||'','text','required maxlength="72"')+
+    '<fieldset class="defense-editor-group"><legend>Proteção</legend><div class="defense-kind-grid">'+Object.entries(defenseKinds).map(([kind,[glyph,,hint]])=>
+      '<label class="damage-option damage-protection" data-protection="'+kind+'"><input type="radio" name="kind" value="'+kind+'"'+((d.kind||'rd')===kind?' checked':'')+'>'+icon(glyph)+
+      '<span><strong>'+defenseNames[kind]+'</strong><small>'+hint+'</small></span></label>').join('')+'</div></fieldset>'+
+    '<label data-defense-value><span></span><input name="value" type="number" required min="1" max="99999" value="'+esc(d.value??1)+'"></label>'+
+    '<fieldset class="defense-editor-group"><legend>Abrangência</legend><div class="defense-kind-grid">'+scopes.map(([key,glyph,label])=>
+      '<label class="damage-option"><input type="radio" name="scope" value="'+key+'"'+(scope===key?' checked':'')+' required>'+icon(glyph)+'<strong>'+label+'</strong></label>').join('')+'</div></fieldset>'+
+    defenseTypePicker(a,d.types||[])+
+    '<div class="defense-kind-grid defense-editor-source"><label>Origem<select name="source">'+optionList(sources,d.source||'trait')+'</select></label>'+
+    '<label>Ativação<select name="when">'+optionList(defenseActivation,d.when||'always')+'</select></label></div>'+
+    '<div class="defense-draft"><span>Prévia da defesa</span><output></output></div>'+
+    '<p role="alert" class="attackerror"></p><div class="entryactions defense-actions">'+button('special-defenses','Voltar','btn')+'<button class="add">Salvar defesa</button></div></form>');
+  updateDefenseEditor($('#mechanics-defense'));
+}
+function filterDefenseTypes(picker){
+  const term=fold(picker.querySelector('[data-defense-search]').value.trim());
+  let matches=0;
+  for(const group of picker.querySelectorAll('[data-defense-type-group]')){
+    let count=0;
+    for(const tile of group.querySelectorAll('[data-defense-type]')){
+      tile.hidden=!fold(tile.dataset.defenseType).includes(term);
+      if(!tile.hidden)count++;
+    }
+    group.hidden=count===0;matches+=count;
+  }
+  picker.querySelector('[data-defense-empty]').hidden=matches>0;
+}
+function updateDefenseEditor(form){
+  const f=form.elements,kind=f.kind.value,scope=f.scope.value,input=f.value,picker=form.querySelector('[data-defense-picker]');
+  picker.hidden=picker.disabled=scope!=='specific';
+  input.closest('label').hidden=input.disabled=kind==='immune';
+  input.max=kind==='rd'?99999:100;
+  input.previousElementSibling.textContent=kind==='rd'?'Redução fixa (pontos)':'Percentual (%)';
+  const selected=[...picker.querySelectorAll(':checked')];
+  picker.querySelector('[data-defense-count]').textContent=selected.length+' de 24 selecionados';
+  const targets=scope==='general'?'Defesa geral':scope==='specific'?(selected.map(item=>item.closest('label').dataset.defenseType).join(', ')||'Selecione os tipos de dano'):'Escolha a abrangência';
+  const effect=kind==='immune'||input.validity.valid?defenseKey(kind,input.value):defenseNames[kind]+' · revise o valor';
+  const output=form.querySelector('output');
+  output.textContent=[f.name.value.trim(),effect,targets].filter(Boolean).join(' · ');
+  output.parentElement.dataset.protection=kind;
 }
 function damagePortion(a,part={}){
   return '<div class="mechanics-portion">'+field('Dano bruto','amount',part.total??0,'number','required min="0" max="99999"')+
@@ -230,7 +316,7 @@ document.addEventListener('click',event=>{
     }
     if(act==='defense-remove-confirm')a.defenses=a.defenses.filter(x=>x!==d);
     else if(d.when==='manual')d.active=!d.active;
-    save();render();openDefenses(a);return;
+    save();render();openDefenses(a,act==='defense-toggle'?d.id:undefined);return;
   }
   if(act==='typed-add'||act==='typed-remove'||act==='typed-import'){
     const f=b.form,draft=typedDamageDrafts.get(f);if(!draft)return;
@@ -245,7 +331,12 @@ document.addEventListener('click',event=>{
   }
 });
 for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
-  if(typedDamageDrafts.has(event.target.form))updateTypedPreview(event.target.form);
+  const form=event.target.form;
+  if(typedDamageDrafts.has(form))updateTypedPreview(form);
+  if(form?.id==='mechanics-defense'){
+    if(event.target.matches('[data-defense-search]'))filterDefenseTypes(form.querySelector('[data-defense-picker]'));
+    else updateDefenseEditor(form);
+  }
 });
 document.addEventListener('submit',async event=>{
   const form=event.target,draft=typedDamageDrafts.get(form);
@@ -253,13 +344,18 @@ document.addEventListener('submit',async event=>{
     event.preventDefault();
     const a=c();if(!mechanicsEnabled(a,'defenses'))return;
     const f=form.elements,id=form.dataset.id||uid(),old=(a.defenses||[]).find(d=>d.id===id),value=f.kind.value==='immune'?100:Number(f.value.value);
-    const types=[...f.types.selectedOptions].map(option=>option.value);
-    if(value>(f.kind.value==='rd'?99999:100)||types.length>24||!f.name.value.trim()||!old&&(a.defenses||[]).length>=60){
-      form.querySelector('[role="alert"]').textContent='Confira o valor, o nome e a quantidade de tipos selecionados.';return;
+    const selected=new Set(f.scope.value==='specific'?new FormData(form).getAll('types'):[]);
+    const types=[...new Set([...(old?.types||[]).filter(type=>selected.has(type)),...selected])],error=form.querySelector('[role="alert"]');
+    if(!f.scope.value||f.scope.value==='specific'&&!types.length){
+      error.textContent=f.scope.value?'Selecione ao menos um tipo de dano.':'Escolha a abrangência da defesa.';
+      form.querySelector(f.scope.value?'[data-defense-search]':'[name=scope]').focus();return;
+    }
+    if(!form.checkValidity()||types.length>24||!f.name.value.trim()||!old&&(a.defenses||[]).length>=60){
+      error.textContent='Confira o nome, o valor e os limites de 24 tipos por defesa e 60 defesas por ficha.';return;
     }
     const row={id,name:f.name.value.trim(),kind:f.kind.value,value,types,source:f.source.value,when:f.when.value,active:old?.active===true};
     if(JSON.stringify(old)!==JSON.stringify(row)){a.defenses=[...(a.defenses||[]).filter(d=>d.id!==id),row];save();render()}
-    openDefenses(a);return;
+    openDefenses(a,id);return;
   }
   if(!draft)return;
   event.preventDefault();

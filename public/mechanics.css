@@ -13,3 +13,139 @@
 .mechanics-portion:only-child button{display:none}
 .mechanics-preview{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:500 .9rem/1.5 var(--session-ui);padding:10px 12px;background:var(--paper-2);border-left:2px solid var(--blood)}
 @media(max-width:470px){.mechanics-portion{grid-template-columns:1fr 1fr}.mechanics-portion button{justify-self:start;grid-column:1/-1}}
+
+/* Defesas da ficha e compêndio de danos */
+[data-protection=rd]{--protection-tone:#8caac9}
+[data-protection=resist]{--protection-tone:#77bba7}
+[data-protection=immune]{--protection-tone:#c0a0ee}
+[data-protection=weak]{--protection-tone:#d9a570}
+:is(.defense-combat,.defense-manager,.defense-editor,.damage-codex){font-family:var(--session-ui);min-width:0}
+:is(.defense-manager,.defense-editor,.damage-codex) [hidden]{display:none!important}
+.damage-emblem,.defense-type-tag{
+  --damage-ink:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 36%,var(--ink));
+  color:var(--damage-ink);
+}
+html[data-theme=dark] :is(.damage-emblem,.defense-type-tag){--damage-ink:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 75%,var(--ink))}
+.damage-emblem{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:8px;background:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 12%,var(--paper-2))}
+.damage-emblem .ico{width:19px;height:19px}
+.defense-type-tag{display:inline-flex;align-items:center;gap:4px;min-width:0;font-size:.82rem;font-weight:650;overflow-wrap:anywhere}
+.defense-type-tag .ico{width:14px;height:14px;flex:none}
+
+.defense-combat{display:grid;gap:6px;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.defense-combat-list{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.defense-combat-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:7px;padding:4px 6px;border-radius:5px;background:var(--paper-2);font-size:.83rem}
+.defense-combat-list li>b{color:color-mix(in srgb,var(--protection-tone) 38%,var(--ink));font-weight:750}
+html[data-theme=dark] .defense-combat-list li>b{color:color-mix(in srgb,var(--protection-tone) 74%,var(--ink))}
+.defense-combat-types{display:flex;align-items:center;gap:2px 8px;flex-wrap:wrap;color:var(--ink-2);min-width:0}
+.defense-combat-types small{font-size:.74rem}
+.defense-combat .skill-book-quiet{justify-self:start;min-height:32px}
+.defense-combat-more>summary{font-size:.82rem;color:var(--ink-2);min-height:32px}
+.defense-combat-more[open]>summary{margin-bottom:5px}
+
+dialog:has(.defense-manager,.defense-editor,.damage-codex){width:min(710px,calc(100vw - 20px));overscroll-behavior:contain;scrollbar-gutter:stable}
+.defense-manager,.defense-card-list,.damage-codex{display:grid;gap:12px}
+.defense-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;padding:0;margin:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--line)}
+.defense-metrics>div{display:grid;align-content:start;gap:3px;padding:10px 12px;background:var(--paper-2)}
+.defense-metrics dt{font-size:.83rem;color:var(--ink-2);overflow-wrap:anywhere}
+.defense-metrics dd{margin:0;font:700 25px/1 var(--display);color:var(--ink)}
+.defense-actions{gap:8px;margin:0}
+.defense-actions button{min-height:36px}
+.defense-card-list{gap:8px}
+.defense-card,.damage-catalog-card{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--white);overflow-wrap:anywhere}
+.defense-card{border-inline-start:3px solid color-mix(in srgb,var(--protection-tone) 68%,var(--line))}
+details.skill-book-disclosure:is(.defense-card,.damage-catalog-card):not(.ability)>summary{display:grid;align-items:center;padding:12px;gap:6px 10px;min-width:0;text-align:start}
+.defense-card>summary{grid-template-columns:auto minmax(0,1fr) auto auto}
+.defense-card-name,.damage-card-title{display:grid;gap:1px;min-width:0;line-height:1.2}
+.defense-card-name strong,.damage-card-title strong{font-size:1rem;color:var(--ink)}
+.defense-card-name small,.damage-card-title small{font-size:.77rem;font-weight:550;color:var(--ink-2)}
+.defense-card-value{font:700 1.42rem/1 var(--display);color:color-mix(in srgb,var(--protection-tone) 38%,var(--ink));white-space:nowrap;text-align:end}
+[data-protection=immune]>summary>.defense-card-value{font-size:1.14rem}
+html[data-theme=dark] .defense-card-value{color:color-mix(in srgb,var(--protection-tone) 80%,var(--ink))}
+.defense-card-types{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;grid-column:2/-1}
+.defense-card-detail{margin:0 12px;padding:11px 0 12px;border-top:1px solid var(--line)}
+.defense-card-detail dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px 14px}
+.defense-card-detail dt{font-size:.8rem;color:var(--ink-2)}
+.defense-card-detail dd{margin:2px 0 0;font-size:.89rem;color:var(--ink)}
+.defense-card-detail p{margin:9px 0 0;font-size:.86rem;color:var(--ink-2)}
+.defense-card-detail .entryactions{margin:9px 0 0;padding:0}
+.damage-empty{margin:0;padding:14px;border:1px dashed var(--line-strong,var(--line));border-radius:8px;background:var(--paper-2);color:var(--ink-2);font-size:.9rem}
+
+.defense-editor :is(.defense-editor-group,.defense-type-picker){min-width:0;margin:0}
+.defense-editor .defense-editor-group{border:0;padding:0}
+.defense-editor .defense-editor-group legend{padding:0;margin-bottom:5px}
+.defense-kind-grid,.defense-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.defense-editor .damage-option{
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;min-height:42px;min-width:0;gap:7px;
+  padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--white);color:var(--ink);cursor:pointer;overflow-wrap:anywhere;
+}
+.damage-option>input{position:absolute;opacity:0;inline-size:1px;block-size:1px;margin:0}
+.damage-option strong{font-weight:700;line-height:1.14}
+.damage-option small{display:block;margin-top:2px;font-size:.76rem;font-weight:500;line-height:1.2;color:var(--ink-2)}
+.defense-editor .damage-option:has(input[type=radio]){grid-template-columns:auto minmax(0,1fr) 13px}
+.damage-option:has(input[type=radio])::after{content:"";width:13px;height:13px;border:1px solid var(--ink-2);border-radius:50%}
+.damage-option:has(input[type=radio]:checked)::after{background:var(--ink);box-shadow:inset 0 0 0 3px var(--white)}
+.damage-protection>.ico{color:color-mix(in srgb,var(--protection-tone) 43%,var(--ink))}
+html[data-theme=dark] .damage-protection>.ico{color:var(--protection-tone)}
+.defense-editor .damage-option:has(input:checked){border-color:var(--ink-2);background:color-mix(in srgb,var(--protection-tone,var(--ink-2)) 11%,var(--white));box-shadow:inset 0 0 0 1px var(--ink-2)}
+.damage-option:hover{border-color:var(--ink-2)}
+.damage-option:focus-within,.damage-catalog-card>summary:focus-visible,.defense-card>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.defense-editor label[data-defense-value]{width:min(100%,230px)}
+.defense-picker-tools{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:6px 12px;padding-bottom:8px}
+.defense-picker-tools label{flex:1 1 200px;max-width:340px}
+.defense-picker-tools>span{font-size:.8rem;color:var(--ink-2);padding:4px 0}
+.defense-picker-list{max-height:min(300px,40dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:3px 5px 4px 3px}
+.defense-picker-list h3{font:700 .84rem var(--session-ui);margin:3px 0 6px;color:var(--ink-2)}
+.defense-picker-list section+section{margin-top:11px}
+.defense-picker-grid .damage-option{grid-template-columns:auto minmax(0,1fr) auto}
+.defense-picker-grid .damage-emblem{width:28px;height:28px;border-radius:5px}
+.defense-picker-grid .damage-emblem .ico{width:15px;height:15px}
+.damage-option-check{display:grid;place-items:center;width:17px;height:17px;border:1px solid var(--ink-2);border-radius:4px}
+.damage-option-check .ico{width:13px;height:13px;visibility:hidden}
+.damage-option:has(input:checked) .damage-option-check{background:var(--ink);color:var(--white);border-color:var(--ink)}
+.damage-option:has(input:checked) .damage-option-check .ico{visibility:visible}
+.defense-draft{display:grid;gap:3px;padding:10px 12px;border-radius:7px;border-inline-start:3px solid var(--protection-tone);background:var(--paper-2);overflow-wrap:anywhere}
+.defense-draft>span{font-size:.78rem;font-weight:700;color:var(--ink-2)}
+.defense-draft output{font-size:.93rem;font-weight:650;color:var(--ink)}
+
+.damage-codex-tools{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:9px}
+.damage-codex-tools .damage-search{display:grid;gap:3px;flex:1 1 165px;max-width:290px;color:var(--ink-2);font-size:.83rem;font-weight:650}
+.damage-search input,.defense-picker-tools input{width:100%;min-width:0}
+.damage-filters{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--paper-2);justify-self:start}
+.damage-filters button{border-color:transparent;background:none;color:var(--ink-2);min-height:32px;padding:4px 10px;font:650 .87rem var(--session-ui)}
+.damage-filters button[aria-pressed=true]{border-color:var(--line-strong,var(--line));background:var(--white);color:var(--ink);font-weight:750}
+.damage-codex-actions{margin:0}
+.mechanics-section:has(>.damage-codex)>.house-option{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;margin:8px 0 13px}
+.damage-catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:9px;align-items:start}
+.damage-catalog-card{border-inline-start:3px solid color-mix(in srgb,var(--damage-tone,var(--ink-2)) 70%,var(--line));align-self:start}
+.damage-catalog-card[open]{grid-column:1/-1}
+.damage-catalog-card>summary{grid-template-columns:auto minmax(0,1fr) auto}
+.damage-catalog-card .damage-emblem{width:43px;height:43px}
+.damage-catalog-card .damage-card-title strong{color:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 33%,var(--ink))}
+html[data-theme=dark] .damage-catalog-card .damage-card-title strong{color:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 76%,var(--ink))}
+.damage-catalog-card .damage-card-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;grid-column:1/-1;font-size:.85rem;color:var(--ink-2);font-weight:500;line-height:1.35}
+.damage-catalog-card[open] .damage-card-excerpt{display:none}
+.damage-card-description{margin:0 12px 12px;padding-top:8px;border-top:1px solid var(--line);white-space:pre-wrap;line-height:1.54;font-size:.91rem}
+.damage-catalog-card:has(.damage-catalog-edit details[open])>.damage-card-description{display:none}
+.damage-catalog-edit{padding:0 12px}
+.damage-catalog-edit :is(input,textarea,select){min-width:0;width:100%}
+.damage-catalog-edit .fgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr))}
+.damage-catalog-edit .carrycheck input{width:auto}
+
+@media(max-width:490px){
+  dialog:has(.defense-manager,.defense-editor,.damage-codex) #dialogbody{padding-inline:12px}
+  .defense-metrics>div{padding:9px 6px}
+  .defense-card-types{grid-column:1/-1}
+  .defense-picker-grid{grid-template-columns:1fr}
+  .damage-codex-tools .damage-search{max-width:none}
+}
+@media(max-width:420px){
+  .defense-editor :is(.defense-editor-group:first-of-type .defense-kind-grid,.defense-editor-source){grid-template-columns:1fr}
+  .defense-metrics{grid-template-columns:1fr 1fr 1.25fr}
+  .defense-metrics dt{font-size:.77rem;overflow-wrap:normal}
+}
+@media(max-width:365px){
+  details.skill-book-disclosure.defense-card:not(.ability)>summary{gap:6px;padding:9px}
+  .defense-card>summary .damage-emblem{width:29px;height:29px}
+  .defense-card>summary .damage-emblem .ico{width:16px;height:16px}
+  .defense-editor .defense-kind-grid{grid-template-columns:1fr}
+}
