@@ -1,5 +1,6 @@
 import {readMesas} from './mesas.mjs';
 import {validRollOrigins} from './sheet-validation.mjs';
+import {validDamageMark} from './mechanics.mjs';
 
 const idPattern=/^[a-z0-9-]{1,64}$/i;
 const historyLimit=40;
@@ -19,6 +20,10 @@ function cleanRoll(input){
     if(input.kokusen===true&&roll.sides===20&&roll.face===20)roll.kokusen=true;
   }
   if(validRollOrigins(input.origins))roll.origins=input.origins;
+  if(validDamageMark(input.damage)){
+    const {id,name,color,icon}=input.damage;
+    roll.damage={id,name,...(color?{color}:{}),...(icon?{icon}:{})};
+  }
   return roll;
 }
 

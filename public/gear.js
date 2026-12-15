@@ -79,7 +79,7 @@ function gearFields(a,type,x){
       field('Nome','name',x.name||'','text','required maxlength="100"')+
       '<div class="fgrid"><label id="gripbox">Empunhadura<select name="grip">'+optionList([['1','Uma mão'],['2','Duas mãos']],x.grip||'1')+'</select></label>'+
       field('Dano base','damage',x.damage??'','text','maxlength="40" placeholder="Ex.: 1d8 ou 1d12 + 1d4"')+
-      '<label>Tipo de dano<select name="dmgType">'+optionList([...new Set([damageTypeName(x.dmgType)||'Cortante','Cortante e Perfurante',...Equip.allDamageTypes])].map(t=>[t,t]),damageTypeName(x.dmgType)||'Cortante')+'</select></label>'+
+      '<label>Tipo de dano<select name="dmgType">'+optionList(damageTypeChoices(a,damageTypeName(x.dmgType)||'Cortante',['Cortante e Perfurante',...Equip.allDamageTypes]),damageTypeName(x.dmgType)||'Cortante')+'</select></label>'+
       field('Níveis de dano extras','levels',x.levels||0,'number','min="-6" max="12" step="1"')+
       field('Crítico a partir de','crit',x.crit||w?.crit||20,'number','min="2" max="20" step="1"')+
       '<label>Atributo<select name="attr">'+optionList([['FOR','Força'],['DES','Destreza']],x.attr||'FOR')+'</select></label></div>'+
@@ -162,7 +162,7 @@ function weaponStats(a,x){
 }
 function damageLine(a,x,st=weaponStats(a,x)){
   if(!Equip.parseDice(st.dice))return st.w&&!st.w.damage?(st.w.name==='Rede'?'Sem dano (enreda)':'Usa o seu dano desarmado'):'Dano não configurado';
-  return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(st.type?' · '+st.type:'');
+  return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(st.type?' · '+damageTypeLabel(a,st.type):'');
 }
 function shownProps(x,st){const list=st.props.map(p=>Equip.propKey(p)==='Fatal'&&hasEnc(x,'Afiada')?'Fatal d'+st.fatal+' (Afiada)':p);if(hasEnc(x,'Afiada')&&!st.props.some(p=>Equip.propKey(p)==='Fatal'))list.push('Fatal d'+st.fatal+' (Afiada)');return list}
 function weaponPropertyEntries(props){
@@ -327,7 +327,7 @@ document.addEventListener('submit',async e=>{
   const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
   if(existing&&gearDestroyed(existing))return;
   try{
-    if(type==='artifact')Object.assign(item,{qty:1,grade:draft.grade==='Sem grau'?null:draft.grade,artifact:artifactFromForm(draft,existing,f)});
+    if(type==='artifact')Object.assign(item,{qty:1,grade:draft.grade==='Sem grau'?null:draft.grade,artifact:artifactFromForm(draft,existing,f),damageType:draft.damageType||null});
     const mods=readGearModifiers(f);if(mods.length||existing?.gearMods)item.gearMods=mods;
   }catch(error){$('#gearerror').textContent=error.message;return}
   const old=inventory(a),next=inventory({...a,gear:[...rows.filter(x=>x!==existing),item]});
@@ -416,7 +416,7 @@ function gearDetail(a,x,actions=''){
   const finish=(stats,details)=>gearIndicators([...stats,...load])+actions+gearModifierDetails(a,x)+details+note;
   if(t==='artifact'){
     const data=x.artifact||{};
-    return gearIndicators([...load,['Tempo de ativação',data.activation],['Duração',data.duration]])+
+    return gearIndicators([...load,['Tempo de ativação',data.activation],['Duração',data.duration],['Tipo de dano',damageTypeLabel(a,x.damageType)]])+
       actions+gearModifierDetails(a,x)+note+artifactDetails(a,x);
   }
   if(t==='arma'){
@@ -424,7 +424,7 @@ function gearDetail(a,x,actions=''){
     const formula=configured?st.dice+(st.flat.length?' + '+st.flatTotal:''):damageLine(a,x,st);
     const critical=[st.fatal?'Fatal d'+st.fatal:'',st.mortal?'Mortal d'+st.mortal:'',st.destroy?'+1 dado (Destruidora)':''].filter(Boolean).join(' · ');
     const stats=[['Dano',formula,st.flat.map(([value,source])=>sign(value)+' '+source).join(' · '),true],
-      ['Tipo de dano',st.type],['Margem de crítico',st.crit,critical],
+      ['Tipo de dano',damageTypeLabel(a,st.type)],['Margem de crítico',st.crit,critical],
       ['Atributo',st.attr==='DES'?'Destreza':'Força'],['Treinamento',x.trained?'Treinado':'Sem treinamento'],['Bônus de acerto',st.hit?sign(st.hit):'',st.hit?'Precisa':'']];
     const group=w?.group,groupEffect=Equip.critEffects[group];
     return finish(stats,weaponPropertyDetails(shownProps(x,st))+
@@ -544,5 +544,6 @@ function weaponDamage(a,x,crit,random=rnd,kokusen=null){
     const r=resolvePool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,random);
     buffExtra+=r.total;parts.push('Kokusen: '+r.parts.join(' '));
   }
-  return {name:(kokusen?'Dano Kokusen · ':crit?'Dano crítico · ':'Dano · ')+x.name,total:result.total+mod+st.flatTotal+buffExtra,expr:parts.join(' · ')+(st.type?' · '+st.type:''),...(kokusen?{kokusen:true}:{})};
+  return {name:(kokusen?'Dano Kokusen · ':crit?'Dano crítico · ':'Dano · ')+x.name,total:result.total+mod+st.flatTotal+buffExtra,
+    expr:parts.join(' · ')+(st.type?' · '+damageTypeLabel(a,st.type):''),...(st.type?{damage:damageMark(a,st.type)}:{}),...(kokusen?{kokusen:true}:{})};
 }

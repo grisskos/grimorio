@@ -1,4 +1,5 @@
 import {isRecord, isThumbnail} from './sheet-validation.mjs';
+import {cleanMechanics} from './mechanics.mjs';
 
 export const characterKey=/^escudo\/[^/]{1,200}\/[a-z0-9-]{1,64}$/i;
 const tablesKey='mestre/mesas.json';
@@ -73,9 +74,12 @@ export function cleanMesas(data,strict=false){
     if(strict&&table.registrySigner!=null&&!validSignature)return null;
     const brand=table.registryBrand==null?null:cleanRegistryBrand(table.registryBrand,strict);
     if(strict&&table.registryBrand!=null&&!brand)return null;
+    const mechanics=table.mechanics==null?null:cleanMechanics(table.mechanics,strict);
+    if(strict&&table.mechanics!=null&&!mechanics)return null;
     ids.add(table.id);
     tables.push({id:table.id,name:table.name.trim().slice(0,60),...(npcs.length?{npcs}:{}),...(relationSession?{relationSession}:{}),
-      ...(house?{house}:{}),...(validSignature&&signature?{registrySigner:signature}:{}),...(brand&&Object.keys(brand).length?{registryBrand:brand}:{})});
+      ...(house?{house}:{}),...(validSignature&&signature?{registrySigner:signature}:{}),...(brand&&Object.keys(brand).length?{registryBrand:brand}:{}),
+      ...(mechanics?{mechanics}:{})});
   }
   const assign={};
   for(const [key,id] of Object.entries(data.assign)){
@@ -88,7 +92,8 @@ export function cleanMesas(data,strict=false){
 export function campaignForKey(mesas,key){
   const table=mesas.tables.find(entry=>entry.id===mesas.assign[key]);
   return table?{id:table.id,name:table.name,house:table.house??null,
-    ...(table.registrySigner?{registrySigner:table.registrySigner}:{}),...(table.registryBrand?{registryBrand:table.registryBrand}:{})}:null;
+    ...(table.registrySigner?{registrySigner:table.registrySigner}:{}),...(table.registryBrand?{registryBrand:table.registryBrand}:{}),
+    ...(table.mechanics?{mechanics:table.mechanics}:{})}:null;
 }
 
 export async function readMesas(bucket){

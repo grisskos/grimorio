@@ -198,6 +198,7 @@ function rollCardHtml(roll,key,actor){
     rollDie(sides,face,style)+(face!=null?'<span class="sr-only">Dado '+esc(face)+'</span>':'')+
     '<span class="roll-entry-info">'+(meta?'<small class="roll-entry-meta">'+meta+'</small>':'')+
     '<strong class="roll-entry-name">'+esc(roll.name)+'</strong>'+
+    (roll.damage?damageBadge(roll.damage):'')+
     (brief?'<small class="roll-entry-brief">'+esc(brief)+'</small>':'')+
     (tone?'<small class="roll-entry-label">'+rollToneText[tone]+'</small>':'')+
     '</span><b class="roll-entry-total'+rollTotalSize(roll.total)+'">'+esc(roll.total)+'</b><span class="roll-chevron" aria-hidden="true"></span></summary>'+

@@ -253,7 +253,7 @@ function artifactFields(a,x){
   const data=x.artifact||{};
   return '<fieldset><legend>Identificação do artefato</legend><div class="fgrid">'+field('Nome','name',x.name||'','text','required maxlength="100"')+
     field('Subcategoria opcional','artifactSubcategory',data.subcategory||'','text','maxlength="90" list="artifact-subcategories"')+gradeField(x)+'</div>'+
-    '<datalist id="artifact-subcategories">'+artifactSubcategories.map(name=>'<option value="'+esc(name)+'"></option>').join('')+'</datalist></fieldset>'+
+    '<datalist id="artifact-subcategories">'+artifactSubcategories.map(name=>'<option value="'+esc(name)+'"></option>').join('')+'</datalist>'+damageTypeField(a,x.damageType||'')+'</fieldset>'+
     bookDisclosure('Propriedades e uso','<div class="form topgap">'+artifactInfoFields.map(([key,label,max])=>max>180?
       '<label>'+label+'<textarea name="artifact_'+key+'" maxlength="'+max+'" rows="3">'+esc(data[key])+'</textarea></label>':
       field(label,'artifact_'+key,data[key]||'','text','maxlength="'+max+'"')).join('')+'</div><div data-artifact-rows="props">'+(data.properties||[]).map(artifactPropertyRow).join('')+'</div>'+

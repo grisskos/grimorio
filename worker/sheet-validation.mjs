@@ -1,5 +1,6 @@
 import {validGearImage} from './gear-images.mjs';
 import {validArtifact, validGearModes, validGearMods} from './artifacts.mjs';
+import {validDamageMark,validDamageRef} from './mechanics.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
 const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -24,11 +25,11 @@ const fields = spec => value => isRecord(value) &&
 export const validRollOrigins=value=>Array.isArray(value)&&value.length<=300&&value.every(label=>['','Dados-base','Dados adicionais'].includes(label));
 const roll = fields({name:string, expr:string, total:number, face:number, sides:number, critFrom:number,
   at:number,rollId:value=>string(value)&&idPattern.test(value),origins:validRollOrigins,
-  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value)});
+  kokusenCue:isKokusenCue,combatInitiative:value=>string(value)&&idPattern.test(value),damage:validDamageMark});
 const entry = {id:string, name:string, description:string};
 const rollCost = value => Number.isSafeInteger(value) && value >= 0 && value <= 100000;
 const attack = fields({attr:string, damageAttr:string, hit:string, damage:string, effect:string, effectDice:string, reroll:number,
-  baseDice:string, damageMods:string, extraDice:string, manual:value=>typeof value==='boolean', manualHit:string, manualCrit:string, peCost:rollCost});
+  baseDice:string, damageMods:string, extraDice:string, manual:value=>typeof value==='boolean', manualHit:string, manualCrit:string, peCost:rollCost,damageType:validDamageRef});
 const spellData = fields({...entry, level:number, attack, favorite:value=>typeof value==='boolean'});
 const validSpellLevel=value=>number(value)&&Number.isInteger(Number(value))&&Number(value)>=0&&Number(value)<=5;
 const activeSpell = value => spellData(value)&&value.kind!=='passive'&&value.variants==null;
@@ -75,7 +76,7 @@ const aptitudeExtra=value=>value===0||aptitudeRank(value);
 const aptitudeBuff=value=>isRecord(value)&&string(value.id)&&idPattern.test(value.id)&&
   ['primary','second','third'].includes(value.core)&&aptitudeRank(value.rank)&&aptitudeExtra(value.extra);
 const buffDefinition=fields({...entry, source:string, note:string, itemId:value=>string(value)&&idPattern.test(value), effects:list(effect),
-  rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff});
+  rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff,damageType:validDamageRef});
 const aptitudeTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','initiative','attention','hit','damage','cd']);
 function aptitudeModifiers(value){
   if(!Array.isArray(value)||value.length>12)return false;
@@ -170,7 +171,7 @@ const registryPublicFields={fullName:textUpTo(150),alias:textUpTo(120),age:textU
     photoFilter:value=>['bw','original','sepia'].includes(value),updatedAt:value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000,
     events:registryEvents,links:registryLinks,status:value=>['active','training','away','missing','retired','deceased','fugitive','suspended','unknown'].includes(value)};
 const registryPublicShape=fields(registryPublicFields);
-const validGear=list(value=>fields({...entry, qty:number, slots:number, slotsCustom:value=>typeof value==='boolean', levels:number, crit:number, peCost:rollCost,
+const validGear=list(value=>fields({...entry, qty:number, slots:number, slotsCustom:value=>typeof value==='boolean', levels:number, crit:number, peCost:rollCost,damageType:validDamageRef,
   protection:value=>value==='ca'||value==='rd', enchant:strings, extraProps:strings, unique:list(fields({name:string,text:string})),consumable,
   gearImage:validGearImage,gearColor:themeColor,gearHistory:textUpTo(6000),gearOrigin:textUpTo(1000),favorite:value=>typeof value==='boolean',
   gearModes:validGearModes,gearMods:validGearMods})(value)&&validArtifact(value)&&

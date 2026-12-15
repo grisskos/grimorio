@@ -171,7 +171,8 @@ function render({keepBuffForm=false}={}){
   const sheetTabs='<section class="panel sheetpanel"><div class="sheet-tabtools"><div class="tabbar" role="group" aria-label="Seções da ficha">'+tabs.map(t=>'<button type="button" data-act="tab" data-v="'+t+'" class="'+(tab===t?'selected':'')+'" aria-pressed="'+(tab===t)+'"><span>'+t+'</span>'+badge(t)+'</button>').join('')+'</div>'+
     '<button type="button" class="sheet-find" data-act="sheetfind" data-v="" aria-label="Buscar na ficha" title="Buscar na ficha (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">'+icon('search')+'</button></div><div class="pad tabbody">'+tabBody(a)+'</div></section>';
   const toolbar='<div class="sheet-toolbar"><span class="saved">'+icon('check')+esc(gmEdit?gmEdit.status:syncLabel)+'</span><nav class="sheet-pages" aria-label="Páginas do personagem">'+pageLinks(a)+'</nav><div class="sheet-rests" role="group" aria-label="Descansos">'+
-    button('rest','Descanso curto','btn sheet-rest','short')+button('rest','Descanso longo','btn sheet-rest','long')+'</div>'+button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+'</div>';
+    button('rest','Descanso curto','btn sheet-rest','short')+button('rest','Descanso longo','btn sheet-rest','long')+'</div>'+
+    (sheetCampaign(a)?button('campaign-rules','Regras da campanha','btn sheet-rest'):'')+button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+'</div>';
   $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+(globalThis.tableRollFeed?.slot()||'')+rollHistory(a,keepHistory)+'</div></div></div>';
   if(keepHistory){
     $('#sheet-roll-history').replaceWith(oldHistory);

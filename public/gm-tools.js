@@ -86,6 +86,7 @@ function masterAttackForm(entry){
     exprField('base','Dados-base de dano',x.baseDice??'1d6','Ex.: 2d6')+
     field('Modificadores fixos de dano','mods',x.damageMods||'','text','maxlength="160" placeholder="Ex.: +4"')+
     exprField('extra','Dados adicionais de dano',x.extraDice||'','Ex.: 1d4')+
+    damageTypeField(masterAttackCampaign(),x.damageType||'')+
     '<p class="sectionhint">No crítico, apenas os dados-base dobram.</p><p class="attackerror" role="alert"></p>'+
     '<button class="add" type="submit">Salvar ataque</button></form>');
 }
@@ -107,7 +108,7 @@ document.addEventListener('click',event=>{
     if(saveMasterAttacks(attacks.filter(entry=>entry.id!==id))){dialog.close();paintMasterAttacks()}
     return;
   }
-  try{recordMasterRoll(attackRoll(null,x,false,act!=='gm-attack-hit',rnd,act==='gm-attack-critical'))}
+  try{recordMasterRoll(attackRoll(masterAttackCampaign(),x,false,act!=='gm-attack-hit',rnd,act==='gm-attack-critical'))}
   catch(error){notify(error.message)}
 });
 document.addEventListener('input',event=>{
@@ -133,6 +134,7 @@ document.addEventListener('submit',event=>{
     if(readTerms(extraDice).some(term=>!term.sides))throw Error('Use apenas dados no campo de dados adicionais.');
     const attacks=masterAttacks(),id=form.dataset.id||uid(),index=attacks.findIndex(x=>x.id===id);
     const entry={id,name,attack:{manual:true,manualHit,baseDice,damageMods,extraDice}};
+    if(form.elements.damageType?.value)entry.attack.damageType=form.elements.damageType.value;
     if(index<0)attacks.push(entry);else attacks[index]=entry;
     if(saveMasterAttacks(attacks)){dialog.close();paintMasterAttacks()}
   }catch(err){error.textContent=err.message}

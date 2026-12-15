@@ -82,7 +82,7 @@ function buffTotals(a){
 function buffBody(a){
   const list=a.buffs||[],act=buffList(a),totals=buffTotals(a);
   const card=b=>buffEditing===b.id?buffInlineForm(a,b):'<div class="buff'+(b.active?' on':'')+'"'+sheetEntryAttr('buff',b.id)+'><button type="button" class="switch" role="switch" aria-checked="'+!!b.active+'" data-act="bufftoggle" data-v="'+esc(b.id)+'" aria-label="'+(b.active?'Desativar ':'Ativar ')+esc(b.name)+'"><i></i></button>'+
-    '<div class="buffinfo"><div class="buffname"><b>'+esc(b.name)+'</b>'+(b.source?'<small>'+esc(b.source)+'</small>':'')+'</div>'+buffChips(a,b)+
+    '<div class="buffinfo"><div class="buffname"><b>'+esc(b.name)+'</b>'+(b.source?'<small>'+esc(b.source)+'</small>':'')+'</div>'+buffChips(a,b)+damageBadge(damageMark(a,b.damageType))+
     (b.aptitude&&!aptitudeBuffAvailable(a,b.aptitude)?'<p class="sectionhint">Buff indisponível neste nível ou núcleo.</p>':'')+
     (b.rounds?'<p class="buff-duration">'+icon('clock')+(b.active?roundsLabel(buffRoundsLeft(b))+(buffRoundsLeft(b)===1?' restante':' restantes'):roundsLabel(b.rounds)+' de duração')+'</p>':'')+(b.note?'<p>'+esc(b.note)+'</p>':'')+'</div>'+
     '<div class="buffacts">'+button('buffedit',icon('edit'),'iconbtn',b.id,'Editar '+b.name)+button('buffremove',icon('trash'),'iconbtn',b.id,'Remover '+b.name)+'</div></div>';
@@ -108,7 +108,7 @@ function buffInlineForm(a,b){
     field('Nome','name',x.name,'text','required maxlength="80" placeholder="Ex.: Guarda das Sombras"')+
     field('De onde vem (opcional)','source',x.source||'','text','maxlength="80" placeholder="Técnica, feitiço, item ou aliado"')+'</div>'+
     '<fieldset class="bufffx"><legend>Efeitos</legend><p class="sectionhint">Números entram somados. Em dano, use também dados, como 1d6. PV e energia temporários são dados ao ligar o buff.</p><div data-buffrows>'+(effects?.length?effects:[{t:'defense',v:''}]).map(e=>buffRow(a,e)).join('')+'</div>'+button('buffaddrow',icon('plus')+'Outro efeito','btn small')+'</fieldset>'+
-    buffRoundsField(x.rounds)+'<label>Observação<textarea name="note" maxlength="600" rows="2" placeholder="Condição de uso, duração por cena, custo…">'+esc(x.note||'')+'</textarea></label>'+
+    damageTypeField(a,x.damageType||'')+buffRoundsField(x.rounds)+'<label>Observação<textarea name="note" maxlength="600" rows="2" placeholder="Condição de uso, duração por cena, custo…">'+esc(x.note||'')+'</textarea></label>'+
     (b?'':'<label class="carrycheck"><input type="checkbox" name="active" checked> Ligar ao salvar</label>')+
     '<p class="bufferror" role="alert"></p><div class="entryactions"><button class="add">'+(b?'Salvar buff':'Criar buff')+'</button>'+button('buffcancel','Cancelar','btn')+'</div></form>';
 }
@@ -188,6 +188,7 @@ document.addEventListener('submit',e=>{
   const prev=(a.buffs||[]).find(x=>x.id===f.dataset.id||link&&sameAptitude(x.aptitude,link)&&x.aptitude.rank===link.rank);
   let effects,rounds;try{effects=readBuffRows(f,!!(link||prev?.aptitude));rounds=readBuffRounds(f.elements.rounds?.value)}catch(err){f.querySelector('.bufferror').textContent=err.message;return}
   a.buffs??=[];const data={name,source:f.elements.source.value.trim(),note:f.elements.note.value.trim(),effects,...(link?{aptitude:link}:{})};
+  if(f.elements.damageType?.value||prev?.damageType)data.damageType=f.elements.damageType?.value||null;
   let msg='Buff salvo';
   trackResources(a,'Buff · '+name,()=>{
     if(prev){Object.assign(prev,data);updateBuffRounds(prev,rounds)}

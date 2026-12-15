@@ -154,15 +154,22 @@ function gmHouseForm(id){
   if(!gmView||!permitted||!table)return;
   openModal('Regras da casa · '+table.name,'<form class="form" id="gmhouseform" data-table="'+esc(id)+'">'+
     (!table.house?'<p class="sectionhint">Ao salvar pela primeira vez, esta configuração passa a valer para todas as fichas da campanha.</p>':'')+
-    houseSettings(table.house)+'<button class="add" type="submit">Salvar regras da campanha</button></form>');
+    mechanicsCampaignEditor({...table.mechanics,house:table.house})+
+    '<p role="alert" class="attackerror"></p><button class="add" type="submit">Salvar regras da campanha</button></form>');
+  $('#gmhouseform').dataset.revision=gmData.mesas.revision??'';
 }
 
 async function gmSubmitHouse(form){
   const m=gmData.mesas,id=form.dataset.table;
   if(!gmView||!permitted||gmMesasSaving||!m.tables.some(table=>table.id===id))return;
+  if(form.dataset.revision!==(m.revision??'')){notify('A campanha mudou. Abra as regras novamente para revisar.');return}
   const data=new FormData(form);
   const house=Object.fromEntries(houseRules.filter(([key])=>data.has('house:'+key)).map(([key])=>[key,true]));
-  const tables=m.tables.map(table=>table.id===id?{...table,house}:table);
+  let mechanics;
+  try{mechanics=readCampaignMechanics(form,data)}catch(error){form.querySelector('[role="alert"]').textContent=error.message;return}
+  const before=m.tables.find(table=>table.id===id);
+  if(JSON.stringify(before.house||{})===JSON.stringify(house)&&JSON.stringify(before.mechanics)===JSON.stringify(mechanics)&&before.house){dialog.close();return}
+  const tables=m.tables.map(table=>table.id===id?{...table,house,mechanics}:table);
   if(await gmSaveMesas({...m,tables})){
     if(dialog.open&&$('#gmhouseform')===form)dialog.close();
     if(gmEdit?.inlineRelations)render();

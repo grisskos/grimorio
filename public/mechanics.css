@@ -1,0 +1,10 @@
+.mechanics-central{display:grid;gap:10px;min-width:0}
+.mechanics-section,.mechanics-rule{border-block-start:1px solid var(--line);padding:9px 0;min-width:0}
+.mechanics-section>summary,.mechanics-rule>summary{color:var(--ink);min-height:31px}
+.mechanics-rule>summary small{margin-inline-start:8px;color:var(--ink-2);font-weight:500}
+.mechanics-section>.skill-book-quiet{margin:5px 6px 0 0}
+.mechanics-row-fields{margin-top:9px;padding:12px;background:var(--paper-2);border-radius:6px}
+.mechanics-list{list-style:none;margin:7px 0 0;padding:0;display:grid;gap:7px}
+.mechanics-list>li{padding:8px;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.mechanics-tag{display:inline-flex;align-items:center;gap:5px;border:1px solid color-mix(in srgb,var(--damage-tone,var(--ink-2)) 55%,var(--line));border-radius:5px;padding:2px 6px;font:650 12px var(--session-ui);color:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 45%,var(--ink))}
+.mechanics-tag .ico{width:13px;height:13px}
