@@ -488,7 +488,7 @@ function gmQuickControls(sheet,campaign){
       text+' · '+label+'"'+(op==='temp'?' title="Use 0 para zerar os PV temporários"':'')+'>'+(op==='temp'?'Temporários':text)+'</button>';
     return '<div class="gm-quick-row '+tone+'"><b>'+label+'</b><div class="gm-quick-buttons">'+action('sub',sub)+action('add',add)+
       (type==='pv'?action('temp','PV temporários'):'')+'</div></div>';
-  }).join('');
+  }).join('')+(campaign?.mechanics?.enabled.defenses?button('gm-typed-damage','Dano por tipo','btn small',sheet.key):'');
 }
 function gmAdjustQuickResource(sheet,type,op,amount,applyRd){
   if(type==='stamina'&&liveResources(sheet).stamina==null)throw Error('A estamina está desativada nesta ficha.');

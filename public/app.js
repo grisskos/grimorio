@@ -155,6 +155,7 @@ function render({keepBuffForm=false}={}){
     button('initiative',icon('dice')+'<span class="initiative-modifier"><span class="initiative-value">'+initiative+'</span>'+bonusMark(a,'initiative',undefined,dex)+'</span><span class="initiative-action" hidden>Rolar iniciativa</span>','statroll','','Rolar iniciativa '+initiative)+'</div>'+
     combatLine('Deslocamento',inl('movement',fmt(r.movement)+' m'))+combatLine('Atenção',String(r.attention))+
     ((r.rd||r.fragile)?combatLine('Redução de dano',r.rd+(rdSources.length?buffMark(a,rdSources.join('; ')):'')):'')+
+    (mechanicsEnabled(a,'defenses')?button('special-defenses','Defesas especiais','skill-book-quiet'):'')+
     combatLine('Treinamento',sign(Rules.training(a.level)))+
     '<div class="session-saves-shortcuts"><h3>Testes de resistência</h3>'+saveChips(a)+'</div>'+
     (act.length?'<div class="activebuffs">'+button('tab',icon('sparkles')+'<span>'+(act.length===1?'1 buff ativo':act.length+' buffs ativos')+'</span>','buffslink','Buffs','Ver buffs ativos')+'<span class="chips">'+buffTotals(a).map(t=>'<span class="chip">'+t+'</span>').join('')+'</span>'+buffRoundButton(a)+'</div>':'')+

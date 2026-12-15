@@ -21,9 +21,10 @@ function trackResources(a,label,change,manual=false){
     const unit=type==='soul'?'Alma':type==='stamina'||type==='pe'&&resourceClass(a)==='Restringido'?'Estamina':type==='pv'?'PV':'PE';
     return [{type,unit,before:start,after:end}];
   });
-  if(changes.length){
-    const entry={id:uid(),at:Date.now(),label:String(label).slice(0,120),changes};
-    if(manual)entry.undo={before:storedBefore,after:storedResources(a),limits:after.map(r=>r?.max??null),
+  if(changes.length||result?.damageLog){
+    const entry={id:uid(),at:Date.now(),label:String(label).slice(0,120),changes,
+      ...(result?.damageLog?{damage:result.damageLog.slice(0,10000)}:{})};
+    if(manual&&changes.length)entry.undo={before:storedBefore,after:storedResources(a),limits:after.map(r=>r?.max??null),
       death:{before:deathBefore,after:a.deathSaves??null}};
     a.resourceJournal=[entry,...(a.resourceJournal||[])].slice(0,24);
   }
@@ -66,7 +67,7 @@ function resourceJournalForm(a){
           const amount=before.current!==after.current||before.max!==after.max?value(before)+' → '+value(after):'';
           const temporary=before.temp!==after.temp?'temporários '+fmt(before.temp)+' → '+fmt(after.temp):'';
           return '<li><b>'+esc(unit)+'</b> '+[amount,temporary].filter(Boolean).join(' · ')+'</li>';
-        }).join('')+'</ul></li>';
+        }).join('')+'</ul>'+(entry.damage?'<p class="mechanics-preview">'+esc(entry.damage)+'</p>':'')+'</li>';
     }).join('')+'</ol>':'<p class="empty">Nenhum ajuste registrado nesta ficha.</p>'));
 }
 

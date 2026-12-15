@@ -34,7 +34,7 @@ function applyRes(a,t,op,n,opts={}){
     const {used:k,temp:tk}=resourceFields[t],max=r[t],temp=before.temp;
     const pv=t==='pv',limit=pv?Number.MAX_SAFE_INTEGER:max,death=pv?deathProgress(a):null;
     if(op==='sub'){
-      if(pv&&opts.applyRd)n=Math.max(0,n-Math.max(0,Number(r.rd)||0));
+      if(pv&&opts.applyRd)n=amountAfterReduction(n,r.rd);
       const absorb=Math.min(temp,n),hit=n-absorb;
       a[tk]=temp-absorb;a[k]=clamp((Number(a[k])||0)+hit,0,limit);
       if(pv&&hit&&!death.dead&&r.soulStatus.key!=='destruida'){

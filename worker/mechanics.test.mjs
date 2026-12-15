@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {cleanMesas,campaignForKey} from './mesas.mjs';
 import worker from './index.mjs';
+
+const damageEngine=vm.createContext({document:{addEventListener(){}}});
+vm.runInContext(readFileSync(new URL('../public/typed-damage.js',import.meta.url),'utf8'),damageEngine);
+const resolve=(parts,options)=>vm.runInContext('damageResolution',damageEngine)(parts,options);
 
 const damage={id:'hb-temporal-1',name:'Temporal',description:'Energia narrativa.',color:'#abc123',icon:'clock',archived:false};
 const tables={tables:[
@@ -32,4 +38,29 @@ test('rota de mesas mantém o modelo privado e rejeita edição por jogador',asy
     body:JSON.stringify({...tables,revision:null})
   }),env);
   assert.equal(response.status,403);
+});
+
+test('dano misto agrega o mesmo tipo, aplica RD geral uma vez e registra penetração e imunidade',()=>{
+  const defenses=[
+    {id:'rd',name:'Casca',kind:'rd',value:3,types:['Impacto']},
+    {id:'solar',name:'Barreira',kind:'immune',value:100,types:['hb-solar']},
+    {id:'caotico',name:'Fraqueza',kind:'weak',value:50,types:['hb-caos']}
+  ];
+  const parts=[{type:'Impacto',amount:4},{type:'Impacto',amount:6},{type:'hb-solar',amount:8},{type:'hb-caos',amount:10}];
+  const result=resolve(parts,{general:5,defenses,penetration:2,settings:{rd:'sum'}});
+  assert.equal(result.total,19);
+  assert.equal(result.lines.length,3);
+  assert.equal(result.lines[1].final,0);
+  assert.equal(result.lines[2].final,15);
+  assert.equal(result.lines[0].reductions.reduce((n,x)=>n+x.bypassed,0),2);
+  assert.equal(resolve(parts,{general:5,defenses,settings:{rd:'max'}}).total,20);
+});
+
+test('resistência fracionária e combinações indefinidas exigem configuração explícita',()=>{
+  const parts=[{type:'Impacto',amount:9}],defenses=[{id:'r',kind:'resist',value:50,types:['Impacto']}];
+  assert.throws(()=>resolve(parts,{general:2,defenses,settings:{}}),/ordem/);
+  assert.throws(()=>resolve(parts,{general:2,defenses,settings:{resist:'before'}}),/arredondamento/);
+  assert.equal(resolve(parts,{general:2,defenses,settings:{resist:'before',round:'down'}}).total,2);
+  assert.equal(resolve(parts,{general:2,defenses,settings:{resist:'after',round:'up'}}).total,4);
+  assert.equal(resolve([{type:'',amount:2}],{general:99,defenses:[]}).total,0);
 });

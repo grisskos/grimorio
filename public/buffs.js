@@ -17,11 +17,11 @@ function abilityById(id){if(!abilityIndex)abilityIndex=new Map(Rules.abilities.m
 function featEffects(a){
   const out=[],tr=Rules.training(a.level),L=Number(a.level)||1,val=v=>v==='treino'?tr:v==='meiotreino'?Math.floor(tr/2):v==='nivel'?L:v==='meionivel'?Math.floor(L/2):v;
   for(const id of a.abilities||[]){const x=abilityById(id),fx=x?.fx||AbilityFx[id];if(!fx)continue;
-    for(const e of fx){const k=e.k==='@pick'?(a.picks||{})[id]:e.k;if(e.k==='@pick'&&!k)continue;out.push({t:e.t,k,v:val(e.v),src:x.name})}}
+    for(const e of fx){const k=e.k==='@pick'?(a.picks||{})[id]:e.k;if(e.k==='@pick'&&!k)continue;out.push({t:e.t,k,v:val(e.v),src:x.name,sourceId:id})}}
   out.push(...choiceEffects(a),...martialEffectsOf(a),...extEffects(a));
   return out;
 }
-function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,buff:true});out.push(...featEffects(a),...gearEffects(a));return out}
+function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,sourceId:b.id,buff:true});out.push(...featEffects(a),...gearEffects(a));return out}
 function buffSum(a,t,k){let s=0;for(const e of effectsOf(a))if(e.t===t&&(k===undefined||e.k===k)){const n=Number(e.v);if(Number.isFinite(n))s+=n}return s}
 function bonusSources(a,t,k){return effectsOf(a).filter(e=>e.t===t&&(k===undefined||e.k===k)&&Number(e.v)).map(e=>e.src+' '+sign(Number(e.v)))}
 function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src});return out}

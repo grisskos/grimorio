@@ -1,6 +1,6 @@
 import {validGearImage} from './gear-images.mjs';
 import {validArtifact, validGearModes, validGearMods} from './artifacts.mjs';
-import {validDamageMark,validDamageRef} from './mechanics.mjs';
+import {validDamageMark,validDamageRef,validDefenses} from './mechanics.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
 const portraitPattern = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -119,7 +119,7 @@ const fixedArray=(value,length,check)=>Array.isArray(value)&&value.length===leng
 function validResourceJournal(value){
   return Array.isArray(value)&&value.length<=24&&value.every(entry=>isRecord(entry)&&string(entry.id)&&idPattern.test(entry.id)&&
     Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<=8640000000000000&&textUpTo(120)(entry.label)&&
-    Array.isArray(entry.changes)&&entry.changes.length>=1&&entry.changes.length<=4&&entry.changes.every(change=>
+    (entry.damage==null||textUpTo(10000)(entry.damage))&&Array.isArray(entry.changes)&&(entry.changes.length>=1||!!entry.damage)&&entry.changes.length<=4&&entry.changes.every(change=>
       isRecord(change)&&journalTypes.includes(change.type)&&['PV','PE','Estamina','Alma'].includes(change.unit)&&
       journalState(change.before,change.type)&&journalState(change.after,change.type))&&
     (entry.undo==null||isRecord(entry.undo)&&fixedArray(entry.undo.before,8,Number.isFinite)&&
@@ -189,7 +189,7 @@ const sheetFields = fields({
   history:list(roll), abilities:strings, custom:list(value=>fields({...entry,level:number,category:string,progression:validAptitudeProgress})(value)&&
     (value.progression==null||value.category==='Aptidão')),
   abilityFavorites:value=>strings(value)&&value.every(Boolean)&&new Set(value).size===value.length,
-  abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,
+  abilityUses:validAbilityUses,resourceJournal:validResourceJournal,deathSaves,defenses:validDefenses,
   attrs:mapping(number), aptitudes:mapping(number), trained:mapping(number), saves:mapping(number),
   skillAdjust:mapping(number), saveAdjust:mapping(number), oficios:strings, originSkills:strings,
   damage:number, spent:number, soulDamage:number, soulWound:number, tempPV:number, tempPE:number,

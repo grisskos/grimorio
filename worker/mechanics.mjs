@@ -9,6 +9,19 @@ const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
 export const validDamageRef=x=>text(x,100)&&(/^[\p{L} -]+$/u.test(x)||/^hb-[a-z0-9-]{1,97}$/.test(x));
 export const validDamageMark=x=>record(x)&&validDamageRef(x.id)&&named(x.name)&&
   (x.color==null||typeof x.color==='string'&&hex.test(x.color))&&(x.icon==null||icons.has(x.icon));
+const defenseKinds=new Set(['rd','resist','immune','weak']);
+export function validDefenses(rows){
+  if(!Array.isArray(rows)||rows.length>60)return false;
+  const seen=new Set();
+  return rows.every(x=>{
+    if(!cleanEntry({...x,archived:false,description:''})||seen.has(x.id)||!defenseKinds.has(x.kind)||
+      !Array.isArray(x.types)||x.types.length>24||new Set(x.types).size!==x.types.length||!x.types.every(validDamageRef)||
+      !text(x.source,170)||!/^(?:trait|manual|(?:ability|aptitude|gear|artifact|buff):[^\x00-\x1f\x7f]{1,150})$/.test(x.source)||
+      !['always','source','manual'].includes(x.when)||typeof x.active!=='boolean')return false;
+    if(x.kind==='immune'?x.value!==100:!integer(x.value,1,x.kind==='rd'?99999:100))return false;
+    seen.add(x.id);return true;
+  });
+}
 
 function cleanList(list,limit,clean,strict){
   if(!Array.isArray(list)||strict&&list.length>limit)return strict?null:[];
@@ -43,5 +56,11 @@ export function cleanMechanics(x,strict=false){
   }
   const types=cleanList(x.types??[],48,cleanType,strict),rules=cleanList(x.rules??[],40,cleanRule,strict);
   if(!types||!rules)return null;
-  return {enabled,types,rules};
+  const choices={rd:['sum','max'],resist:['before','after'],round:['down','up'],percent:['max','multiply'],mixed:['multiply','cancel']},damage={};
+  if(x.damage!=null&&!record(x.damage)&&strict)return null;
+  if(record(x.damage))for(const [key,value] of Object.entries(x.damage)){
+    if(!Object.hasOwn(choices,key)||!choices[key].includes(value)){if(strict)return null;continue}
+    damage[key]=value;
+  }
+  return {enabled,types,rules,...(Object.keys(damage).length?{damage}:{})};
 }

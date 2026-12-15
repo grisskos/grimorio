@@ -45,8 +45,22 @@ function damageBadge(mark){
 }
 function mechanicalModules(){
   return [
-    ['damageTypes','Tipos de dano','Disponibiliza tipos homebrew no catálogo da campanha.']
+    ['damageTypes','Tipos de dano','Disponibiliza tipos homebrew no catálogo da campanha.'],
+    ['defenses','Defesas especiais','Libera a aplicação de dano por tipo e os registros de defesa na ficha.']
   ];
+}
+const damageSettings=[
+  ['rd','Acúmulo de RD',[['sum','Somar RD'],['max','Usar a maior RD entre a geral e a específica']]],
+  ['resist','Resistência com RD',[['before','Resistência antes da RD'],['after','Resistência depois da RD']]],
+  ['round','Arredondar cada parcela fracionária',[['down','Para baixo'],['up','Para cima']]],
+  ['percent','Resistências ou vulnerabilidades do mesmo tipo',[['max','Usar o maior percentual de cada categoria'],['multiply','Aplicar sucessivamente']]],
+  ['mixed','Resistência e vulnerabilidade na mesma parcela',[['multiply','Aplicar as duas'],['cancel','Uma anula a outra']]]
+];
+function damageConfigFields(config,keys){
+  return keys.map(key=>{
+    const [,label,options]=damageSettings.find(row=>row[0]===key);
+    return '<label>'+label+'<select name="damage:'+key+'">'+optionList([['','Definir quando necessário'],...options],config?.damage?.[key]||'')+'</select></label>';
+  }).join('');
 }
 const mechanicModuleOption=(key,label,hint,config)=>'<label class="house-option"><input type="checkbox" name="mechanic:'+key+'"'+
   (config?.enabled?.[key]?' checked':'')+'><span>'+esc(label)+'<small>'+esc(hint)+'</small></span></label>';
@@ -70,6 +84,9 @@ function mechanicsCampaignEditor(config){
     bookDisclosure('Tipos de dano',mechanicModuleOption(...typeModule,config)+
       bookDisclosure('Tipos oficiais','<p>'+Equip.allDamageTypes.map(esc).join(' · ')+'</p>','mechanics-section')+
       group('types','Adicionar tipo')+button('mechanicspresets','Adicionar conjunto homebrew','skill-book-quiet'),'mechanics-section')+
+    bookDisclosure('Reduções de dano',mechanicModuleOption(...mechanicalModules().find(([key])=>key==='defenses'),config)+
+      damageConfigFields(config,['rd'])+'<p class="sectionhint">A RD geral e a penetração são aplicadas uma vez por ataque. Quando for preciso distribuir RD entre parcelas, vale a ordem informada na prévia.</p>','mechanics-section')+
+    bookDisclosure('Resistências, imunidades e vulnerabilidades',damageConfigFields(config,['resist','round','percent','mixed']),'mechanics-section')+
     bookDisclosure('Regras personalizadas',group('rules','Adicionar regra'),'mechanics-section')+'</div>';
 }
 function readMechanicsRule(row){
@@ -83,7 +100,9 @@ function readCampaignMechanics(form,data){
   const rows=kind=>[...form.querySelectorAll('[data-mechanics-row="'+kind+'"]')].map(readMechanicsRule);
   const types=rows('types'),rules=rows('rules'),enabled=Object.fromEntries(mechanicalModules().filter(([key])=>data.has('mechanic:'+key)).map(([key])=>[key,true]));
   if(types.some(type=>!type.name||!type.color)||rules.some(rule=>!rule.name))throw Error('Confira os nomes e as cores das regras.');
-  return Object.keys(enabled).length||types.length||rules.length?{enabled,types,rules}:undefined;
+  const damage=Object.fromEntries(damageSettings.map(([key])=>[key,data.get('damage:'+key)]).filter(([,value])=>value));
+  return Object.keys(enabled).length||types.length||rules.length||Object.keys(damage).length?
+    {enabled,types,rules,...(Object.keys(damage).length?{damage}:{})}:undefined;
 }
 function viewCampaignMechanics(a){
   const campaign=sheetCampaign(a);if(!campaign)return;
@@ -94,6 +113,8 @@ function viewCampaignMechanics(a){
     bookDisclosure('Tipos de dano oficiais','<p>'+Equip.allDamageTypes.map(esc).join(' · ')+'</p>','mechanics-section')+
     (types.length?bookDisclosure('Tipos de dano homebrew','<ul class="mechanics-list">'+types.map(type=>'<li>'+damageBadge(type)+'<p>'+esc(type.description)+'</p></li>').join('')+'</ul>','mechanics-section'):'')+
     (active?bookDisclosure('Regras da casa ativas','<ul class="mechanics-list">'+active+'</ul>','mechanics-section'):'')+
+    (config?.enabled.defenses?bookDisclosure('Configuração de dano','<ul class="mechanics-list">'+damageSettings.map(([key,label,opts])=>
+      '<li><b>'+esc(label)+'</b><p>'+esc(opts.find(([code])=>code===config.damage?.[key])?.[1]||'A mesa define quando necessário.')+'</p></li>').join('')+'</ul>','mechanics-section'):'')+
     (rules.length?bookDisclosure('Regras personalizadas ativas','<ul class="mechanics-list">'+rules.map(rule=>'<li><b>'+esc(rule.name)+'</b><p>'+esc(rule.description)+'</p></li>').join('')+'</ul>','mechanics-section'):'')+'</div>');
 }
 document.addEventListener('click',event=>{

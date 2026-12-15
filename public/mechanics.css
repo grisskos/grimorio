@@ -8,3 +8,8 @@
 .mechanics-list>li{padding:8px;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
 .mechanics-tag{display:inline-flex;align-items:center;gap:5px;border:1px solid color-mix(in srgb,var(--damage-tone,var(--ink-2)) 55%,var(--line));border-radius:5px;padding:2px 6px;font:650 12px var(--session-ui);color:color-mix(in srgb,var(--damage-tone,var(--ink-2)) 45%,var(--ink))}
 .mechanics-tag .ico{width:13px;height:13px}
+.mechanics-portion{display:grid;grid-template-columns:minmax(88px,.4fr) minmax(120px,1fr) auto;align-items:end;gap:8px;margin-bottom:7px}
+.mechanics-portion :is(select,input){width:100%;min-width:0}
+.mechanics-portion:only-child button{display:none}
+.mechanics-preview{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:500 .9rem/1.5 var(--session-ui);padding:10px 12px;background:var(--paper-2);border-left:2px solid var(--blood)}
+@media(max-width:470px){.mechanics-portion{grid-template-columns:1fr 1fr}.mechanics-portion button{justify-self:start;grid-column:1/-1}}
