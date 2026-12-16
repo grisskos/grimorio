@@ -89,7 +89,10 @@ function savesBlock(a,editing=false){
 // Atalho no painel de combate: os cinco TRs prontos para rolar.
 function saveChips(a){
   const pen=soulState(a).penalty;
-  return '<div class="savechips" role="group" aria-label="Testes de resistência">'+saveList.map(s=>'<button type="button" class="savechip'+(saveRank(a,s.name)?' trained':'')+(saveRank(a,s.name)>=2?' master':'')+'" data-act="saveroll" data-v="'+esc(s.name)+'" title="Rolar '+esc(s.name)+'" aria-label="Rolar '+esc(s.name)+', '+sign(saveTotal(a,s.name)-pen)+'"><small>'+saveAbbr[s.name]+'</small><b>'+sign(saveTotal(a,s.name)-pen)+'</b></button>').join('')+'</div>';
+  return '<div class="savechips" role="group" aria-label="Testes de resistência">'+saveList.map(s=>{
+    const rank=saveRank(a,s.name),total=sign(saveTotal(a,s.name)-pen);
+    return '<button type="button" class="savechip'+(rank?' trained':'')+(rank>=2?' master':'')+'" data-act="saveroll" data-v="'+esc(s.name)+'" title="Rolar '+esc(s.name)+'" aria-label="Rolar '+esc(s.name)+', '+total+'"><small>'+saveAbbr[s.name]+'</small><b>'+icon('dice')+total+'</b></button>';
+  }).join('')+'</div>';
 }
 function pendingSaves(a){const p=saveProgress(a);return Math.max(0,p.trainedNeed-p.trained)+Math.max(0,p.masterNeed-p.master)}
 Object.assign(inlineDefs,{

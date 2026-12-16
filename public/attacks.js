@@ -213,13 +213,19 @@ function applyHealing(a,amount,overflow){
   const result=points>0?applyRes(a,'pv','temp',points):null;
   return {recovered,excess,converted:result?result.after.temp-result.before.temp:0};
 }
+function attackCard(title,category,stats,rolls,actions='',entry='',extra=''){
+  return '<div class="attackrow sheet-attack"'+entry+'><div class="sheet-attack-heading"><div>'+micro(category)+'<h3>'+esc(title)+'</h3></div>'+
+    (actions?sheetMenu('Opções','list',actions):'')+'</div><div class="sheet-attack-stats">'+stats+'</div>'+extra+
+    '<div class="entryactions">'+rolls+'</div></div>';
+}
+const attackStat=(label,value)=>'<span><small>'+label+'</small><b>'+esc(value)+'</b></span>';
 function healingRow(a,heal){
   const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'';
   const formula=[heal.formula,attr].filter(Boolean).join(' + ');
-  return '<div class="attackrow"'+sheetEntryAttr('heal',heal.id)+'><div>'+micro('Habilidade de cura')+'<h3>'+esc(heal.name)+'</h3><small>'+esc(formula)+'</small>'+
-    (heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+
-    (heal.overflow&&mechanicsEnabled(a,'overflow')?'<p class="sectionhint">'+heal.overflow.percent+'% do excedente pode virar PV temporários.</p>':'')+'</div><div class="entryactions">'+
-    button('healingroll',pricedRollLabel(a,'Rolar cura',heal.peCost),'add',heal.id)+button('healingedit','Editar','',heal.id)+button('healingremove','Remover','',heal.id)+'</div></div>';
+  const notes=(heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+
+    (heal.overflow&&mechanicsEnabled(a,'overflow')?'<p class="sectionhint">'+heal.overflow.percent+'% do excedente pode virar PV temporários.</p>':'');
+  return attackCard(heal.name,'Habilidade de cura',attackStat('Cura',formula),button('healingroll',pricedRollLabel(a,'Rolar cura',heal.peCost),'add',heal.id),
+    button('healingedit','Editar','',heal.id)+button('healingremove','Remover','',heal.id),sheetEntryAttr('heal',heal.id),notes);
 }
 function healingRoll(a,heal,random=rnd){
   const pool=resolvePool(readTerms(heal.formula),0,false,random);
@@ -229,14 +235,28 @@ function healingRoll(a,heal,random=rnd){
 function attacksBody(a){
   const attacks=a.attacks||[],heals=a.heals||[],multi=!Rules.isRestricted(a)&&techList(a).length>1;
   const spells=allSpells(a).filter(x=>x.attack&&x.kind!=='passive'&&(x.kind!=='maximum'||!maximumAccessError(a)));
+  const effective=eff(a),soul=soulState(a),hb=buffSum(a,'hit'),db=buffDamage(a);
   function row(x,spell){
     const preview=damagePreview(x.attack);
     const actions=spell?button('spelledit','Editar','',x.id):button('attackedit','Editar','',x.id)+button('attackremove','Remover','',x.id);
     const type=x.kind==='maximum'?'Técnica Máxima':(x.kind==='variant'?'Variante':'Feitiço')+' · nível '+spellLevel(x.level);
-    return '<div class="attackrow"'+(spell?'':sheetEntryAttr('attack',x.id))+'><div>'+micro(spell?type+(multi?' · '+esc(x.tech):''):'Ataque normal')+'<h3>'+esc(x.name)+'</h3><small>'+esc(preview||'Sem dano configurado')+'</small> '+damageBadge(damageMark(a,x.attack.damageType))+'</div><div class="entryactions">'+rollControls(x,spell)+actions+'</div></div>';
+    const stats=attackStat('Acerto',attackHitPreview(a,x.attack,spell,effective,soul.penalty,hb))+attackStat('Dano',preview||'Sem dano configurado')+damageBadge(damageMark(a,x.attack.damageType));
+    return attackCard(x.name,spell?type+(multi?' · '+esc(x.tech):''):'Ataque normal',stats,rollControls(x,spell),actions,spell?'':sheetEntryAttr('attack',x.id));
   }
-  const weapons=weaponAttackRows(a),pen=soulState(a).penalty,hb=buffSum(a,'hit'),db=buffDamage(a);
-  return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(pen?'<p class="rstatus soul">'+esc(soulState(a).label)+': as jogadas de acerto já aplicam −'+pen+(soulState(a).disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+'Buffs e modificadores entram nas rolagens: '+[hb?'acerto '+sign(hb):'',db.length?'dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(', ')+'.</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
+  const weapons=weaponAttackRows(a,effective,soul.penalty,hb);
+  return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(soul.penalty?'<p class="rstatus soul">'+esc(soul.label)+' · −'+soul.penalty+' nos acertos'+(soul.disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+[hb?'Acerto '+sign(hb):'',db.length?'Dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(' · ')+'</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
+}
+function attackHitParts(a,cfg,spell,e,penalty){
+  return [[Rules.mod(e.attrs[cfg.attr]),cfg.attr],...(penalty?[[-penalty,'alma']]:[]),[Math.floor(a.level/2),'nível'],
+    ...(spell||cfg.trained?[[Rules.training(a.level),'treino']]:[]),...(spell?spellExtras(a).hit:[])];
+}
+function attackHitPreview(a,cfg,spell,effective,penalty,buff){
+  if(!spell&&cfg.manual)return cfg.manualHit||'1d20';
+  try{
+    const terms=readTerms(cfg.hit),bonus=attackHitParts(a,cfg,spell,effective,penalty).reduce((total,[value])=>total+value,buff)+
+      terms.filter(term=>!term.sides).reduce((total,term)=>total+term.direction*term.value,0);
+    return sign(bonus)+terms.filter(term=>term.sides).map(term=>(term.direction>0?' + ':' − ')+term.count+'d'+term.sides).join('');
+  }catch{return cfg.hit||'—'}
 }
 function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,explosion=null,dicePlan=null){
   const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0,maxima;
@@ -265,7 +285,7 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,expl
     if(kokusen)rollPool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,'Kokusen:');
   }
   else if(manual)face=pool(cfg.manualHit||'1d20',0,false).face;
-  else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);add(Rules.mod(e.attrs[cfg.attr]),cfg.attr);if(t.penalty)add(-t.penalty,'alma');add(Math.floor(a.level/2),'nível');if(spell||cfg.trained)add(Rules.training(a.level),'treino');if(spell)for(const [v,l] of spellExtras(a).hit)add(v,l);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
+  else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);for(const [value,label] of attackHitParts(a,cfg,spell,e,t.penalty))add(value,label);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
   return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',
     ...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{}),...(origins.some(Boolean)?{origins:origins.slice(0,300)}:{}),
     ...(damage&&cfg.damageType?{damage:damageMark(a,cfg.damageType)}:{}),

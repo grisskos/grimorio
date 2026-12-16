@@ -110,7 +110,14 @@ function submitRes(f,op){
   const parts=[];if(after.cur!==before.cur)parts.push(sign(after.cur-before.cur)+' '+w.short);if(after.temp!==before.temp)parts.push('temporários '+before.temp+' → '+after.temp);
   const msg=parts.length?parts.join(' · '):'Nada mudou: '+w.short+' já está no limite.';notify(msg.charAt(0).toUpperCase()+msg.slice(1));
 }
-function openResEditor(t){resEditing=resEditing===t?null:t;render();const input=$('#resform input[name="amount"]');if(input){input.focus({preventScroll:true});$('#resform').scrollIntoView({block:'nearest',behavior:'smooth'})}}
+function openResEditor(t){
+  resEditing=resEditing===t?null:t;render();
+  const input=$('#resform input[name="amount"]');
+  if(input){
+    input.focus({preventScroll:true});
+    $('#resform').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+}
 // Clique fora do editor fecha antes de qualquer outra ação redesenhar a ficha.
 document.addEventListener('click',e=>{if(resEditing&&!e.target.closest('.reseditor,[data-act="resedit"]'))closeResEditor()},true);
 document.addEventListener('click',e=>{

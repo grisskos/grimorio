@@ -186,7 +186,7 @@ function spellLibrary(a,t,soul){
 }
 function renderTechniquePage(a){
   const t=techActive(a);if(t)techTab=t.id;
-  const intro='<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'tecnica')+'</div></div>';
+  const intro=sheetSubnav(a,'tecnica')+'<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Técnica</h1></div></div>';
   if(!t){
     const text=a.origin==='Sem Técnica'?'Sem Técnica: no 4º nível, o Novo Estilo da Sombra vale como técnica (p. 38). Se a sua mesa permitir, crie mesmo assim.':
       'Crie a técnica do personagem: o Funcionamento Básico vem primeiro e define os feitiços (p. 197).';

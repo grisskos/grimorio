@@ -177,8 +177,8 @@ function renderRegistry(a){
   const view=registryView(a),brand=registryBrand(sheetCampaign(a)),tabs=registryTabsFor(a);
   if(!Object.hasOwn(tabs,view.tab))view.tab='identity';
   const {tab}=view;
-  $('#main').innerHTML='<div class="registry-page" style="--reg-brand:'+brand.color+'"><nav class="registry-tools" aria-label="Controles do Registro">'+
-    '<a class="btn pagelink" href="#ficha">Voltar à ficha</a>'+registryPrintControls(tab)+'</nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
+  $('#main').innerHTML=sheetSubnav(a,'registro')+'<div class="registry-page" style="--reg-brand:'+brand.color+'"><nav class="registry-tools" aria-label="Controles do Registro">'+
+    registryPrintControls(tab)+'</nav><div class="registry-tabs" id="registry-tabs" role="tablist" aria-label="Documentos do personagem">'+
     Object.entries(tabs).map(([id,[label]])=>'<button type="button" role="tab" class="registry-tab" id="registry-tab-'+id+'" aria-controls="registry-panel" aria-selected="'+(tab===id)+'" tabindex="'+(tab===id?0:-1)+'" data-act="registrytab" data-v="'+id+'">'+label+'</button>').join('')+
     '</div><div id="registry-panel" role="tabpanel" aria-labelledby="registry-tab-'+tab+'">'+registryPaper(a,tab)+'</div></div>';
   if(tab==='links'&&registryNeedsDirectory(a))void loadRegistryDirectory(a);

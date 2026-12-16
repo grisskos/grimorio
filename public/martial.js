@@ -66,7 +66,7 @@ function martialRow(a,t,state){
 }
 function renderMartialPage(a){
   const m=martialActive(a),lim=martialLimit(a),acc=martialAccess(a),restricted=Rules.isRestricted(a),L=Number(a.level)||1;
-  const intro='<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Artes marciais</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'marcial')+'</div></div>';
+  const intro=sheetSubnav(a,'marcial')+'<div class="intro skill-book-intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Artes marciais</h1></div></div>';
   if(!martialAllowed(a)){
     $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('swords')+'<p>O estilo marcial é do Restringido (p. 124). O mestre pode liberar “Técnica marcial para todos” nas regras da campanha.</p></section>';return;
   }

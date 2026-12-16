@@ -141,20 +141,18 @@ const defenseRefs=(a,d)=>d.types.map(id=>damageVisual(damageTypeDetails(a,id)));
 function defenseTypeTag(ref){
   return '<span class="defense-type-tag"'+damageTone(ref)+'>'+icon(ref.icon)+esc(ref.name)+'</span>';
 }
-function defenseCombatSummary(a,r,rdSources,combatLine){
-  const official=officialTypedRD(a,r),rows=[...official.typed,...currentDefenses(a,r)];
+function defenseCombatSummary(a,r,official){
+  const rows=[...official,...currentDefenses(a,r)];
   const items=list=>'<ul class="defense-combat-list">'+list.map(d=>{
     const refs=defenseRefs(a,d);
     return '<li data-protection="'+d.kind+'" title="'+esc(d.name)+'"><span class="defense-combat-types">'+
       (refs.length?refs.slice(0,2).map(defenseTypeTag).join('')+(refs.length>2?'<small>+'+(refs.length-2)+' tipos</small>':''):'<span>'+icon(defenseKinds[d.kind][0])+' Geral</span>')+
       '</span><b>'+defenseKey(d.kind,d.value)+'</b></li>';
   }).join('')+'</ul>';
-  const extra=rows.length-3;
-  const sourceHint=[...rdSources,...(official.typed.length?['A RD física do escudo aparece nas defesas específicas.']:[])].join(' · ');
-  return combatLine('RD geral',official.general+(sourceHint?buffMark(a,sourceHint):''))+
-    '<div class="defense-combat">'+(rows.length?items(rows.slice(0,3)):'')+
-    (extra>0?bookDisclosure('+'+extra+(extra===1?' defesa ativa':' defesas ativas'),items(rows.slice(3)),'defense-combat-more'):'')+
-    button('special-defenses',icon('shield')+'Gerenciar defesas','skill-book-quiet')+'</div>';
+  const extra=rows.length-2;
+  return '<section class="defense-combat" aria-label="Defesas especiais"><div class="defense-combat-heading"><h3>Defesas especiais</h3>'+
+    button('special-defenses',icon('shield')+'Gerenciar','skill-book-quiet','','Gerenciar defesas especiais')+'</div>'+(rows.length?items(rows.slice(0,2)):'')+
+    (extra>0?bookDisclosure('+'+extra+(extra===1?' defesa ativa':' defesas ativas'),items(rows.slice(2)),'defense-combat-more'):'')+'</section>';
 }
 function defenseCard(a,d,{active,origin,editable=false,open=false}){
   const refs=defenseRefs(a,d),emblem=refs[0]||{icon:defenseKinds[d.kind][0]};

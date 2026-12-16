@@ -336,7 +336,7 @@ function renderSummonsPage(a){
   const list=summonList(a),lim=summonLimits(a),gmax=summonMaxGrade(a),ctrl=ctrlLevel(a)>0;
   const inField=list.filter(s=>s.presence==='field').length;
   if(summonEditing&&(summonEditing.sheet!==a.id||summonEditing.core!==activeCoreId(a))){summonEditing=null;summonDraft=null}
-  const intro='<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Invocações</h1></div><div class="intro-right"><a class="btn pagelink" href="#ficha">Ficha de personagem</a>'+pageLinks(a,'invocacoes')+'</div></div>';
+  const intro=sheetSubnav(a,'invocacoes')+'<div class="intro"><div><div class="eyebrow">'+esc(a.name)+'</div><h1>Invocações</h1></div></div>';
   const info=panel(title('ghost','Controle')+(resourceClass(a)!=='Restringido'?stat('bolt','PE disponíveis',resCurrent(a,'pe')+(tempOf(a,'pe')?' + '+tempOf(a,'pe')+' temp.':'')):'')+
     stat('layers','Em campo',inField+' / '+lim.field)+
     (ctrl?stat('target','Comandos por ação',String(lim.commands)):'')+

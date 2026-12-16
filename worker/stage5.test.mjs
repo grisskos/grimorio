@@ -46,7 +46,7 @@ test('Fragilizado zera RD de escudo, buff e ajuste, e recuperar a alma restaura 
   run("actor.soulDamage=liveResources(actor).soul-1;render()");
   assert.equal(run('liveResources(actor).rd'),0);
   assert.equal(run('liveResources(actor).shieldRd'),0);
-  assert.match(node('#main').innerHTML,/Redução de dano<\/span><b>0<\/b>/);
+  assert.match(node('#main').innerHTML,/RD geral<\/span><b>0<\/b>/);
   assert.match(run('wornPanel(actor)'),/RD 0/);
   assert.ok(run("!buffTotals(actor).some(t=>t.includes('Redução de dano'))"));
   assert.equal(run('actor.buffs[0].active'),true);

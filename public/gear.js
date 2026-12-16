@@ -160,9 +160,9 @@ function weaponStats(a,x){
   return {w,props,dice,baseDice,flat,flatTotal:flat.reduce((s,[v])=>s+v,0),hit:hasEnc(x,'Precisa')?2:0,crit:clamp((Number(x.crit)||w?.crit||20)-(hasEnc(x,'Certeira')?1:0),2,20),
     fatal,mortal:Number(Equip.propValue(props,'Mortal'))||0,destroy:hasEnc(x,'Destruidora'),attr:x.attr==='DES'?'DES':'FOR',type:x.dmgType||damageTypeName(w?.type)};
 }
-function damageLine(a,x,st=weaponStats(a,x)){
+function damageLine(a,x,st=weaponStats(a,x),{showType=true}={}){
   if(!Equip.parseDice(st.dice))return st.w&&!st.w.damage?(st.w.name==='Rede'?'Sem dano (enreda)':'Usa o seu dano desarmado'):'Dano não configurado';
-  return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(st.type?' · '+damageTypeLabel(a,st.type):'');
+  return st.dice+(st.flat.length?' + '+st.flatTotal:'')+' '+st.attr+(showType&&st.type?' · '+damageTypeLabel(a,st.type):'');
 }
 function shownProps(x,st){const list=st.props.map(p=>Equip.propKey(p)==='Fatal'&&hasEnc(x,'Afiada')?'Fatal d'+st.fatal+' (Afiada)':p);if(hasEnc(x,'Afiada')&&!st.props.some(p=>Equip.propKey(p)==='Fatal'))list.push('Fatal d'+st.fatal+' (Afiada)');return list}
 function weaponPropertyEntries(props){
@@ -518,15 +518,24 @@ function wornPanel(a){
 function weaponControls(a,x){
   return button('wstrike',pricedRollLabel(a,'Rolar acerto',x.peCost),'btn',x.id)+button('wdamage','Rolar dano','add',x.id)+button('wcrit',criticalLabel(a,'w:'+x.id),'',x.id);
 }
-function weaponAttackRows(a){
-  return (a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.showAttack!==false&&x.carried!==false).map(x=>{const st=weaponStats(a,x);
-    return '<div class="attackrow"><div>'+micro('Arma'+(st.w?' · '+esc(st.w.name):'')+(x.grade&&x.grade!=='Sem grau'?' · '+esc(x.grade):''))+'<h3>'+esc(x.name)+'</h3><small>'+esc(damageLine(a,x,st))+' · crítico '+st.crit+'</small></div><div class="entryactions">'+weaponControls(a,x)+'</div></div>'}).join('');
+function weaponAttackRows(a,effective,penalty,buff){
+  return (a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.showAttack!==false&&x.carried!==false).map(x=>{
+    const stats=weaponStats(effective,x),parts=weaponHitParts(a,x,stats,effective,buff,penalty);
+    const hit=parts.reduce((total,[value])=>total+value,0);
+    const entryStats=attackStat('Acerto',sign(hit))+attackStat('Dano',damageLine(a,x,stats,{showType:false}))+attackStat('Margem',stats.crit+'+')+damageBadge(damageMark(a,stats.type));
+    return attackCard(x.name,'Arma'+(stats.w?' · '+esc(stats.w.name):'')+(x.grade&&x.grade!=='Sem grau'?' · '+esc(x.grade):''),entryStats,weaponControls(a,x));
+  }).join('');
+}
+function weaponHitParts(a,x,stats,effective,buff,penalty){
+  return [[Rules.mod(effective.attrs[stats.attr]),stats.attr],[Math.floor(a.level/2),'nível'],
+    ...(x.trained?[[Rules.training(a.level),'treino']]:[]),...(stats.hit?[[stats.hit,'Precisa']]:[]),
+    ...(buff?[[buff,'buffs']]:[]),...(penalty?[[-penalty,'alma']]:[])];
 }
 function weaponHit(a,x,random=rnd){
-  const e=eff(a),st=weaponStats(e,x),t=d20Test(a,random),mod=Rules.mod(e.attrs[st.attr]),lvl=Math.floor(a.level/2),tr=x.trained?Rules.training(a.level):0,hb=buffSum(a,'hit');
-  const parts=[t.expr,sign(mod)+' '+st.attr,sign(lvl)+' nível'];if(tr)parts.push(sign(tr)+' treino');if(st.hit)parts.push('+'+st.hit+' Precisa');if(hb)parts.push(sign(hb)+' buffs');if(t.penalty)parts.push('−'+t.penalty+' alma');
+  const e=eff(a),st=weaponStats(e,x),t=d20Test(a,random),parts=weaponHitParts(a,x,st,e,buffSum(a,'hit'),t.penalty);
   const tag=t.face===20?' · crítico':t.face===1?' · desastre':t.face>=st.crit?' · crítico se acertar':'';
-  return {name:'Acerto · '+x.name+tag,total:t.face+mod+lvl+tr+st.hit+hb-t.penalty,expr:parts.join(' · '),face:t.face,sides:20,critFrom:st.crit};
+  return {name:'Acerto · '+x.name+tag,total:parts.reduce((total,[value])=>total+value,t.face),
+    expr:[t.expr,...parts.map(([value,label])=>(label==='alma'?'−'+Math.abs(value):sign(value))+' '+label)].join(' · '),face:t.face,sides:20,critFrom:st.crit};
 }
 function weaponDamage(a,x,crit,random=rnd,kokusen=null,dicePlan=null){
   const e=eff(a),st=weaponStats(e,x),p=Equip.parseDice(crit?st.baseDice:st.dice);

@@ -6,7 +6,7 @@ const uid=()=>crypto.randomUUID(),key='grimorio-sheets-2';
 function fresh(){return {id:uid(),name:'Novo personagem',kind:'Feiticeiro',origin:'Inato',technique:'',className:'Lutador',level:1,attrs:Object.fromEntries(Object.keys(Rules.attrs).map(k=>[k,10])),aptitudes:{},trained:{},oficios:['',''],abilities:[],custom:[],history:[],damage:0,spent:0,notes:''}}
 let state={sheets:[],active:null};
 let tab='Habilidades',die=20,modifier=0,lastRoll=null,search='',advMode='normal',keepOpen=null;
-let skillTrainingFor=null,diceOptionsOpen=false;
+let skillTrainingFor=null,diceOptionsOpen=false,notesExpanded=false;
 const c=()=>state.sheets.find(x=>x.id===state.active)||state.sheets[0];
 function save(){if(gmEdit){gmQueue();return}if(authenticated)queueChanges()}
 function notify(msg){const t=$('#toast');t.textContent=msg;t.className='show';clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.className='',2800)}
@@ -42,7 +42,7 @@ function profile(a){
   const name=inl('name','<span class="name-value">'+esc(a.name)+'</span>','nameinl');
   const level=(inlineKey==='level'?'Nível ':'')+inl('level','Nível '+esc(a.level),'level-shortcut');
   const core=mutant?button('cores',icon('layers')+esc(coreLabel(activeCoreId(a),a)),'core-shortcut','','Trocar núcleo de '+a.name):'';
-  return '<section class="panel profile" aria-labelledby="character-name">'+
+  return '<section class="panel profile'+(sheetAppearance(a).compact?' portrait-compact':'')+'" aria-labelledby="character-name">'+
     '<div class="profile-art'+(own||variant?' own':'')+(life.key?' is-'+life.key:'')+(soul.key!=='estavel'?' soul-'+soul.key:'')+'">'+portraitArt(a,true,variant)+
     button('portraitsettings','<span class="portrait-pencil">'+icon('edit')+'</span>','portrait-shortcut','','Editar retratos de '+a.name)+'</div>'+
     profileCondition(life,soul)+'<div class="profile-body"><h1 id="character-name">'+name+'</h1>'+
@@ -59,16 +59,22 @@ function resource(a,r,type,label,ic,kind){
     type==='stamina'?'':bonusMark(a,type==='pv'?'pvmax':type==='pe'?'pemax':'soulmax');
   const maxControl=fixedSoul&&gmEdit&&permitted?button('gmsoulmax','Ajustar alma máxima','linkbtn',gmEdit.key):'';
   const value='<span class="number">'+cur+'</span><small>/ '+max+mark+'</small>'+(temp?'<span class="temp" title="'+temp+' temporários">+'+temp+'</span>':'');
-  return '<div class="resource '+kind+(state?' is-'+state:'')+(open?' editing':'')+'" data-res="'+type+'"><div class="rtop"><span class="rico">'+icon(ic)+'</span><b class="rname">'+label+'</b>'+
+  return '<div class="resource '+kind+(state?' is-'+state:'')+(open?' editing':'')+'" data-res="'+type+'"><div class="rtop"><span class="resource-label"><span class="rico">'+icon(ic)+'</span><b class="rname">'+label+'</b></span>'+
     button('resedit',value,'rvalue',type,'Alterar '+label+' ('+cur+' de '+max+(temp?', '+temp+' temporários':'')+')')+
     '<div class="rc">'+button('resource',icon('minus'),'',type+':-1',(type==='pe'||type==='stamina'?'Gastar 1 de ':'Tirar 1 de ')+label)+button('resource',icon('plus'),'',type+':1','Recuperar 1 de '+label)+'</div></div>'+
     '<div class="track" data-pct="'+pct.toFixed(2)+'"'+(fixedSoul?' title="'+fmt(Number(pct.toFixed(2)))+'% da alma"':'')+'><i class="ghost" style="width:'+pct+'%"></i><i class="fill" style="width:'+pct+'%"></i>'+(temp?'<i class="tempfill" style="left:'+tleft+'%;width:'+tpct+'%"></i>':'')+'</div>'+
-    (open?resEditor(a,type):'')+maxControl+statusLine(a,type,r)+'</div>'}
+    (open?resEditor(a,type):'')+maxControl+'</div>'}
 function stats(a){
-  const e=eff(a),pen=soulState(a).penalty;
-  return '<div class="attributes">'+Object.keys(Rules.attrs).map(k=>{const b=attrBuff(a,k),m=Rules.mod(e.attrs[k]),src=bonusSources(a,'attr',k);
-    return '<div class="attrtile'+(b?' buffed':'')+(inlineKey==='attr:'+k?' editing':'')+'"><div class="attribute">'+icon(k)+'<span class="ab">'+k+'</span>'+inl('attr:'+k,'<b>'+esc(inlineKey==='attr:'+k?a.attrs[k]:e.attrs[k])+'</b>','attrval',b?' (com bônus '+sign(b)+')':'')+(b?'<span class="abuff" title="'+esc('Valor base '+a.attrs[k]+'; '+src.join(', '))+'">'+sign(b)+'</span>':'')+'</div>'+
-    button('attribute',icon('dice')+'<span>'+sign(testShown(a,m))+'</span>','attrroll'+(pen?' penalized':''),k,'Rolar '+Rules.attrs[k]+(pen?' (inclui −'+pen+' da alma)':''))+'</div>'}).join('')+'</div>';
+  const fx=effectsOf(a),e=eff(a,fx),pen=soulState(a).penalty;
+  return '<div class="attributes">'+Object.entries(Rules.attrs).map(([key,label])=>{
+    const editing=inlineKey==='attr:'+key,score=e.attrs[key],delta=Number(score)-Number(a.attrs[key]),modifier=sign(Rules.mod(score)-pen);
+    const sources=fx.filter(effect=>effect.t==='attr'&&effect.k===key&&Number(effect.v)).map(effect=>effect.src+' '+sign(Number(effect.v)));
+    const rollText='Rolar '+label+', atributo '+score+', modificador '+modifier+(pen?' com a penalidade da alma':'');
+    const edit=inl('attr:'+key,icon('edit'),'attrval',delta?' (com bônus '+sign(delta)+')':'');
+    return '<div class="attrtile'+(delta?' buffed':'')+(editing?' editing':'')+'"><div class="attribute"'+(editing?'':' aria-hidden="true"')+'>'+icon(key)+'<span class="ab">'+key+'</span>'+
+      (editing?edit:'<b>'+esc(score)+'</b>')+'</div>'+button('attribute',icon('dice')+'<span>'+modifier+'</span>','attrroll'+(pen?' is-penalized':''),key,rollText)+
+      (editing?'':edit)+(delta?'<span class="abuff" title="'+esc('Valor base '+a.attrs[key]+' · '+sources.join(', '))+'">'+sign(delta)+'</span>':'')+'</div>';
+  }).join('')+'</div>';
 }
 function known(a){return [...traits(a),...Rules.abilities.filter(x=>x.category==='Base'?Rules.eligible(a,x):a.abilities.includes(x.id)),...a.custom.filter(x=>a.abilities.includes(x.id))]}
 function abilityMeta(x){const lv=x.level||1,mc=x.className&&Rules.isMulti(c());if(x.category==='Base')return (mc?'Base de '+x.className:'Base')+' · Nível '+lv;if(x.category==='Origem')return x.originCustom?'Origem personalizada'+(lv>1?' · Nível '+lv:''):'Origem';if(x.category==='Personalizada')return 'Personalizada · Nível '+lv;
@@ -81,9 +87,12 @@ function advToggle(cls=''){return '<div class="advtoggle '+cls+'" role="group" a
 function tabBody(a){
   if(tab==='Ataques')return attacksBody(a);if(tab==='Habilidades')return abilitiesBody(a);if(tab==='Buffs')return buffBody(a);
   if(tab==='Relações')return relationshipsBody(a);
-  if(tab==='Anotações')return '<label class="fieldlabel" for="notes">Notas de sessão</label><textarea id="notes" placeholder="Registre pistas, votos e detalhes da sessão…">'+esc(a.notes)+'</textarea>';
+  if(tab==='Anotações')return '<div class="session-notes'+(notesExpanded?' expanded':'')+'"><div class="notes-heading"><label class="fieldlabel" for="notes">Notas de sessão</label>'+
+    '<button type="button" class="skill-book-quiet" data-act="notes-expand" aria-controls="notes" aria-expanded="'+notesExpanded+'">'+notesToggleLabel()+'</button></div>'+
+    '<textarea id="notes" rows="9" placeholder="Registre pistas, votos e detalhes da sessão…">'+esc(a.notes)+'</textarea></div>';
   return skillsPane(a);
 }
+const notesToggleLabel=()=>icon(notesExpanded?'minus':'plus')+(notesExpanded?'Recolher editor':'Ampliar editor');
 const dieShapes={
  4:['M60 8 112 104H8Z','M60 8V72M8 104 60 72l52 32',[60,97,17]],
  6:['M24 14H96Q106 14 106 24V96Q106 106 96 106H24Q14 106 14 96V24Q14 14 24 14Z','M30 30H90V90H30ZM16 16 30 30M104 16 90 30M104 104 90 90M16 104 30 90',[60,68,24]],
@@ -93,15 +102,53 @@ const dieShapes={
  20:['M60 5 107 31 113 83 62 113 9 85 13 34Z','M60 5 36 39 13 34m23 5 49-1L60 5m25 33 22-7M36 39 9 85l21-4 32 32 29-33 22 3-28-45M30 81l6-42 49-1 6 42-61 1ZM36 39l25 49 24-50M30 81l31 7 30-8m-30 8 1 25',[60,64,19]],
  100:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,15]]
 };
-function dicePanel(a=c(),{beforeRoll='',rollButton=''}={}){
+function dicePanel(a=c(),{beforeRoll='',rollButton='',embedded=false}={}){
   const s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
   const settings=(advMode==='normal'?'':advMode[0].toUpperCase()+advMode.slice(1)+' · ')+(modifier?'Modificador '+sign(modifier):'Opções de rolagem');
-  return panel('<h2>Rolador de dados</h2>'+
+  return panel((embedded?'':'<h2>Rolador de dados</h2>')+
     '<div class="diceopts" role="group" aria-label="Dado">'+[4,6,8,10,12,20,100].map(d=>'<button type="button" data-act="dieselect" data-v="'+d+'" class="'+(d===die?'chosen':'')+'" aria-pressed="'+(d===die)+'">d'+d+'</button>').join('')+'</div>'+
     beforeRoll+(rollButton||button('roll',icon('dice')+'Rolar '+(die===20&&advMode!=='normal'?'2d20 com '+advMode:'d'+die)+(modifier?' '+sign(modifier):''),'rollbtn'))+
     '<details class="dice-settings"'+(diceOptionsOpen?' open':'')+'><summary>'+esc(settings)+'</summary>'+advToggle('tray')+
     '<div class="dicecontrols"><span>Modificador</span>'+button('mod',icon('minus'),'tiny',-1,'Diminuir modificador')+inl('mod',sign(modifier),'modval')+button('mod',icon('plus'),'tiny',1,'Aumentar modificador')+'</div>'+
     (note?'<p class="dicenote">'+note+'</p>':'')+'</details>','dicecard compact-roller')}
+function sheetRollsPanel(a,keepHistory){
+  const feed=globalThis.tableRollFeed;
+  const tabs='<div class="roll-source" role="group" aria-label="Origem das rolagens">'+
+    '<button type="button" data-act="table-rolls-source" data-v="mine" aria-pressed="true" aria-controls="sheet-roll-history">Minhas rolagens</button>'+
+    '<button type="button" data-act="table-rolls-source" data-v="table" aria-pressed="false" aria-controls="table-rolls"'+
+    (!feed||gmEdit||!sheetCampaign(a)?' disabled title="Ficha sem mesa disponível"':'')+'>Mesa</button></div>';
+  return panel('<h2>Rolagens</h2>'+dicePanel(a,{embedded:true})+tabs+rollHistory(a,keepHistory,true)+(feed?.slot(true)||''),'rolls-panel');
+}
+function sheetMenu(label,glyph,actions){
+  return '<details class="sheet-menu"><summary>'+icon(glyph)+label+'</summary><div class="sheet-menu-body">'+actions+'</div></details>';
+}
+function sheetToolbar(a,page){
+  const actions=button('portraitsettings',icon('camera')+'Editar retratos')+button('sheetappearance',icon('layers')+'Aparência da ficha')+
+    (sheetCampaign(a)?button('campaign-rules',icon('book')+'Regras da campanha'):'');
+  return '<div class="sheet-toolbar"><nav class="sheet-pages" aria-label="Páginas do personagem">'+pageLinks(a,page)+'</nav>'+
+    '<div class="sheet-admin"><span class="saved">'+icon('check')+esc(gmEdit?gmEdit.status:syncLabel)+'</span>'+
+    button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+
+    sheetMenu('Descansar','moon',button('rest','Descanso curto','','short')+button('rest','Descanso longo','','long'))+
+    sheetMenu('Mais','list',actions)+'</div></div>';
+}
+const sheetAccentNames={default:'Padrão',gold:'Dourado',red:'Vermelho',blue:'Azul',purple:'Roxo'};
+const sheetAccentAttr=a=>{
+  const accent=sheetAppearance(a).accent;
+  return Object.hasOwn(sheetAccentNames,accent)?' data-sheet-accent="'+accent+'"':'';
+};
+const sheetSubnav=(a,page)=>'<div class="session-sheet session-subnav"'+sheetAccentAttr(a)+'>'+sheetToolbar(a,page)+'</div>';
+const sheetAppearanceKey=a=>'grimorio-sheet-appearance:'+JSON.stringify([account,gmEdit?.key||a.id]);
+function sheetAppearance(a){
+  try{return JSON.parse(localStorage.getItem(sheetAppearanceKey(a)))||{}}catch{return {}}
+}
+function sheetAppearanceForm(a){
+  const prefs=sheetAppearance(a);
+  openModal('Aparência da ficha','<form class="form" id="sheet-appearance-form"><fieldset><legend>Cor de destaque</legend><div class="sheet-palette">'+
+    Object.entries(sheetAccentNames).map(([key,label])=>'<label data-sheet-accent="'+key+'"><input type="radio" name="accent" value="'+key+'"'+
+      (key===(prefs.accent||'default')?' checked':'')+'><span></span>'+label+'</label>').join('')+'</div></fieldset>'+
+    '<label class="carrycheck"><input type="checkbox" name="compact"'+(prefs.compact?' checked':'')+'> Compactar retrato no desktop</label>'+
+    '<p class="sectionhint">Preferências deste personagem neste navegador.</p><button type="submit" class="add">Aplicar</button></form>');
+}
 function render({keepBuffForm=false}={}){
   const page=characterPage(),a=c();
   if(page!=='Registro')registryLeave();
@@ -123,32 +170,36 @@ function render({keepBuffForm=false}={}){
   const r=liveResources(a);
   const e=eff(a),dex=Rules.mod(e.attrs.DES)-Rules.mod(a.attrs.DES),act=buffList(a);
   const rdSources=[r.shieldRd&&'Escudo '+r.shieldRd,r.armorRd&&'Armadura '+r.armorRd,...(r.rdBonus?bonusSources(a,'rd'):[])].filter(Boolean);
-  const combatLine=(label,value)=>'<div class="statline"><span>'+label+'</span><b>'+value+'</b></div>';
+  const metric=(label,value,glyph='')=>'<div class="combat-metric"><span>'+(glyph?icon(glyph):'')+label+'</span><b>'+value+'</b></div>';
   const conditions=conditionsHtml(a),initiative=sign(testShown(a,r.initiative));
-  const combat=panel('<h2>Combate</h2><p id="combat-turn" class="combat-turn" role="status" hidden></p>'+deathCombatPanel(a,r)+combatLine('Defesa (CA)',String(r.defense)+bonusMark(a,'defense',undefined,dex))+
-    '<div id="combat-initiative" class="statline combat-initiative"><div role="status"><span class="initiative-label">Iniciativa</span><small class="initiative-error" hidden></small></div>'+
+  const effectChips=act.length?buffTotals(a):[];
+  const special=mechanicsEnabled(a,'defenses'),official=special?officialTypedRD(a,r):null;
+  if(official?.typed.length)rdSources.push('A RD física do escudo aparece nas defesas específicas.');
+  const generalRD=String(official?.general??r.rd)+(rdSources.length?buffMark(a,rdSources.join(' · ')):'');
+  const combat=panel('<h2>Combate</h2><p id="combat-turn" class="combat-turn" role="status" hidden></p>'+deathCombatPanel(a,r)+'<div class="combat-primary">'+
+    metric('Defesa (CA)',String(r.defense)+bonusMark(a,'defense',undefined,dex),'shield')+
+    '<div id="combat-initiative" class="combat-metric combat-initiative"><div role="status"><span class="initiative-label">Iniciativa</span><small class="initiative-error" hidden></small></div>'+
     button('initiative',icon('dice')+'<span class="initiative-modifier"><span class="initiative-value">'+initiative+'</span>'+bonusMark(a,'initiative',undefined,dex)+'</span><span class="initiative-action" hidden>Rolar iniciativa</span>','statroll','','Rolar iniciativa '+initiative)+'</div>'+
-    combatLine('Deslocamento',inl('movement',fmt(r.movement)+' m'))+combatLine('Atenção',String(r.attention))+
-    (mechanicsEnabled(a,'defenses')?defenseCombatSummary(a,r,rdSources,combatLine):((r.rd||r.fragile)?combatLine('Redução de dano',r.rd+(rdSources.length?buffMark(a,rdSources.join('; ')):'')):''))+
-    combatLine('Treinamento',sign(Rules.training(a.level)))+
+    metric('Deslocamento',inl('movement',fmt(r.movement)+' m'),'speed')+'</div><div class="combat-secondary">'+
+    metric('Atenção',String(r.attention))+metric('Treinamento',sign(Rules.training(a.level)))+metric('RD geral',generalRD)+'</div>'+
+    (special?defenseCombatSummary(a,r,official.typed):'')+
     '<div class="session-saves-shortcuts"><h3>Testes de resistência</h3>'+saveChips(a)+'</div>'+
-    (act.length?'<div class="activebuffs">'+button('tab',icon('sparkles')+'<span>'+(act.length===1?'1 buff ativo':act.length+' buffs ativos')+'</span>','buffslink','Buffs','Ver buffs ativos')+'<span class="chips">'+buffTotals(a).map(t=>'<span class="chip">'+t+'</span>').join('')+'</span>'+buffRoundButton(a)+'</div>':'')+
-    (conditions?'<details class="condition-notes"><summary>Condições e efeitos</summary>'+conditions+'</details>':''),'secondary combat');
+    (act.length||conditions?'<div class="combat-status-tools">'+(act.length?button('tab',icon('sparkles')+'<span>'+(act.length===1?'1 buff ativo':act.length+' buffs ativos')+'</span>','buffslink','Buffs','Ver buffs ativos')+buffRoundButton(a):'')+
+      (conditions||effectChips.length?bookDisclosure(conditions?'Condições e efeitos':'Efeitos ativos',conditions+
+        (effectChips.length?'<div class="chips combat-effect-chips">'+effectChips.map(t=>'<span class="chip">'+t+'</span>').join('')+'</div>':''),'condition-notes'):'')+'</div>':''),'secondary combat');
   const restrictedStamina=resourceClass(a)==='Restringido';
-  const resources=panel('<div class="resource-heading"><h2>Recursos</h2>'+button('resourcejournal','Histórico','linkbtn','','Histórico de recursos')+'</div>'+resource(a,r,'pv','Pontos de vida','heart','health')+
+  const resourceStatus=statusLine(a,'pv',r)+statusLine(a,'soul',r);
+  const resources=panel('<div class="resource-heading"><h2>Recursos</h2>'+button('resourcejournal',icon('clock')+'Histórico','linkbtn','','Histórico de recursos')+'</div><div class="resource-grid">'+resource(a,r,'pv','Pontos de vida','heart','health')+
     resource(a,r,'pe',r.resourceLabel,restrictedStamina?'gauge':'bolt',restrictedStamina?'stamina':'energy')+
     (r.stamina!=null?resource(a,r,'stamina','Estamina','gauge','stamina'):'')+
-    resource(a,r,'soul','Integridade da alma','flame','soul'),'resources');
+    resource(a,r,'soul','Integridade da alma','flame','soul')+'</div>'+(resourceStatus?'<div class="resource-status">'+resourceStatus+'</div>':''),'resources');
   const tabs=['Habilidades','Perícias','Ataques','Buffs',...(relationshipsEnabled(a)?['Relações']:[]),'Anotações'];
   if(!tabs.includes(tab))tab='Habilidades';
   const pend=pendingChoices(a),pendingLabel=pend+(pend===1?' escolha pendente':' escolhas pendentes');
   const badge=t=>t==='Habilidades'&&pend?'<span class="tabbadge pending-choices" title="'+pendingLabel+'">'+pend+'<span class="sr-only"> '+(pend===1?'escolha pendente':'escolhas pendentes')+'</span></span>':'';
   const sheetTabs='<section class="panel sheetpanel"><div class="sheet-tabtools"><div class="tabbar" role="group" aria-label="Seções da ficha">'+tabs.map(t=>'<button type="button" data-act="tab" data-v="'+t+'" class="'+(tab===t?'selected':'')+'" aria-pressed="'+(tab===t)+'"><span>'+t+'</span>'+badge(t)+'</button>').join('')+'</div>'+
     '<button type="button" class="sheet-find" data-act="sheetfind" data-v="" aria-label="Buscar na ficha" title="Buscar na ficha (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">'+icon('search')+'</button></div><div class="pad tabbody">'+tabBody(a)+'</div></section>';
-  const toolbar='<div class="sheet-toolbar"><span class="saved">'+icon('check')+esc(gmEdit?gmEdit.status:syncLabel)+'</span><nav class="sheet-pages" aria-label="Páginas do personagem">'+pageLinks(a)+'</nav><div class="sheet-rests" role="group" aria-label="Descansos">'+
-    button('rest','Descanso curto','btn sheet-rest','short')+button('rest','Descanso longo','btn sheet-rest','long')+'</div>'+
-    (sheetCampaign(a)?button('campaign-rules','Regras da campanha','btn sheet-rest'):'')+button('edit',icon('edit')+'Editar ficha','btn sheet-edit')+'</div>';
-  $('#main').innerHTML='<div class="session-sheet">'+toolbar+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+dicePanel()+(globalThis.tableRollFeed?.slot()||'')+rollHistory(a,keepHistory)+'</div></div></div>';
+  $('#main').innerHTML='<div class="session-sheet"'+sheetAccentAttr(a)+'>'+sheetToolbar(a)+'<div class="layout"><div class="col side">'+profile(a)+panel('<h2>Atributos</h2>'+stats(a),'attrpanel')+'</div><div class="col main">'+resources+'<div id="sheet-shortcuts">'+sessionShortcuts(a)+'</div>'+sheetTabs+'</div><div class="col tools" id="roller">'+combat+sheetRollsPanel(a,keepHistory)+'</div></div></div>';
   if(keepHistory){
     $('#sheet-roll-history').replaceWith(oldHistory);
     paintRollHistory(oldHistory,recentSheetRolls(a),a.name,emptySheetRolls);
@@ -313,7 +364,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 case 'sheet':location.hash='ficha';dialog.close();window.scrollTo({top:0,behavior:'smooth'});break;
 case 'sheets':sheets();break;case 'switch':location.hash='ficha';state.active=v;lastRoll=null;tab='Habilidades';advMode='normal';inlineKey=null;resEditing=null;buffEditing=null;dialog.close();save();render();break;
 case 'close':dialog.close();break;case 'new':editor(fresh(),true);break;case 'edit':editor(a);break;
-case 'dice':{const tray=$('#roller .dicecard');if(!tray)break;tray.scrollIntoView({behavior:'smooth',block:'center'});$('#roller .rollbtn').focus({preventScroll:true});break}
+case 'dice':{const tray=$('#roller .dicecard');if(!tray)break;tray.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});$('#roller .rollbtn').focus({preventScroll:true});break}
 case 'dieselect':die=Number(v);render();break;case 'mod':modifier=clamp(modifier+Number(v),-99,99);render();break;case 'roll':roll('Rolagem livre',die,modifier);break;
 case 'advmode':advMode=v;render();notify(v==='normal'?'Rolagens normais':'Testes de d20 com '+v);break;
 case 'attribute':rollTest(Rules.attrs[v],Rules.mod(eff(a).attrs[v]));break;
@@ -323,6 +374,8 @@ case 'level':{const top=maxLevel(a),level=Number(a.level)||1,next=clamp(level+Nu
 case 'resource':{const [type,value]=v.split(':'),delta=Number(value),res=adjustResource(a,type,delta<0?'sub':'add',Math.abs(delta));resFlash={id:a.id,t:type,delta:res.after.cur-res.before.cur,temp:res.after.temp-res.before.temp};save();render();break}
 case 'tab':if(v!=='Perícias'||tab!==v)skillTrainingFor=null;tab=v;render();break;
 case 'trainings':skillTrainingFor=skillTrainingFor===a.id?null:a.id;render();break;
+case 'sheetappearance':if(a)sheetAppearanceForm(a);break;
+case 'notes-expand':notesExpanded=!notesExpanded;b.closest('.session-notes')?.classList.toggle('expanded',notesExpanded);b.setAttribute('aria-expanded',String(notesExpanded));b.innerHTML=notesToggleLabel();break;
 case 'catalog':catalog(v);break;case 'cattab':if(Object.hasOwn(catalogKinds(a),v)){catTab=v;catalogList({resetScroll:true})}break;
 case 'custom':customForm(a);break;
 case 'custommanage':customAbilityCatalog(a);break;
@@ -340,6 +393,29 @@ case 'learn':{const x=[...Rules.abilities,...a.custom].find(i=>i.id===v);if(x&&R
 case 'forget':a.abilities=a.abilities.filter(i=>i!==v);if(a.picks)delete a.picks[v];reconcile(a);save();render();notify('Habilidade retirada da ficha');break;
 }});
 document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true});if(e.target.id==='notes'){c().notes=e.target.value;save()}});
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='sheet-appearance-form'||!c())return;
+  e.preventDefault();
+  const key=sheetAppearanceKey(c()),data=new FormData(e.target);
+  const accent=data.get('accent');
+  try{localStorage.setItem(key,JSON.stringify({compact:data.has('compact'),accent:Object.hasOwn(sheetAccentNames,accent)?accent:'default'}))}
+  catch{notify('O navegador impediu salvar a aparência local.');return}
+  dialog.close();render();
+});
+document.addEventListener('click',e=>{
+  for(const menu of document.querySelectorAll('.sheet-menu[open]')){
+    const action=e.target.closest?.('.sheet-menu-body button');
+    if(!menu.contains(e.target)||action){
+      if(action&&menu.contains(action))menu.querySelector('summary').focus({preventScroll:true});
+      menu.open=false;
+    }
+  }
+},true);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const menu=e.target.closest?.('.sheet-menu[open]');
+  if(menu){menu.open=false;menu.querySelector('summary').focus();e.preventDefault()}
+});
 document.addEventListener('change',e=>{
   if(e.target.id==='locked')catalogList({resetScroll:true});
   if(e.target.form?.id==='custom'&&e.target.name==='category'){

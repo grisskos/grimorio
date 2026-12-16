@@ -1,7 +1,7 @@
 /* A ficha e o Escudo usam o mesmo histórico e o mesmo canal privado da conta. */
 globalThis.tableRollFeed=(()=>{
   let view=null,timer=null,suspended=false;
-  const slot=()=>'<section class="panel pad table-rolls" id="table-rolls" hidden></section>';
+  const slot=(embedded=false)=>'<section class="'+(embedded?'table-rolls is-embedded':'panel pad table-rolls')+'" id="table-rolls" hidden></section>';
   const visible=()=>!suspended&&!document.hidden&&globalThis.navigator?.onLine!==false;
   const active=()=>!!(view?.open&&visible());
   const context=a=>{
@@ -17,16 +17,26 @@ globalThis.tableRollFeed=(()=>{
   function paint(){
     const el=$('#table-rolls');
     if(!el)return;
-    el.hidden=!view&&!gmView;
+    const rollsPanel=el.closest?.('.rolls-panel');
+    if(rollsPanel){
+      const shared=Boolean(view?.open);
+      el.hidden=!shared;
+      rollsPanel.querySelector('#sheet-roll-history').hidden=shared;
+      for(const control of rollsPanel.querySelectorAll('[data-act="table-rolls-source"]')){
+        const table=control.dataset.v==='table';
+        control.disabled=table&&!view;
+        control.setAttribute('aria-pressed',String(table===shared));
+      }
+    }else el.hidden=!view&&!gmView;
     if(!view){
       if(gmView&&!el.querySelector('.gm-roll-empty'))el.innerHTML='<p class="empty gm-roll-empty">Selecione uma mesa para acompanhar suas rolagens.</p>';
       return;
     }
     if(view.host!==el){
       view.host=el;
-      el.innerHTML=(view.master?'':'<button type="button" class="table-rolls-toggle" data-act="table-rolls-toggle" aria-controls="table-rolls-history">'+
+      el.innerHTML=(view.master||rollsPanel?'':'<button type="button" class="table-rolls-toggle" data-act="table-rolls-toggle" aria-controls="table-rolls-history">'+
         icon('dice')+'Rolagens da mesa</button>')+'<div id="table-rolls-history" hidden><p class="table-rolls-campaign"></p>'+
-        '<div class="table-rolls-list roll-history-list" role="log" aria-label="Histórico de rolagens da mesa" aria-live="off"></div></div>';
+        '<div class="table-rolls-list roll-history-list" tabindex="0" role="log" aria-label="Histórico de rolagens da mesa" aria-live="off"></div></div>';
     }
     el.querySelector('.table-rolls-toggle')?.setAttribute('aria-expanded',String(view.open));
     el.querySelector('#table-rolls-history').hidden=!view.open;
@@ -97,10 +107,12 @@ globalThis.tableRollFeed=(()=>{
     return false;
   }
   document.addEventListener('click',e=>{
-    const act=e.target.closest('[data-act]')?.dataset.act;
+    const control=e.target.closest('[data-act]'),act=control?.dataset.act;
     if(act==='table-rolls-refresh'){refresh();return}
-    if(act!=='table-rolls-toggle'||!view)return;
-    view.open=!view.open;paint();globalThis.combatLive?.sync();
+    if(!view||!['table-rolls-toggle','table-rolls-source'].includes(act))return;
+    const open=act==='table-rolls-toggle'?!view.open:control.dataset.v==='table';
+    if(view.open===open)return;
+    view.open=open;paint();globalThis.combatLive?.sync();
     if(view.open)refresh();else schedule();
   });
   function resume(){if(active())refresh();else schedule()}

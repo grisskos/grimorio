@@ -8,7 +8,7 @@ const buffTargets=[
   ['rd','Redução de dano'],['initiative','Iniciativa'],['attention','Atenção'],['hit','Acerto de ataques'],['damage','Dano de ataques'],['cd','CD da técnica'],['temppv','PV temporários'],['temppe','Energia temporária']
 ];
 const buffOneShot=['temppv','temppe'];
-let buffEditing=null,buffPreset={};
+let buffEditing=null,buffPreset={},buffAdjustmentsOpen=false;
 function buffTargetName(a,t){const s=resourceClass(a)==='Restringido';if(t==='pemax')return s?'Estamina máxima':'Energia máxima';if(t==='temppe')return s?'Estamina temporária':'Energia temporária';if(t==='soulmax')return 'Integridade máxima';return (buffTargets.find(x=>x[0]===t)||['',t])[1]}
 function buffList(a){return (a.buffs||[]).filter(b=>b.active&&(!b.aptitude||aptitudeBuffAvailable(a,b.aptitude))&&(!b.mechanical||mechanicalBuffAvailable(a,b)))}
 let abilityIndex=null;
@@ -82,18 +82,22 @@ function buffTotals(a){
   return out;
 }
 function buffBody(a){
-  const list=a.buffs||[],act=buffList(a),totals=buffTotals(a);
-  const card=b=>buffEditing===b.id?buffInlineForm(a,b):'<div class="buff'+(b.active?' on':'')+'"'+sheetEntryAttr('buff',b.id)+'><button type="button" class="switch" role="switch" aria-checked="'+!!b.active+'" data-act="bufftoggle" data-v="'+esc(b.id)+'" aria-label="'+(b.active?'Desativar ':'Ativar ')+esc(b.name)+'"><i></i></button>'+
+  const list=a.buffs||[],act=buffList(a),totals=buffTotals(a),live=new Set(act);
+  const card=b=>buffEditing===b.id?buffInlineForm(a,b):'<div class="buff'+(live.has(b)?' on':'')+'"'+sheetEntryAttr('buff',b.id)+'><button type="button" class="switch" role="switch" aria-checked="'+!!b.active+'" data-act="bufftoggle" data-v="'+esc(b.id)+'" aria-label="'+(b.active?'Desativar ':'Ativar ')+esc(b.name)+'"><i></i></button>'+
     '<div class="buffinfo"><div class="buffname"><b>'+esc(b.name)+'</b>'+(b.source?'<small>'+esc(b.source)+'</small>':'')+'</div>'+buffChips(a,b)+damageBadge(damageMark(a,b.damageType))+
     (b.aptitude&&!aptitudeBuffAvailable(a,b.aptitude)?'<p class="sectionhint">Buff indisponível neste nível ou núcleo.</p>':'')+
     (b.rounds?'<p class="buff-duration">'+icon('clock')+(b.active?roundsLabel(buffRoundsLeft(b))+(buffRoundsLeft(b)===1?' restante':' restantes'):roundsLabel(b.rounds)+' de duração')+'</p>':'')+(b.note?'<p>'+esc(b.note)+'</p>':'')+'</div>'+
-    '<div class="buffacts">'+button('buffedit',icon('edit'),'iconbtn',b.id,'Editar '+b.name)+button('buffremove',icon('trash'),'iconbtn',b.id,'Remover '+b.name)+'</div></div>';
+    '<div class="buffacts">'+(live.has(b)?'<span class="buff-live">Ativo</span>':'')+sheetMenu('Opções','list',
+      button('buffedit',icon('edit')+'Editar','',b.id,'Editar '+b.name)+button('buffremove',icon('trash')+'Remover','',b.id,'Remover '+b.name))+'</div></div>';
   return '<div class="skilltools"><h3>Buffs da ficha</h3><div class="toolbtns">'+buffRoundButton(a)+(act.length?button('buffsoff','Desligar todos','btn'):'')+(buffEditing==='new'?'':button('buffnew',icon('plus')+'Criar buff','add'))+'</div></div>'+
     (buffEditing==='new'?buffInlineForm(a,null):'')+
-    modifierTable(a)+
     (totals.length?'<div class="bufftotals"><span>'+act.length+(act.length===1?' buff ativo':' buffs ativos')+'</span>'+totals.map(t=>'<b>'+t+'</b>').join('')+'</div>':'')+
-    (list.length?list.map(card).join(''):buffEditing==='new'?'':'<div class="emptystate">'+icon('sparkles')+'<p>Crie um buff para o bônus de uma técnica, feitiço, item ou aliado. Ligado, ele entra sozinho nas perícias, na vida, na Defesa e nos ataques; desligado, a ficha volta ao normal.</p>'+button('buffnew',icon('plus')+'Criar o primeiro buff','btn')+'</div>');
+    (list.length?[...act,...list.filter(b=>!live.has(b))].map(card).join(''):buffEditing==='new'?'':'<p class="empty">Nenhum buff na ficha.</p>')+
+    '<details class="sheet-adjustments skill-book-disclosure"'+(buffAdjustmentsOpen||inlineKey?.startsWith('ext:')?' open':'')+'><summary><span>Bônus e ajustes</span>'+bookExpandMark()+'</summary>'+modifierTable(a)+'</details>';
 }
+document.addEventListener('toggle',e=>{
+  if(e.target.isConnected&&e.target.classList?.contains('sheet-adjustments'))buffAdjustmentsOpen=e.target.open;
+},true);
 function buffOptions(a,t){return buffTargets.map(([k])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+esc(buffTargetName(a,k))+'</option>').join('')}
 function buffKeyOptions(a,t,k){const list=t==='attr'?Object.keys(Rules.attrs).map(v=>[v,Rules.attrs[v]]):t==='save'?saveList.map(s=>[s.name,s.name]):Rules.skills.map(s=>[s.name,skillLabel(a,s.name)]);return list.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===k?'selected':'')+'>'+esc(l)+'</option>').join('')}
 function buffRow(a,e={t:'defense',v:''}){
@@ -117,7 +121,7 @@ function buffInlineForm(a,b){
 function openBuffForm(id,preset={}){
   buffEditing=id||'new';buffPreset=preset;
   if(characterPage()){tab='Buffs';location.hash='ficha';return}
-  tab='Buffs';render();const f=$('#buffform');f?.scrollIntoView({block:'nearest',behavior:'smooth'});f?.elements.name.focus({preventScroll:true});
+  tab='Buffs';render();const f=$('#buffform');f?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});f?.elements.name.focus({preventScroll:true});
 }
 function readBuffRows(f,optional=false){
   const rows=[...f.querySelectorAll('.buffrow')],effects=[];

@@ -194,14 +194,17 @@ function rollTotalSize(total){
   return length>=11?' roll-total-extended':length>=7?' roll-total-long':'';
 }
 function rollCardHtml(roll,key,actor){
-  const tone=rollTone(roll),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
+  const tone=rollTone(roll)||(roll.kokusen===true?'kokusen':''),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
   const style=rollStyle(tone);
   const meta=rollMeta(roll,actor),brief=compactRollText(details)||(String(roll.expr??'').trim()?'Ver registro':'');
+  const name=String(roll.name||''),action=/^(Acerto|Dano|Cura|Iniciativa)\b/i.exec(name)?.[1];
+  const kind=roll.damage?'Dano':roll.free?'Rolagem livre':roll.combatInitiative?'Iniciativa':action||(rollSides(roll)===20?'Teste':'');
   return '<details class="roll-entry'+(style?' roll-'+style:'')+'" data-roll-key="'+esc(key)+'"><summary>'+
     rollDie(sides,face,style)+(face!=null?'<span class="sr-only">Dado '+esc(face)+'</span>':'')+
     '<span class="roll-entry-info">'+(meta?'<small class="roll-entry-meta">'+meta+'</small>':'')+
     '<strong class="roll-entry-name">'+esc(roll.name)+'</strong>'+
     (roll.damage?damageBadge(roll.damage):'')+
+    (kind&&!name.toLocaleLowerCase('pt-BR').includes(kind.toLocaleLowerCase('pt-BR'))?'<small class="roll-entry-kind">'+kind+'</small>':'')+
     (brief?'<small class="roll-entry-brief">'+esc(brief)+'</small>':'')+
     (tone?'<small class="roll-entry-label">'+rollToneText[tone]+'</small>':'')+
     '</span><b class="roll-entry-total'+rollTotalSize(roll.total)+'">'+esc(roll.total)+'</b><span class="roll-chevron" aria-hidden="true"></span></summary>'+
@@ -236,10 +239,10 @@ function rememberRollHistory(host,rolls,actor){
 }
 const recentSheetRolls=a=>a.history.filter(Boolean).slice(0,5);
 const sheetRollScope=a=>JSON.stringify([gmEdit?.key||'',a.id]);
-function rollHistory(a,keepList=false){
-  return panel(title('clock','Últimas rolagens')+
-    '<div id="sheet-roll-history" class="roll-history-list" data-roll-scope="'+esc(sheetRollScope(a))+'">'+
-    (keepList?'':rollHistoryHtml(recentSheetRolls(a),a.name,emptySheetRolls))+'</div>','historypanel');
+function rollHistory(a,keepList=false,embedded=false){
+  const list='<div id="sheet-roll-history" class="roll-history-list" tabindex="0" role="region" aria-label="Minhas rolagens" data-roll-scope="'+esc(sheetRollScope(a))+'">'+
+    (keepList?'':rollHistoryHtml(recentSheetRolls(a),a.name,emptySheetRolls))+'</div>';
+  return embedded?list:panel(title('clock','Últimas rolagens')+list,'historypanel');
 }
 function paintRollHistory(host,rolls,actor,emptyHtml){
   if(!host)return;

@@ -109,10 +109,10 @@ function renderAbilityDetail(view,x,place){
     (view.custom.has(x)?customAbilityActions(x,'sheet'):'')+'</div>'+(favorite?abilityOrderButtons(view,x):'');
 }
 
-function compactAbilitySummary(x,meta='',a=c()){
+function compactAbilitySummary(x,meta='',a=c(),status=''){
   const progress=aptitudeProgress(x);
   return '<summary><span><strong>'+esc(x.name)+'</strong>'+
-    (meta||progress?'<small class="ability-summary-meta">'+esc(progress?'Aptidão personalizada'+(meta?' · '+meta:''):meta)+'</small>':'')+'</span>'+
+    (meta||progress?'<small class="ability-summary-meta">'+esc(progress?'Aptidão personalizada'+(meta?' · '+meta:''):meta)+'</small>':'')+status+'</span>'+
     (x.category!=='Origem'||abilityLevel(x)>1?'<span class="ability-level">NV. '+(progress?aptitudeRankBadge(a,x):abilityLevel(x))+'</span>':'')+
     abilityDisclosure+'</summary>';
 }
@@ -124,11 +124,16 @@ function abilityRow(view,x,place){
   const open=view.expanded.has(rowKey)||editing||forced&&!favorite;
   const lazy=favorite||x.originCustom||view.custom.has(x);
   const detail=open||!lazy?renderAbilityDetail(view,x,place):'';
+  const counter=abilityCounter(view.sheet,ck),active=view.activeEffects.has(x.id);
+  const effects=mechanicsEnabled(view.sheet,'effects')?x.mechanicalEffects||[]:[];
+  const effect=effects.length===1?effects[0]:null;
+  const cues=[counter?availableAbilityUses(counter)+'/'+counter.max+' usos':'',active?'Efeito ativo':'',
+    effect?mechanicalTriggers[effect.trigger]:'',effect?.cost?effect.cost+' '+costUnit(view.sheet):''].filter(Boolean);
   return '<div class="ability-row" data-ability-tone="'+abilityTone(x)+'" data-ability-ref="'+esc(ref)+'"'+
     (favorite&&view.favorites.length>1?' draggable="true"':'')+'>'+favoriteStar(x,view.favorites.includes(ref))+
     '<details class="ability compact-ability" data-key="'+esc(ck)+'" data-ability-place="'+place+
     '" data-ability-row="'+esc(rowKey)+'"'+(!favorite?sheetEntryAttr('ability',ck):'')+(open?' open':'')+
-    '>'+compactAbilitySummary(x,'',view.sheet)+'<div class="detail">'+detail+'</div></details></div>';
+    '>'+compactAbilitySummary(x,favorite?x.category:'',view.sheet,cues.length?'<small class="ability-session-cues">'+cues.map(esc).join(' · ')+'</small>':'')+'<div class="detail">'+detail+'</div></details></div>';
 }
 
 function abilityCategory(view,{id,title,iconName,items,tone,kind,empty,order,subtitle,intro='',initial=items.length>0}){
@@ -157,7 +162,8 @@ function abilitiesBody(a){
   const list=known(a),progress=abilityProgress(a),prefs=abilityPrefsKey(a),scope=prefs+'/'+activeCoreId(a);
   if(!openAbilityRows.has(scope))openAbilityRows.set(scope,new Set());
   const entries=new Map(list.filter(abilityRef).map(x=>[abilityRef(x),x]));
-  const view={sheet:a,prefs,scope,entries,custom:new Set(a.custom),expanded:openAbilityRows.get(scope),favorites:orderedAbilityFavorites(a,entries)};
+  const activeEffects=new Set(buffList(a).map(b=>b.mechanical?.ability||b.aptitude?.id).filter(Boolean));
+  const view={sheet:a,prefs,scope,entries,activeEffects,custom:new Set(a.custom),expanded:openAbilityRows.get(scope),favorites:orderedAbilityFavorites(a,entries)};
   abilityView=view;
   const legend=list.filter(x=>legendCats.includes(x.category)),custom=list.filter(x=>x.category==='Personalizada');
   const group=(id,title,iconName,tone,items,empty,kind,order)=>abilityCategory(view,{id,title,iconName,tone,items,empty,kind,order});
@@ -165,10 +171,9 @@ function abilitiesBody(a){
     const [title,,iconName,tone]=abilityKinds[kind];
     return group(tone,title,iconName,tone,list.filter(x=>x.category===kind),empty,kind,abilityGroupOrder[kind]);
   };
-  return '<div class="ability-view" data-ability-view="'+esc(scope)+'">'+abilityProgressCard(a,progress)+bookPanel()+
+  return '<div class="ability-view" data-ability-view="'+esc(scope)+'"><div data-ability-favorites>'+favoritesCategory(view)+'</div>'+abilityProgressCard(a,progress)+bookPanel()+
     '<div class="skilltools ability-toolbar"><span class="count">'+list.length+' '+(list.length===1?'habilidade':'habilidades')+' na ficha</span>'+
     button('catalog',icon('plus')+'Adicionar','add')+'</div>'+
-    '<div data-ability-favorites>'+favoritesCategory(view)+'</div>'+
     (a.origin===CUSTOM_ORIGIN?abilityCategory(view,{id:'custom-origin',title:originLabel(a),iconName:'user',tone:'origin',
       subtitle:customOrigin(a).name?'Origem personalizada':'',intro:customOriginDetails(a),initial:false,
       items:list.filter(x=>x.originCustom),empty:'Nenhuma característica disponível neste nível.'}):'')+

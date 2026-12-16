@@ -6,12 +6,12 @@ function characterPage(){
   if(id&&state.active!==id){if(!state.sheets.some(a=>a.id===id))return '';state.active=id;lastRoll=null;save()}
   return Rules.isRestricted(c())&&['tecnica','dominio'].includes(slug)?pageNames.marcial:pageNames[slug];
 }
-function pageLink(a,slug,label,cls='btn pagelink'){return '<a class="'+cls+'" href="#'+slug+'/'+encodeURIComponent(a.id)+'">'+label+'</a>'}
 // Páginas do personagem: a técnica marcial aparece para o Restringido ou com a regra da casa ligada.
-function pageLinks(a,current){
-  const pages=[['registro','Registro'],['equipamentos','Equipamentos'],...(!Rules.isRestricted(a)?[['tecnica','Técnica']]:[]),
+function pageLinks(a,current='ficha'){
+  const pages=[['ficha','Visão geral'],['registro','Registro'],['equipamentos','Equipamentos'],...(!Rules.isRestricted(a)?[['tecnica','Técnica']]:[]),
     ...(martialAllowed(a)?[['marcial','Técnica marcial']]:[]),['invocacoes','Invocações']];
-  return pages.filter(([slug])=>slug!==current).map(([slug,label])=>pageLink(a,slug,label)).join('');
+  return pages.map(([slug,label])=>'<a class="pagelink" href="#'+(slug==='ficha'?slug:slug+'/'+encodeURIComponent(a.id))+'"'+
+    (slug===current?' aria-current="page"':'')+'>'+label+'</a>').join('');
 }
 const fmt=v=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2});
 function inventory(a){
