@@ -10,6 +10,8 @@ function statusLabel(label){
   $('#syncstatus')?.replaceChildren(label);
   const badge=document.querySelector('.saved');
   if(badge)badge.textContent=label;
+  const noteStatus=$('#notebook-root [data-note-sync]');
+  if(noteStatus)noteStatus.textContent=label;
 }
 function showAccount(){
   $('#accountbar').innerHTML='<span id="syncstatus"></span>'+

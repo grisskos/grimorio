@@ -97,7 +97,9 @@ function skillRows(a,editing=skillTrainingFor===a.id,progress=editing?skillProgr
 function skillsPane(a){
   const editing=skillTrainingFor===a.id,p=skillProgress(a);
   return '<div class="session-skills tests-ui'+(editing?' distributing':'')+'">'+savesBlock(a,editing)+
-    '<section class="session-tests" aria-labelledby="skill-heading"><div class="test-heading"><h2 id="skill-heading">Perícias</h2></div>'+
+    '<section class="session-tests" aria-labelledby="skill-heading"><div class="test-heading"><h2 id="skill-heading">Perícias</h2>'+
+    '<label class="skill-advantage" title="Usar o maior de dois d20 no próximo teste de perícia. Vantagem e desvantagem se anulam.">'+
+    '<input type="checkbox" id="skill-advantage"'+(advMode==='vantagem'?' checked':'')+'> Vantagem <span>2d20</span></label></div>'+
     trainingMeters(p.used,p.total,p.masteryUsed,p.masteryNeed)+(editing?skillTrainingGuide(a,p):'')+
     '<div class="skill-filters"><label class="skill-search">'+icon('search')+'<span class="sr-only">Buscar perícia ou atributo</span><input type="search" id="skillsearch" value="'+esc(search)+'" placeholder="Buscar perícia ou atributo"></label>'+
     '<div class="skill-filter-choices" role="group" aria-label="Filtrar perícias">'+Object.entries(skillFilters).map(([key,label])=>

@@ -22,6 +22,7 @@ function damageTypeDetails(a,id){
   return id.startsWith('hb-')?{id,name:'Tipo de outra campanha',unavailable:true}:{id,name:id};
 }
 function damageTypeLabel(a,id){return damageTypeDetails(a,id)?.name||''}
+const damageTypeUsable=(a,id)=>!damageTypeDetails(a,id)?.unavailable;
 function damageTypeChoices(a,current='',official=Equip.allDamageTypes){
   const choices=[...official.map(name=>[name,name]),...(mechanicsEnabled(a,'damageTypes')?campaignDamageTypes(a).filter(x=>!x.archived).map(x=>[x.id,x.name+' · Homebrew']):[])];
   if(current&&!choices.some(([id])=>id===current)){
@@ -36,7 +37,7 @@ function damageTypeField(a,current=''){
 }
 function damageMark(a,id){
   const ref=damageTypeDetails(a,id);
-  return ref?{id:ref.id,name:ref.name,...(ref.color?{color:ref.color,icon:ref.icon}:{})}:undefined;
+  return ref&&!ref.unavailable?{id:ref.id,name:ref.name,...(ref.color?{color:ref.color,icon:ref.icon}:{})}:undefined;
 }
 function damageBadge(mark){
   if(!mark?.name)return '';

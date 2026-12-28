@@ -32,7 +32,9 @@ function loadPanel(a){
       '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
     bookDisclosure('Regra de carga','<p class="sectionhint">A capacidade normal é 8 + 2 × modificador de Força. O máximo é o dobro. Acima da capacidade normal, a CA cai em 5 e o deslocamento diminui 4,5 m (p. 129).</p>')+'</section>';
 }
-const domainAllowed=a=>!Rules.isRestricted(a)&&Number(a?.level)>=8&&techList(a).length>0;
+const domainStages=['incomplete','complete','barrierless'];
+const domainStage=x=>domainStages.includes(x?.stage)?x.stage:'incomplete';
+const domainAllowed=a=>techList(a).length>0&&domainStages.some(stage=>techniqueUnlock(a,stage).allowed);
 const domainEffectLimit=4;
 const domainGuaranteed=domain=>domain.guaranteed??{description:domain.effect||''};
 const domainFieldIcons={cost:'bolt',area:'layers',duration:'clock'};
@@ -57,15 +59,15 @@ function domainDetails(domain){
       (guaranteed.description?'<p class="domain-prose">'+esc(guaranteed.description)+'</p>':'')+'</section>':'');
 }
 function domainPanel(a){
-  if(!domainAllowed(a))return '';
   const all=a.domains||[],x=all[0];
   if(!x)return '';
+  const stage=domainStage(x),access=techniqueUnlock(a,stage);
   const archive=all.length>1?bookDisclosure('Registros anteriores ('+(all.length-1)+')',
     all.slice(1).map(y=>bookDisclosure(y.name||'Expansão sem nome','<div class="domain-content">'+domainDetails(y)+'</div>')).join(''),'domain-archive'):'';
   return '<article class="panel domain-card" data-book-kind="domain"'+bookColorStyle('domain',x)+'><div class="skill-book-banner">'+
     (bookCoverArt(x)||domainGeometry)+'<div class="skill-book-mark">'+bookSymbol('domain',x)+'</div><div class="skill-book-identity"><p class="skill-book-label">Expansão de domínio</p><h2>'+esc(x.name||'Expansão sem nome')+'</h2></div>'+
-    button('domainedit',icon('edit')+'Editar expansão','skill-book-quiet')+'</div>'+
-    '<div class="domain-content">'+domainDetails(x)+archive+'</div></article>';
+    (domainAllowed(a)?button('domainedit',icon('edit')+'Editar expansão','skill-book-quiet'):'')+'</div>'+
+    '<div class="domain-content"><p class="sectionhint">'+esc(techniqueUnlocks[stage].label)+' · '+esc(access.message)+'</p>'+domainDetails(x)+archive+'</div></article>';
 }
 function domainEffectFields(prefix,effect={}){
   return field('Nome',prefix+'Name',effect.name||'','text','maxlength="100"')+
@@ -75,6 +77,9 @@ function domainForm(a){
   if(!domainAllowed(a))return;
   const x=a.domains?.[0]||{};
   openModal(x.name?'Editar expansão':'Adicionar expansão','<form class="form domain-editor" id="domainform">'+
+    '<label>Estágio<select name="stage">'+domainStages.map(stage=>{
+      const access=techniqueUnlock(a,stage);return '<option value="'+stage+'"'+(stage===domainStage(x)?' selected':'')+(access.allowed?'':' disabled')+'>'+esc(techniqueUnlocks[stage].label+(access.allowed?'':' · bloqueado'))+'</option>';
+    }).join('')+'</select></label><p class="sectionhint">'+domainStages.map(stage=>esc(techniqueUnlocks[stage].label+' · '+techniqueUnlock(a,stage).message)).join('<br>')+'</p>'+
     field('Nome da expansão','name',x.name||'','text','maxlength="100" required')+
     '<div class="domain-editor-meta">'+sections['Expansão de domínio'].fields.map(([k,t])=>field(t,k,x[k]||'','text','maxlength="160"')).join('')+'</div>'+
     '<label>Descrição do domínio<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+
@@ -91,10 +96,12 @@ function domainForm(a){
 document.addEventListener('submit',e=>{
   const f=e.target;if(f.id!=='domainform')return;e.preventDefault();const a=c();if(!domainAllowed(a)||bookArtworkPending(f))return;
   const data=Object.fromEntries(new FormData(f)),value=k=>String(data[k]||'').trim();
+  const stage=value('stage')||domainStage(a.domains?.[0]);
   if(!value('name'))return;
+  if(!domainStages.includes(stage)||!techniqueUnlock(a,stage).allowed){notify('Escolha um estágio de expansão disponível.');return}
   const effect=prefix=>({name:value(prefix+'Name'),description:value(prefix+'Description')});
   const rows=a.domains||[],record={...rows[0],id:rows[0]?.id||uid(),name:value('name'),description:value('description'),
-    cost:value('cost'),area:value('area'),duration:value('duration'),
+    stage,cost:value('cost'),area:value('area'),duration:value('duration'),
     effects:Array.from({length:domainEffectLimit},(_,index)=>effect('effect'+index)),guaranteed:effect('guaranteed')};
   delete record.effect;
   bookStoreColor(record,data.themeColor,'domain');

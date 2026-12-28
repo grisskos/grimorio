@@ -176,6 +176,7 @@
     if (a.attrAny && !a.attrAny.some(([k,v])=>score(k)>=v)) unmet.push(a.attrAny.map(([k])=>attrs[k]).join(' ou ')+' '+a.attrAny[0][1]);
     for (const s of [...(a.skills||[]),...(a.skill?[a.skill]:[])]) if (!craftRank(c,s)) unmet.push('Treinado em '+s);
     for (const s of a.masters||[]) if (craftRank(c,s)<2) unmet.push('Mestre em '+s);
+    if (a.id==='tecnica-maxima'&&typeof spellAccess==='function'&&spellAccess(c)<4) unmet.push('Capacidade de conjurar feitiços de nível 4');
     if (a.skillAny && !a.skillAny.some(s=>craftRank(c,s))) unmet.push('Treinado em '+a.skillAny.join(' ou '));
     // Regra da casa "sem níveis de aptidão": os requisitos de nível de aptidão deixam de valer.
     if (!(typeof house==='function'?house(c,'noAptLevels'):c.house?.noAptLevels))

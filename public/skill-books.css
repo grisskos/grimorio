@@ -80,6 +80,9 @@ html[data-theme=dark] .skill-book-card{--card-accent:color-mix(in srgb,var(--car
 .skill-book-variants>summary{padding:4px 2px;color:var(--ink-2);font-size:.91rem;overflow-wrap:anywhere}
 .skill-book-variants:not([open])>summary .skill-book-expand{border-color:var(--line)}
 .skill-book-tab{--book-tab-ink:color-mix(in srgb,var(--book-color) 45%,var(--ink))}
+#tech-tablist{max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-block:3px}
+#tech-tablist .techtab{flex:none;max-width:min(300px,90%);white-space:nowrap}
+#tech-tablist .techtab span{overflow:hidden;text-overflow:ellipsis}
 .techtab.skill-book-tab>.ico,.techtab.skill-book-tab[aria-selected=true]>.ico{color:var(--book-tab-ink)}
 .techtab.skill-book-tab[aria-selected=true],html[data-theme=dark] .techtab.skill-book-tab[aria-selected=true]{color:var(--ink);background:color-mix(in srgb,var(--book-color) 15%,var(--white));border-color:color-mix(in srgb,var(--book-color) 45%,var(--line));box-shadow:inset 0 -2px var(--book-tab-ink)}
 .techtab.skill-book-tab[aria-selected=true]>small{background:var(--paper-3);color:var(--ink-2)}

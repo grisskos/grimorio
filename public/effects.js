@@ -80,17 +80,20 @@ function statusLine(a,type,r){
 }
 // Rolagens de teste (d20) com os efeitos da alma.
 // Vantagem e desvantagem (Livro de Regras, p. 282): um dado a mais, fica o maior ou o menor; não acumulam e se anulam.
-function d20Test(a,random=rnd){
-  const s=soulState(a),adv=advMode==='vantagem',dis=advMode==='desvantagem'||s.disadvantage;
-  if(adv&&dis){const f=random(20);return {face:f,penalty:s.penalty,expr:'1d20 ['+f+'] (vantagem e desvantagem se anulam)'}}
-  if(adv||dis){const f1=random(20),f2=random(20),face=adv?Math.max(f1,f2):Math.min(f1,f2);return {face,penalty:s.penalty,expr:'2d20 com '+(adv?'vantagem':'desvantagem')+' ['+f1+', '+f2+']'}}
-  const f=random(20);return {face:f,penalty:s.penalty,expr:'1d20 ['+f+']'};
+function d20Test(a,random=rnd,advantage=advMode==='vantagem'){
+  const s=soulState(a);
+  return rollTestDie(random,advantage,advMode==='desvantagem'||s.disadvantage,s.penalty);
 }
-function testRollResult(a,name,bonus){
-  const t=d20Test(a);
+function rollTestDie(random,adv,dis,penalty=0){
+  if(adv&&dis){const f=random(20);return {face:f,penalty,expr:'1d20 ['+f+'] (vantagem e desvantagem se anulam)'}}
+  if(adv||dis){const f1=random(20),f2=random(20),face=adv?Math.max(f1,f2):Math.min(f1,f2);return {face,penalty,expr:'2d20 com '+(adv?'vantagem':'desvantagem')+' ['+f1+', '+f2+']'}}
+  const f=random(20);return {face:f,penalty,expr:'1d20 ['+f+']'};
+}
+function testRollResult(a,name,bonus,advantage){
+  const t=d20Test(a,rnd,advantage);
   return {name,total:t.face+bonus-t.penalty,expr:t.expr+' '+sign(bonus)+(t.penalty?' −'+t.penalty+' alma':''),face:t.face,sides:20};
 }
-function rollTest(name,bonus){recordRoll(testRollResult(c(),name,bonus))}
+function rollTest(name,bonus,advantage){recordRoll(testRollResult(c(),name,bonus,advantage))}
 function testShown(a,bonus){const p=soulState(a).penalty;return bonus-p}
 // Uniforme e escudo equipados.
 function wornGear(a){const g=(a.gear||[]).filter(x=>x.carried!==false&&x.equipped);return {uniform:g.find(x=>x.type==='armadura'),shield:g.find(x=>x.type==='escudo')}}

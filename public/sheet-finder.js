@@ -14,6 +14,7 @@ const sheetPins=a=>Array.isArray(a.sheetPins)?a.sheetPins:[];
 
 function sheetEntryIndex(a,keys){
   const requested=keys&&new Set(keys),kinds=requested&&new Set(keys.map(key=>key.split(':',1)[0])),index=new Map();
+  let soul;
   function add(kind,rows,details=()=>({})){
     if(kinds&&!kinds.has(kind))return;
     const type=sheetEntryTypes[kind];
@@ -29,12 +30,13 @@ function sheetEntryIndex(a,keys){
     }
   }
   add('attack',()=>a.attacks||[],x=>({roll:x.attack?['strike','a:'+x.id,'Rolar acerto',x.attack.peCost]:null}));
-  add('heal',()=>a.heals||[],x=>({roll:['healingroll',x.id,'Rolar cura',x.peCost]}));
+  add('heal',()=>a.heals||[],x=>({roll:['healingroll',x.id,x.temporary?'Rolar PV temporários':'Rolar cura',x.peCost]}));
   if(!Rules.isRestricted(a))add('spell',()=>techList(a).flatMap(t=>techniqueSpells(t).map(entry=>({...entry,technique:t})))
     .filter(x=>x.kind!=='maximum'||!maximumAccessError(a)),({spell,kind,base,technique})=>({id:spell.id,name:spell.name,
       description:spell.description,technique:technique.id,meta:[technique.name,kind==='variant'?'Variante de '+base.name:
         kind==='passive'?'Passivo':kind==='maximum'?'Técnica Máxima':'Nível '+spellLevel(spell.level)].filter(Boolean).join(' · '),
-      roll:spell.attack&&kind!=='passive'?['strike','s:'+spell.id,'Rolar acerto']:null}));
+      roll:kind==='passive'?null:spell.attack?['strike','s:'+spell.id,'Rolar acerto']:
+        spell.tempHeal?['spelltempheal',spell.id,'Rolar PV temporários',spellHealingCost(a,spell,kind,base,soul??=soulState(a))]:null}));
   add('ability',()=>known(a),x=>({id:choiceKey(x),meta:x.className||x.category}));
   add('gear',()=>a.gear||[],x=>({meta:gearTypeInfo(typeOf(x))[1],aliases:x.effect,
     roll:typeOf(x)==='arma'&&x.carried!==false&&x.showAttack!==false?['wstrike',x.id,'Rolar acerto',x.peCost]:null}));

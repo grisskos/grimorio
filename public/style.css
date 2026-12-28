@@ -514,6 +514,21 @@ input[type=checkbox]{accent-color:var(--blood);width:16px;height:16px}
 .attackrow{border-top:1px solid var(--line-2);padding:12px 0}
 .attackrow h3{font-size:19px;font-weight:600}
 .attackrow .entryactions{margin-top:8px}
+.hit-control{display:inline-flex;max-width:100%;align-items:stretch}
+.hit-control .btn{border-radius:var(--r-ctl) 0 0 var(--r-ctl);padding-inline:10px}
+.hit-control label{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--line);border-left:0;border-radius:0 var(--r-ctl) var(--r-ctl) 0;background:var(--paper-2);color:var(--ink-2);font-size:13px;font-weight:600;cursor:pointer;user-select:none}
+.hit-control label:hover{background:var(--paper-3);color:var(--ink)}
+.hit-control input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--jade);cursor:pointer}
+.hit-control label:has(:checked){color:var(--jade);background:var(--jade-l);border-color:var(--jade-line)}
+.hit-control label:has(:focus-visible){outline:2px solid var(--jade);outline-offset:2px}
+@media(max-width:520px){
+  .sheet-attack .hit-control{flex-basis:100%}
+  .sheet-attack .hit-control .btn,.sheet-attack .entryactions:has(.hit-control)>button{flex:1}
+  .sheet-attack .hit-control label{justify-content:center;flex:1}
+}
+@media(max-width:360px){
+  .sheet-attack .hit-control label{flex:none}
+}
 .attackrow small,.formula,.dice-result{overflow-wrap:anywhere}
 .attackfields input{width:100%}
 .attackfields input[type=checkbox]{width:16px}

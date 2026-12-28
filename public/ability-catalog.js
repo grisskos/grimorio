@@ -21,7 +21,7 @@ function catalogCard(a,x,from='catalog',req=Rules.requirements(a,x)){
   const full=bookFull(x),managing=from==='manage',tone=abilityTone(x);
   const source=x.page?(x.src?x.src+', ':'')+'p. '+x.page:'';
   const learn=!managing&&!req.length?button('learn','Adicionar à ficha','btn catalog-learn',x.id):'';
-  const description=full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>';
+  const description=(full?'<div class="booktext">'+esc(full)+'</div>':'<p>'+esc(x.description)+'</p>')+bookNotice(x);
   const requirements=(x.pre&&!full?'<small>Pré-requisito: '+esc(x.pre)+'</small>':'')+
     (req.length?'<small class="unmet">Falta: '+esc(req.join(', '))+'</small>':'');
   if(a.custom.includes(x)){

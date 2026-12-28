@@ -34,6 +34,7 @@ function currentDefenses(a,r){
   if(r.shieldRd&&equipped.shield?.id)duplicate.add(equipped.shield.id);
   if(r.armorRd&&equipped.uniform?.id)duplicate.add(equipped.uniform.id);
   return [...(a.defenses||[]).filter(d=>defenseSourceState(a,d)),...buffList(a).flatMap(b=>b.defenses||[])].filter(d=>
+    (!d.types.length||d.types.some(type=>damageTypeUsable(a,type)))&&
     !(d.kind==='rd'&&duplicate.has(d.source.slice(d.source.indexOf(':')+1)))&&
     !(r.fragile&&['rd','resist'].includes(d.kind)));
 }
@@ -107,6 +108,7 @@ function damageResolution(parts,{general,defenses,settings={},penetration=0,igno
   return {total,lines};
 }
 function previewTypedDamage(a,parts,options,plan=[]){
+  if(parts.some(part=>!damageTypeUsable(a,part.type)))throw Error('O tipo de dano selecionado não está disponível nesta campanha.');
   const r=liveResources(a),standard=officialTypedRD(a,r),result=damageResolution(parts,{
     general:standard.general,defenses:[...standard.typed,...currentDefenses(a,r),
       ...plan.filter(e=>!(r.fragile&&['rd','resist'].includes(e.op))).map(mechanicalDefense)],settings:mechanicsCatalog(a)?.damage,...options

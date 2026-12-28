@@ -366,6 +366,7 @@ function gmStatus(t){
   const el=$(gmEdit.inlineRelations?'#gmrelationshipstatus':'#gmeditbar .gmeditstatus');
   if(el)el.textContent=t;
   const badge=document.querySelector('.saved');if(badge)badge.textContent=t;
+  const noteStatus=$('#notebook-root [data-note-sync]');if(noteStatus)noteStatus.textContent=t;
 }
 async function gmOpenSheet(key,inlineRelations=false){
   if(gmEdit?.inlineRelations){

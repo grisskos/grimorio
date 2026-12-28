@@ -13,7 +13,7 @@ const mechanicalAvailableOps={
 };
 const mechanicalBuffTargets=['defense','rd','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd'];
 const mechanicalLimitKey=(ability,id)=>'mec:'+ability+':'+id;
-const mechanicalCondition=(a,e,types)=> (!e.conditionType||types.includes(e.conditionType))&&
+const mechanicalCondition=(a,e,types)=> damageTypeUsable(a,e.type)&&damageTypeUsable(a,e.conditionType)&&(!e.conditionType||types.includes(e.conditionType))&&
   (!e.hpLimit||resCurrent(a,'pv')*100<=liveResources(a).pv*e.hpLimit);
 const mechanicalOptions=(trigger,value)=>optionList(mechanicalAvailableOps[trigger].map(op=>[op,mechanicalOps[op]]),value);
 const mechanicalValue=(row,name)=>row.querySelector('[data-effect-field="'+name+'"]');
@@ -168,7 +168,8 @@ function mechanicalBuffAvailable(a,b){
   if(!mechanicsEnabled(a,'effects')||core!==activeCoreId(a))return false;
   const x=a.custom?.find(row=>row.id===ability);
   return !!x&&a.abilities.includes(x.id)&&Rules.eligible(a,x)&&
-    x.mechanicalEffects?.some(e=>e.id===id&&e.trigger==='activate');
+    x.mechanicalEffects?.some(e=>e.id===id&&e.trigger==='activate'&&damageTypeUsable(a,e.type)&&damageTypeUsable(a,e.conditionType)&&
+      (!['resist','immune'].includes(e.op)&&!(e.op==='rd'&&e.type)||mechanicsEnabled(a,'defenses')));
 }
 function mechanicalDefense(effect){
   return {id:effect.id,name:effect.name,kind:effect.op,value:effect.op==='immune'?100:effect.value,

@@ -51,7 +51,7 @@ function paintMasterAttacks(){
     const damage=[cfg.baseDice,cfg.damageMods,cfg.extraDice].filter(Boolean).map((value,i)=>
       i&&!/^[+−-]/.test(value)?'+ '+value:value).join(' ');
     return '<article class="gm-attack"><h3>'+esc(x.name)+'</h3><p>'+esc(cfg.manualHit||'1d20')+' · '+esc(damage)+'</p><div class="entryactions">'+
-      button('gm-attack-hit','Rolar acerto','btn small',x.id)+button('gm-attack-damage','Rolar dano','add small',x.id)+
+      hitControl('gm-attack-hit',x.id,x.name,'Rolar acerto',cfg,'btn small')+button('gm-attack-damage','Rolar dano','add small',x.id)+
       button('gm-attack-critical','Dano crítico','btn small',x.id)+button('gm-attack-edit','Editar','btn small',x.id)+
       button('gm-attack-remove','Remover','btn small quiet',x.id)+'</div></article>';
   }).join(''):'<p class="empty">Cadastre os ataques dos adversários para usar durante o combate.</p>';
@@ -108,7 +108,12 @@ document.addEventListener('click',event=>{
     if(saveMasterAttacks(attacks.filter(entry=>entry.id!==id))){dialog.close();paintMasterAttacks()}
     return;
   }
-  try{recordMasterRoll(attackRoll(masterAttackCampaign(),x,false,act!=='gm-attack-hit',rnd,act==='gm-attack-critical'))}
+  try{
+    const hit=act==='gm-attack-hit';
+    const check=hit&&hitAdvantageCheckbox(element);
+    recordMasterRoll(resolveAttackRoll(masterAttackCampaign(),x,{damage:!hit,critical:act==='gm-attack-critical',advantage:check?.checked}));
+    if(check)check.checked=check.defaultChecked;
+  }
   catch(error){notify(error.message)}
 });
 document.addEventListener('input',event=>{

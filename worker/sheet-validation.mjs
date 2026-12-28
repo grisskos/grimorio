@@ -1,4 +1,5 @@
 import {validGearImage} from './gear-images.mjs';
+import {validNotebook} from './notebook-schema.mjs';
 import {validArtifact, validGearModes, validGearMods} from './artifacts.mjs';
 import {validBurst,validDamageMark,validDamageRef,validDefenses,validMechanicalEffects,validMechanicalBuff,validIgnoredDefenses} from './mechanics.mjs';
 const idPattern = /^[a-z0-9-]{1,64}$/i;
@@ -33,15 +34,17 @@ const healingOverflow=value=>isRecord(value)&&Number.isInteger(value.percent)&&v
   (['down','up'].includes(value.round)||value.round==null&&value.percent===100);
 const attack = fields({attr:string, damageAttr:string, hit:string, damage:string, effect:string, effectDice:string, reroll:number,
   baseDice:string, damageMods:string, extraDice:string, manual:value=>typeof value==='boolean', manualHit:string, manualCrit:string, peCost:rollCost,damageType:validDamageRef});
-const spellData = fields({...entry, level:number, attack, favorite:value=>typeof value==='boolean'});
+const tempHeal=value=>isRecord(value)&&textUpTo(160)(value.formula)&&!!value.formula.trim()&&
+  ['','FOR','DES','CON','INT','SAB','PRE'].includes(value.attr);
+const spellData = fields({...entry, level:number, attack, tempHeal, favorite:value=>typeof value==='boolean'});
 const validSpellLevel=value=>number(value)&&Number.isInteger(Number(value))&&Number(value)>=0&&Number(value)<=5;
 const activeSpell = value => spellData(value)&&value.kind!=='passive'&&value.variants==null;
 const spell = value => spellData(value)&&
-  (value.kind!=='passive'||(value.attack==null&&value.variants==null&&validSpellLevel(value.level)))&&
+  (value.kind!=='passive'||(value.attack==null&&value.tempHeal==null&&value.variants==null&&validSpellLevel(value.level)))&&
   (value.variants==null||list(variant=>activeSpell(variant)&&string(variant.id)&&idPattern.test(variant.id)&&
     validSpellLevel(variant.level)&&Number(variant.level)>(validSpellLevel(value.level)?Number(value.level):1))(value.variants));
 const domainEffect=fields({name:string,description:string});
-const domain=fields({...entry, ...bookArt,themeColor, guaranteed:domainEffect,
+const domain=fields({...entry, ...bookArt,themeColor, stage:value=>['incomplete','complete','barrierless'].includes(value),guaranteed:domainEffect,
   effects:value=>Array.isArray(value)&&value.length<=4&&value.every(domainEffect)});
 const martialTechnique = fields({...entry, level:number, effects:strings, conditions:mapping(string), attack,
   favorite:value=>typeof value==='boolean',bookCategory:value=>['ofensiva','defensiva','mobilidade','reacao','controle','postura'].includes(value)});
@@ -185,6 +188,7 @@ function uniqueArtifactIds(gear){
 }
 const sheetFields = fields({
   level:number, kind:string, origin:string, className:string, notes:string, clan:string, technique:string,
+  notebook:validNotebook,
   registry:value=>registryPublicShape(value)&&Object.keys(value).every(key=>Object.hasOwn(registryPublicFields,key)),
   sheetPins:value=>strings(value)&&value.length<=8&&new Set(value).size===value.length&&
     value.every(key=>/^(attack|heal|spell|ability|gear|buff|skill):[^\x00-\x1f\x7f]{1,160}$/u.test(key)),
@@ -208,7 +212,7 @@ const sheetFields = fields({
   gear:gear=>validGear(gear)&&uniqueArtifactIds(gear),
   spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
     maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),
-  domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost,overflow:healingOverflow})),
+  domains:list(domain), attacks:list(fields({...entry, attack})), heals:list(fields({...entry, formula:string, attr:string, peCost:rollCost,temporary:value=>typeof value==='boolean',overflow:healingOverflow})),
   buffs:list(value=>buffDefinition(value)&&(value.roundsLeft==null||value.active===true&&roundCount(value.rounds)&&value.roundsLeft<=value.rounds)),
   summons:list(summon),
   martial:martialStyle, martialStyles:list(martialStyle),

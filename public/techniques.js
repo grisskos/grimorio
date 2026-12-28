@@ -1,9 +1,9 @@
-﻿/* Técnicas amaldiçoadas (Livro de Regras, p. 197–199): cada personagem pode ter até 4 técnicas, cada uma com o próprio
+﻿/* Técnicas amaldiçoadas (Livro de Regras, p. 197–199): cadastro sem limite de técnicas, cada uma com o próprio
    Funcionamento Básico (parte narrativa e parte mecânica), atributo e feitiços.
    CD de técnica = 10 + metade do nível + modificador do atributo + treinamento (+ outros).
    Feitiços: 2 na criação, mais um em cada nível par e um extra nos níveis 10 e 20 (o Especialista em Técnica ganha um por nível).
    Acesso: níveis 0 e 1 até o 4º nível de personagem; um nível de feitiço a mais a cada aumento de treinamento. */
-const TECH_MAX=4,spellCosts=[0,2,5,8,12,20]; // Livro de Regras v2.5.2, p. 199.
+const spellCosts=[0,2,5,8,12,20]; // Livro de Regras v2.5.2, p. 199.
 let techTab=null,domainTabFor=null;
 // Fichas antigas tinham uma técnica só (a.technique e a.spells): viram a primeira aba.
 function techList(a){
@@ -22,7 +22,7 @@ function techniqueSpells(t){
 }
 function allSpells(a){
   if(Rules.isRestricted(a))return [];
-  return techList(a).flatMap(t=>techniqueSpells(t).map(({spell,kind,base})=>({...spell,kind,variantOf:base?.name,tech:t.name})));
+  return techList(a).flatMap(t=>techniqueSpells(t).map(({spell,kind,base})=>({...spell,kind,base,variantOf:base?.name,tech:t.name})));
 }
 function locateSpell(a,id){
   if(Rules.isRestricted(a))return null;
@@ -71,9 +71,7 @@ function spellLevel(value){
 const spellLevels=[0,1,2,3,4,5];
 const passiveSpellCost=level=>2*spellLevel(level);
 function maximumAccessError(a){
-  if((Number(a.level)||0)<18)return 'A Técnica Máxima é liberada a partir do nível 18.';
-  if(skillRank(a,'Feitiçaria')<2)return 'A Técnica Máxima exige maestria em Feitiçaria.';
-  return '';
+  const access=techniqueUnlock(a,'maximum');return access.allowed?'':access.message;
 }
 const maximumCooldown=a=>6-Math.floor(Rules.training(a.level)/2);
 function passiveSpellReduction(a){
@@ -104,8 +102,28 @@ function spellEntryPricing(a,kind,level,mark,base){
 function spellPricingHint({base,discounts}){
   return discounts.length?'Custo-base: '+base+' PE. Descontos: '+discounts.join(', ')+'.':'';
 }
-function spellActions(x,kind,allowVariant=false){
-  const rolls=x.attack&&kind!=='passive'?rollControls(x,true):'';
+function spellHealingCost(a,x,kind,base,soul=soulState(a)){
+  return spellEntryPricing(a,kind,x.level,x.signature,base).cost+soul.cost;
+}
+function spellTemporaryHealing(a,id){
+  const entry=locateSpell(a,id);
+  if(!entry?.spell.tempHeal||entry.kind==='passive')return null;
+  const {spell,kind,base}=entry;
+  if(kind==='maximum'){
+    const error=maximumAccessError(a);
+    if(error)throw Error(error);
+  }
+  return {...spell.tempHeal,name:spell.name,temporary:true,peCost:spellHealingCost(a,spell,kind,base)};
+}
+function spellRollControls(a,x,kind,base,soul){
+  if(kind==='passive')return '';
+  const attack=x.attack?rollControls(x,true):'';
+  if(!x.tempHeal)return attack;
+  const cost=spellHealingCost(a,x,kind,base,soul);
+  return attack+button('spelltempheal',pricedRollLabel(a,'Rolar PV temporários',cost),'add',x.id);
+}
+function spellActions(a,x,kind,base,soul,allowVariant=false){
+  const rolls=spellRollControls(a,x,kind,base,soul);
   const tools=button('spelledit',icon('edit')+'Editar','skill-book-quiet',x.id)+
     (kind==='active'||kind==='passive'?button('spellcopy','Duplicar','skill-book-quiet',x.id):'')+
     (allowVariant?button('spellvariant',icon('plus')+'Criar feitiço variante','skill-book-quiet',x.id):'')+
@@ -117,6 +135,7 @@ const spellExtraFields=[['area','Área de efeito'],['duration','Duração'],['re
 function spellDetails(x,passive,meta,hint){
   return bookFacts([...meta,...spellExtraFields.map(([key,label])=>[label,x[key]]),
     ['Dano',!passive&&x.attack?damagePreview(x.attack):''],
+    ['PV temporários',!passive&&x.tempHeal?healingFormula(x.tempHeal):''],
     ['Efeito adicional',!passive&&x.attack?.effect||'']])+
     (hint?'<p class="sectionhint">'+esc(hint)+'</p>':'')+
     (x.description?(passive?'<h4 class="skill-book-effect-title">Efeito permanente</h4>':'')+'<p class="skill-book-text">'+esc(x.description)+'</p>':'');
@@ -127,15 +146,15 @@ function spellRow(a,x,soul,kind='active',base=null,state=null){
   const passive=kind==='passive',displayCost=passive?(cost?'−'+cost:'0')+' PE':cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
   const meta=[[passive?'PE máximo':'Custo',displayCost],['Alcance',x.range],['Ação',x.action]];
   const variants=!base&&x.variants?.length,labels=[passive?displayCost+' máx.':displayCost,passive?'':x.action,
-    variants?variants+(variants===1?' variante':' variantes'):'',mark?'Marca Registrada':'',level>spellAccess(a)?'Acima do acesso':''];
+    !passive&&x.tempHeal?'Cura temporária':'',variants?variants+(variants===1?' variante':' variantes'):'',mark?'Marca Registrada':'',level>spellAccess(a)?'Acima do acesso':''];
   return bookCard({id:x.id,name:x.name,symbol:passive?'shield':base?'layers':'bolt',level:'Nível '+level,
     kind:passive?'Passivo':base?'Variante de '+base.name:'',tone:'level-'+level,labels,
     favorite:bookFavorite({record:x}),open:state?.open.has(x.id),
     attrs:sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'" data-name="'+esc(fold(x.name+(base?' '+base.name:'')))+'"',
-    detail:spellDetails(x,passive,meta,spellPricingHint(pricing))+spellActions(x,kind,kind==='active'&&level<5)});
+    detail:spellDetails(x,passive,meta,spellPricingHint(pricing))+spellActions(a,x,kind,base,soul,kind==='active'&&level<5)});
 }
 const domainTabKey=a=>a.id+'/'+(isMutant(a)?activeCoreId(a):'personagem');
-const hasDomainTab=a=>domainAllowed(a)&&Boolean(a.domains?.[0]);
+const hasDomainTab=a=>Boolean(a.domains?.[0])&&techList(a).length>0;
 function selectDomainTab(a){domainTabFor=domainTabKey(a)}
 function focusSelectedTechTab(){$('#tech-tablist [aria-selected="true"]')?.focus?.()}
 
@@ -149,7 +168,8 @@ function techTabs(a,showDomain){
   const addDomain=domainAllowed(a)&&!domain?button('domainedit',icon('plus')+'Adicionar expansão','add domain-add'):'';
   return '<div class="tech-nav skill-book-nav"><div class="techtabs" id="tech-tablist" role="tablist" aria-label="Técnicas e expansão de domínio">'+tabs+domain+'</div>'+
     '<div class="tech-nav-actions">'+
-    (list.length<TECH_MAX?button('technew',icon('plus')+'Nova técnica','techadd','','Adicionar técnica ('+list.length+' de '+TECH_MAX+')'):'<span class="techmax">Limite de '+TECH_MAX+' técnicas</span>')+addDomain+'</div></div>';
+    button('technew',icon('plus')+'Nova técnica','techadd')+addDomain+'</div></div>'+
+    (list.length&&!domain&&!addDomain?'<p class="sectionhint">'+esc(techniqueUnlock(a,'incomplete').message)+'</p>':'');
 }
 function techHeader(a,t,n,{showDomain=false,actions=''}={}){
   const exp=spellsExpected(a),total=techList(a).reduce((sum,t)=>sum+(t.spells?.length||0),0),acc=spellAccess(a);
@@ -165,14 +185,14 @@ function techHeader(a,t,n,{showDomain=false,actions=''}={}){
 function maximumSpellPanel(a,t,soul){
   const x=t.maximumSpell,locked=maximumAccessError(a);
   if(locked||!x)return '<section class="skill-book-special skill-book-maximum skill-book-special-empty"><div>'+icon('orbit')+
-    '<h3>Técnica Máxima</h3></div>'+(locked?'<p>'+esc(locked)+'</p>':button('spellmaximum',icon('plus')+'Adicionar técnica máxima','skill-book-quiet'))+'</section>';
+    '<h3>Técnica Máxima</h3></div>'+(locked?'<p>'+esc(locked)+'</p>'+(x?bookDisclosure(x.name||'Registro salvo','<p class="sectionhint">'+esc(x.description||'')+'</p>'):''):button('spellmaximum',icon('plus')+'Adicionar técnica máxima','skill-book-quiet')+'<p class="sectionhint">'+esc(techniqueUnlock(a,'maximum').message)+'</p>')+'</section>';
   const cost=spellEntryPricing(a,'maximum').cost,displayCost=cost+(soul.cost?' + '+soul.cost+' alma = '+(cost+soul.cost):'')+' PE';
   const stats=[['Custo',displayCost],['Recarga',maximumCooldown(a)+' rodadas'],['Alcance',x.range],['Ação',x.action]];
   return '<section class="skill-book-special skill-book-maximum"'+bookColorStyle('maximum',x)+'>'+bookFavorite({record:x},'spellfavorite')+
     '<details class="maximum-card entryrow skill-book-disclosure" data-book-special="'+esc(x.id)+'"'+sheetEntryAttr('spell',x.id)+' data-spell-id="'+esc(x.id)+'"><summary class="skill-book-banner">'+
     bookCoverArt(x)+'<span class="skill-book-mark">'+bookSymbol('maximum',x)+'</span><span class="skill-book-identity"><span class="skill-book-label">Técnica Máxima</span><strong>'+esc(x.name)+'</strong>'+
     '<span class="skill-book-special-cost">'+esc(displayCost)+'</span>'+(x.description?'<span class="skill-book-teaser">'+esc(x.description)+'</span>':'')+'</span>'+bookExpandMark()+'</summary>'+
-    '<div class="skill-book-card-body">'+spellDetails(x,false,stats,'')+spellActions(x,'maximum')+'</div></details></section>';
+    '<div class="skill-book-card-body"><p class="sectionhint">'+esc(techniqueUnlock(a,'maximum').message)+'</p>'+spellDetails(x,false,stats,'')+spellActions(a,x,'maximum',null,soul)+'</div></details></section>';
 }
 function spellLibrary(a,t,soul){
   const entries=techniqueSpells(t).filter(entry=>entry.kind!=='maximum').map(({spell,kind,base})=>({record:spell,category:kind,base,
@@ -190,7 +210,7 @@ function renderTechniquePage(a){
   if(!t){
     const text=a.origin==='Sem Técnica'?'Sem Técnica: no 4º nível, o Novo Estilo da Sombra vale como técnica (p. 38). Se a sua mesa permitir, crie mesmo assim.':
       'Crie a técnica do personagem: o Funcionamento Básico vem primeiro e define os feitiços (p. 197).';
-    $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('bolt')+'<p>'+text+' Cada personagem pode ter até '+TECH_MAX+' técnicas.</p>'+button('technew',icon('plus')+'Criar técnica','add')+'</section>';
+    $('#main').innerHTML=intro+'<section class="panel pad emptystate">'+icon('bolt')+'<p>'+text+'</p>'+button('technew',icon('plus')+'Criar técnica','add')+'</section>';
     return;
   }
   const showDomain=hasDomainTab(a)&&domainTabFor===domainTabKey(a);
@@ -216,6 +236,11 @@ function techniqueForm(a,t){
     '<p class="sectionhint">Os feitiços seguem o funcionamento básico (p. 197). Benefícios devem ser simples e combinar com a técnica. Limitações podem fortalecê-los (p. 198).</p>'+
     bookColorEditor('technique',t)+bookArtworkEditor('technique',t)+
     '<div class="entryactions"><button class="add">Salvar técnica</button>'+(t?button('techremove',icon('trash')+'Remover técnica','skill-book-quiet',t.id):'')+'</div></form>');
+}
+function spellHealingEditor(x){
+  return '<label class="carrycheck"><input type="checkbox" name="enableTempHeal"'+(x.tempHeal?' checked':'')+'> Cura temporária · somente PV temporários</label>'+
+    '<fieldset class="form" data-temp-heal'+(x.tempHeal?'':' hidden disabled')+'><legend>Cura temporária</legend>'+
+    '<p class="sectionhint">'+tempHealingHint+' A rolagem desconta o custo do feitiço em PE.</p>'+healingFields(x.tempHeal||{})+'</fieldset>';
 }
 function spellForm(id,requestedKind='active'){
   const a=c(),found=id?locateSpell(a,id):null;
@@ -243,7 +268,7 @@ function spellForm(id,requestedKind='active'){
     '<label>Descrição e efeitos<textarea name="description" maxlength="6000">'+esc(x.description||'')+'</textarea></label>'+
     bookDisclosure('Outros detalhes','<div class="fgrid">'+spellExtraFields.map(([key,label])=>field(label,key,x[key]||'','text','maxlength="160"')).join('')+'</div>')+
     (maximum?bookColorEditor('maximum',x)+bookArtworkEditor('maximum',x):'')+
-    (passive?'':spellRollEditor(a,x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
+    (passive?'':spellRollEditor(a,x)+spellHealingEditor(x))+'<p class="spell-form-error" role="alert"></p><button class="add">Salvar</button></form>');
   const f=$('#spellform');if(!passive&&!x.attack)f.elements.attackAttr.value=techAttr(a,t);
 }
 function techSave(){reconcile(c());save()}
@@ -262,10 +287,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
   if(act==='techtab'){techTab=v;domainTabFor=null;render();focusSelectedTechTab()}
   if(act==='techdomain'&&a&&hasDomainTab(a)){selectDomainTab(a);render();focusSelectedTechTab()}
-  if(act==='technew'&&a&&!Rules.isRestricted(a)){
-    if(techList(a).length>=TECH_MAX){notify('Cada personagem pode ter até '+TECH_MAX+' técnicas.');return}
-    techniqueForm(a);
-  }
+  if(act==='technew'&&a&&!Rules.isRestricted(a))techniqueForm(a);
   if(act==='techedit'&&a&&!Rules.isRestricted(a)){
     const t=techList(a).find(x=>x.id===v);if(t)techniqueForm(a,t);
   }
@@ -309,7 +331,7 @@ document.addEventListener('submit',e=>{
     e.preventDefault();const a=c(),f=e.target;if(!a||Rules.isRestricted(a)||bookArtworkPending(f))return;
     const d=Object.fromEntries(new FormData(f)),list=techList(a),old=list.find(t=>t.id===f.dataset.id);
     const name=String(d.name||'').trim().slice(0,80);
-    if(!name||!Object.hasOwn(Rules.attrs,d.attr)||(f.dataset.id&&!old)||(!old&&list.length>=TECH_MAX))return;
+    if(!name||!Object.hasOwn(Rules.attrs,d.attr)||(f.dataset.id&&!old))return;
     const entry={name,attr:d.attr,basics:String(d.basics||'').trim().slice(0,8000)};
     const t=old||{id:uid(),spells:[]};Object.assign(t,entry);if(!old)list.push(t);
     bookStoreColor(t,d.themeColor,'technique');
@@ -343,6 +365,10 @@ document.addEventListener('submit',e=>{
   if(kind!=='maximum')entry.level=level;
   if(kind==='passive')entry.kind='passive';
   else{
+    if(d.enableTempHeal){
+      try{entry.tempHeal=readHealingFields(d)}catch(err){fail(err.message);return}
+      if(entry.tempHeal.formula.length>160){fail('Use até 160 caracteres na fórmula de cura.');return}
+    }else if(old?.tempHeal)entry.tempHeal=null;
     try{entry.attack=f.elements.enableAttack?.checked?formAttack(f,true):null}catch(err){f.querySelector('.attackerror').textContent=err.message;return}
     if(kind==='active')entry.signature=a.origin==='Inato'&&!!f.elements.signature?.checked;
     entry.cost=spellEntryPricing(a,kind,level,entry.signature,base).cost;

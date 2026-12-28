@@ -11,6 +11,7 @@ import {validBurst,validDamageMark,validIgnoredDefenses} from './mechanics.mjs';
 import {tracksArtifactIntegrity, validArtifactTransition} from './artifacts.mjs';
 import {readPrivateRegistry, savePrivateRegistry} from './registry.mjs';
 import {tableRolls} from './table-rolls.mjs';
+import {tableNotebook} from './notebook.mjs';
 import {announceCampaigns,announceMesasRevision,announceSheet,combatPublisher,combatRealtimeEnabled,owlbearRealtimeEnabled,sheetRealtimeEnabled,tableRollPublisher} from './realtime.mjs';
 
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
@@ -99,6 +100,15 @@ export default {async fetch(request,env,ctx){
   }
   const prefix='escudo/'+encodeURIComponent(user)+'/';
   const sameOrigin=()=>request.headers.get('origin')===url.origin&&request.headers.get('X-Grimorio-Account')===user;
+  if(path==='/api/notebook'||path==='/api/master/notebook'){
+    const master=path==='/api/master/notebook';if(master&&!gm)return reply({},403);
+    if(!['GET','POST'].includes(request.method))return reply({},405);
+    const context={master,actor:user,prefix,table:url.searchParams.get('table'),sheet:url.searchParams.get('id')};
+    if(request.method==='GET')return reply(...await tableNotebook(env.BUCKET,context));
+    if(!sameOrigin())return reply({},403);
+    const [data,fail]=await readJson(request);if(fail)return fail;
+    return reply(...await tableNotebook(env.BUCKET,context,data));
+  }
   if(path==='/api/gear-images'){
     if(!['GET','PUT'].includes(request.method))return reply({},405);
     const id=url.searchParams.get('id'),target=url.searchParams.get('key');

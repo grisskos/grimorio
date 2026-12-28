@@ -18,6 +18,12 @@ html[data-theme=dark] :is(.tests-ui,.skill-breakdown){--test-mix:82%}
 .tests-ui{container-type:inline-size;gap:13px}
 .tests-ui .test-heading{align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .tests-ui .test-heading h2{line-height:1.2}
+.skill-advantage{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 8px;border:1px solid var(--test-edge);border-radius:var(--r-ctl);font-size:.82rem;font-weight:600;cursor:pointer;color:var(--ink-2)}
+.skill-advantage input[type=checkbox]{margin:0;cursor:pointer;accent-color:var(--jade)}
+.skill-advantage span{font-size:.75rem}
+.skill-advantage:hover{background:var(--paper-2)}
+.skill-advantage:has(:checked){background:var(--jade-l);border-color:var(--jade-line);color:var(--jade)}
+.skill-advantage:focus-within{outline:2px solid var(--jade);outline-offset:2px}
 .tests-ui .test-mode{min-height:30px;padding:4px 9px}
 .test-mode .ico{width:14px;height:14px}
 .test-mode[aria-pressed=true]{color:var(--ink);background:var(--paper-2)}

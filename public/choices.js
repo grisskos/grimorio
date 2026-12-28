@@ -189,7 +189,12 @@ function choiceStatus(a){
   }
   return {need,have,first};
 }
-function optionText(set,o){const full=bookData().texts[optKey(set,o.name)];return full?'<div class="booktext">'+esc(full)+' <small class="bookref">p. '+o.page+'</small></div>':'<p>'+esc(o.summary)+' <small class="bookref">p. '+o.page+'</small></p>'}
+function optionText(set,o){
+  const key=optKey(set,o.name),entry=bookEntry(key),full=['manual','complete'].includes(entry.status)?entry.text:'';
+  return full?'<div class="booktext">'+esc(full)+' <small class="bookref">p. '+o.page+'</small></div>':
+    '<p>'+esc(o.summary)+' <small class="bookref">p. '+o.page+'</small></p>'+
+    (entry.text||bookData().books.regras?'<p class="sectionhint">'+esc(bookStatusLabels[entry.status])+'</p>'+button('bookreview','Consultar descrição','skill-book-quiet',key):'');
+}
 function optionCard(a,key,set,o,acts=''){
   return '<div class="opt chosen"><div class="opthead"><strong>'+esc(o.name)+'</strong>'+acts+'</div>'+optionText(set,o)+'</div>';
 }

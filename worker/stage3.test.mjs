@@ -57,6 +57,60 @@ function api(t,{realtime,receive}={}){
   };
 }
 
+test('caderno da mesa valida autoria, permissões, revisões e concorrência no R2',async t=>{
+  const a=api(t),peer='escudo/colega/parceiro',outside='escudo/visitante/visitante';
+  const assignments={[ficha]:'mesa',[peer]:'mesa',[outside]:'outra'};
+  const tables=[table,{id:'outra',name:'Outra mesa'}];
+  a.seed(mesasKey,{tables,assign:assignments});
+  a.seed(ficha,{sheet:{name:'Sirius'}});
+  a.seed(peer,{sheet:{name:'Colega'}});
+  a.seed(outside,{sheet:{name:'Visitante'}});
+  const player='/api/notebook?table=mesa&id=ficha',other='/api/notebook?table=mesa&id=parceiro',master='/api/master/notebook?table=mesa';
+  const post=(path,data,user)=>a.request(path,'POST',data,user);
+  const get=async(path,user)=>(await a.request(path,'GET',undefined,user)).json();
+  const base={op:'save',id:'diario',revision:null,scope:'party',title:'Diário',content:'Uma pista\n- [ ] Verificar',category:'default-5',author:'Falso'};
+  assert.equal((await a.request(player,'GET',undefined,'visitante')).status,403);
+  assert.equal((await a.request(master,'GET',undefined,'jogador')).status,403);
+  assert.equal((await post(player,{...base,scope:'announcements'},'jogador')).status,403);
+  const [first,second]=await Promise.all([post(player,base,'jogador'),post(other,{...base,id:'outra-nota'},'colega')]);
+  assert.equal(first.status,200);assert.equal(second.status,200);
+  const board=await get(other,'colega'),note=board.notes.find(n=>n.id==='diario');
+  assert.equal(board.notes.length,2);assert.equal(note.author,'Sirius');assert.equal(note.edit,true);assert.equal(note.remove,false);
+  assert.equal(Object.hasOwn(note,'owner'),false);
+  assert.equal((await post(player,base,'jogador')).status,200);
+  assert.equal((await post(other,{op:'delete',id:note.id,revision:note.revision},'colega')).status,403);
+  const edit={...base,revision:note.revision,content:'Nova pista',pinned:true};
+  assert.equal((await post(other,edit,'colega')).status,200);
+  assert.equal((await post(player,{...edit,content:'Texto concorrente'},'jogador')).status,409);
+  const current=(await get(player,'jogador')).notes.find(n=>n.id===note.id);
+  assert.equal(current.content,'Nova pista');assert.equal(current.updatedBy,'Colega');assert.equal(current.pinned,false);
+  const locked=await post(master,{...current,op:'save',locked:true,pinned:true});
+  assert.equal(locked.status,200);
+  const afterLock=await get(player,'jogador'),lockedNote=afterLock.notes.find(n=>n.id===note.id);
+  assert.equal(lockedNote.edit,false);assert.equal(lockedNote.pinned,true);
+  assert.equal((await post(player,{...lockedNote,op:'save'},'jogador')).status,403);
+  assert.equal((await post(master,{...base,id:'aviso',scope:'announcements'})).status,200);
+  assert.equal((await get(other,'colega')).notes.find(n=>n.id==='aviso').edit,false);
+  const snapshot=await get(master);
+  assert.equal((await post(master,{op:'category',id:'pistas',name:'Pistas',revision:snapshot.revision})).status,200);
+  const categorized=await get(master);
+  assert.equal((await post(master,{...categorized.notes[0],op:'save',category:'pistas'})).status,200);
+  const withCategory=await get(master);
+  assert.equal((await post(master,{op:'category',id:'pistas',remove:true,revision:withCategory.revision})).status,200);
+  const noCategory=await get(master);
+  assert.equal(noCategory.notes.length,3);assert.equal(noCategory.notes[0].category,'default-0');
+  assert.equal((await post(master,{op:'settings',mode:'own',revision:noCategory.revision})).status,200);
+  const own=await get(other,'colega');
+  assert.equal(own.notes.find(n=>n.id==='outra-nota').edit,true);
+  assert.equal(own.notes.find(n=>n.id==='diario').edit,false);
+  assert.equal((await post(master,{op:'settings',mode:'read',revision:own.revision})).status,200);
+  assert.equal((await post(other,{...base,id:'bloqueada'},'colega')).status,403);
+  a.seed(mesasKey,{tables,assign:{...assignments,[ficha]:'outra'}});
+  assert.equal((await a.request(player,'GET',undefined,'jogador')).status,403);
+  assert.equal((await post(player,base,'jogador')).status,403);
+  assert.equal((await get('/api/notebook?table=outra&id=ficha','jogador')).notes.length,0);
+});
+
 test('rolagens compartilhadas usam a ficha da sessão, isolam mesas e sobrevivem a gravações simultâneas',async t=>{
   const a=api(t),peer='escudo/colega/parceiro',outside='escudo/visitante/visitante';
   const assignments={[ficha]:'mesa',[peer]:'mesa',[outside]:'outra'};

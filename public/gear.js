@@ -302,9 +302,9 @@ document.addEventListener('click',e=>{
   if(act==='wstrike'||act==='wdamage'||act==='wcrit'){
     const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;
     const ref='w:'+x.id;
-    const hit=act==='wstrike';
+    const hit=act==='wstrike',advantage=hit&&hitAdvantageCheckbox(b)?.checked;
     try{withMechanicalEffects(a,[hit?'attack':'damage'],[weaponStats(a,x).type],hit?x.peCost:0,plan=>{
-      const roll=hit?rollWithEnergy(a,x.peCost,()=>combatHit(a,ref,weaponHit(a,x),Number(String(x.damage||'').match(/d\s*(\d+)/i)?.[1]))):
+      const roll=hit?rollWithEnergy(a,x.peCost,()=>combatHit(a,ref,weaponHit(a,x,rnd,advantage),Number(String(x.damage||'').match(/d\s*(\d+)/i)?.[1]))):
         combatDamage(a,ref,act==='wcrit',(crit,kokusen)=>weaponDamage(a,x,crit,rnd,kokusen,mechanicalDicePlan(plan)));
       spendMechanicalEffects(a,plan);recordRoll(mechanicalRollResult(a,roll,plan));reopenGear(x.id);
     })}catch(err){notify(err.message)}
@@ -516,7 +516,7 @@ function wornPanel(a){
 }
 // Armas na aba Ataques
 function weaponControls(a,x){
-  return button('wstrike',pricedRollLabel(a,'Rolar acerto',x.peCost),'btn',x.id)+button('wdamage','Rolar dano','add',x.id)+button('wcrit',criticalLabel(a,'w:'+x.id),'',x.id);
+  return hitControl('wstrike',x.id,x.name,pricedRollLabel(a,'Rolar acerto',x.peCost))+button('wdamage','Rolar dano','add',x.id)+button('wcrit',criticalLabel(a,'w:'+x.id),'',x.id);
 }
 function weaponAttackRows(a,effective,penalty,buff){
   return (a.gear||[]).filter(x=>typeOf(x)==='arma'&&x.showAttack!==false&&x.carried!==false).map(x=>{
@@ -531,8 +531,8 @@ function weaponHitParts(a,x,stats,effective,buff,penalty){
     ...(x.trained?[[Rules.training(a.level),'treino']]:[]),...(stats.hit?[[stats.hit,'Precisa']]:[]),
     ...(buff?[[buff,'buffs']]:[]),...(penalty?[[-penalty,'alma']]:[])];
 }
-function weaponHit(a,x,random=rnd){
-  const e=eff(a),st=weaponStats(e,x),t=d20Test(a,random),parts=weaponHitParts(a,x,st,e,buffSum(a,'hit'),t.penalty);
+function weaponHit(a,x,random=rnd,advantage){
+  const e=eff(a),st=weaponStats(e,x),t=d20Test(a,random,advantage),parts=weaponHitParts(a,x,st,e,buffSum(a,'hit'),t.penalty);
   const tag=t.face===20?' · crítico':t.face===1?' · desastre':t.face>=st.crit?' · crítico se acertar':'';
   return {name:'Acerto · '+x.name+tag,total:parts.reduce((total,[value])=>total+value,t.face),
     expr:[t.expr,...parts.map(([value,label])=>(label==='alma'?'−'+Math.abs(value):sign(value))+' '+label)].join(' · '),face:t.face,sides:20,critFrom:st.crit};

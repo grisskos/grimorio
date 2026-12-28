@@ -6,7 +6,7 @@ const uid=()=>crypto.randomUUID(),key='grimorio-sheets-2';
 function fresh(){return {id:uid(),name:'Novo personagem',kind:'Feiticeiro',origin:'Inato',technique:'',className:'Lutador',level:1,attrs:Object.fromEntries(Object.keys(Rules.attrs).map(k=>[k,10])),aptitudes:{},trained:{},oficios:['',''],abilities:[],custom:[],history:[],damage:0,spent:0,notes:''}}
 let state={sheets:[],active:null};
 let tab='Habilidades',die=20,modifier=0,lastRoll=null,search='',advMode='normal',keepOpen=null;
-let skillTrainingFor=null,diceOptionsOpen=false,notesExpanded=false;
+let skillTrainingFor=null,diceOptionsOpen=false;
 const c=()=>state.sheets.find(x=>x.id===state.active)||state.sheets[0];
 function save(){if(gmEdit){gmQueue();return}if(authenticated)queueChanges()}
 function notify(msg){const t=$('#toast');t.textContent=msg;t.className='show';clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.className='',2800)}
@@ -82,17 +82,14 @@ function abilityMeta(x){const lv=x.level||1,mc=x.className&&Rules.isMulti(c());i
  if(x.category==='Especialização')return (mc?x.className:'Especialização')+' · '+lv+'º nível'+(x.custom?' · personalizada':'');return x.category+' · '+(x.custom?'personalizada':x.group||'')+(lv>1?' · Nível '+lv:'')}
 function bookRef(x){return x.page?' <small class="bookref">'+(x.src?esc(x.src)+', ':'')+'p. '+esc(x.page)+'</small>':''}
 // Texto da habilidade: o integral do livro quando o PDF foi carregado; senão, o resumo.
-function abilityText(x,full=bookFull(x)){return full?'<div class="booktext">'+esc(full)+bookRef(x)+'</div>':'<p class="summary">'+esc(x.description)+bookRef(x)+'</p>'}
+function abilityText(x,full=bookFull(x)){return (full?'<div class="booktext">'+esc(full)+bookRef(x)+'</div>':'<p class="summary">'+esc(x.description)+bookRef(x)+'</p>')+bookNotice(x)}
 function advToggle(cls=''){return '<div class="advtoggle '+cls+'" role="group" aria-label="Vantagem nos testes de d20">'+[['desvantagem','Desvantagem','minus'],['normal','Normal',''],['vantagem','Vantagem','plus']].map(([k,l,i])=>'<button type="button" data-act="advmode" data-v="'+k+'" aria-pressed="'+(advMode===k)+'" class="adv-'+k+'">'+(i?icon(i):'')+l+'</button>').join('')+'</div>'}
 function tabBody(a){
   if(tab==='Ataques')return attacksBody(a);if(tab==='Habilidades')return abilitiesBody(a);if(tab==='Buffs')return buffBody(a);
   if(tab==='Relações')return relationshipsBody(a);
-  if(tab==='Anotações')return '<div class="session-notes'+(notesExpanded?' expanded':'')+'"><div class="notes-heading"><label class="fieldlabel" for="notes">Notas de sessão</label>'+
-    '<button type="button" class="skill-book-quiet" data-act="notes-expand" aria-controls="notes" aria-expanded="'+notesExpanded+'">'+notesToggleLabel()+'</button></div>'+
-    '<textarea id="notes" rows="9" placeholder="Registre pistas, votos e detalhes da sessão…">'+esc(a.notes)+'</textarea></div>';
+  if(tab==='Anotações')return notebookBody(a);
   return skillsPane(a);
 }
-const notesToggleLabel=()=>icon(notesExpanded?'minus':'plus')+(notesExpanded?'Recolher editor':'Ampliar editor');
 const dieShapes={
  4:['M60 8 112 104H8Z','M60 8V72M8 104 60 72l52 32',[60,97,17]],
  6:['M24 14H96Q106 14 106 24V96Q106 106 96 106H24Q14 106 14 96V24Q14 14 24 14Z','M30 30H90V90H30ZM16 16 30 30M104 16 90 30M104 104 90 90M16 104 30 90',[60,68,24]],
@@ -151,6 +148,7 @@ function sheetAppearanceForm(a){
 }
 function render({keepBuffForm=false}={}){
   const page=characterPage(),a=c();
+  if(page||!a||tab!=='Anotações')notebookVisibleKey='';
   if(page!=='Registro')registryLeave();
   if(gmEdit?.inlineRelations){gmPaintRelationships(a);paintMasterRoller();trackPlayerEncounter(a);return}
   if(gmView){paintMasterRoller();return}
@@ -215,6 +213,7 @@ function render({keepBuffForm=false}={}){
     next?.focus({preventScroll:true});
   }
   afterRender(a);
+  trackNotebook();
   trackRelationshipDirectory(a);
 }
 const dialog=$('#modal');function openModal(name,html,{creation=false}={}){dialog.dataset.creation=String(creation);$('#dialogtitle').textContent=name;$('#dialogbody').innerHTML=html;if(!dialog.open)dialog.showModal()}
@@ -369,13 +368,12 @@ case 'dieselect':die=Number(v);render();break;case 'mod':modifier=clamp(modifier
 case 'advmode':advMode=v;render();notify(v==='normal'?'Rolagens normais':'Testes de d20 com '+v);break;
 case 'attribute':rollTest(Rules.attrs[v],Rules.mod(eff(a).attrs[v]));break;
 case 'initiative':if(!rollEncounterInitiative(a))rollTest('Iniciativa',liveResources(a).initiative);break;
-case 'skill':if(a&&canRollSkill(a,Rules.skills.find(s=>s.name===v)))rollTest(skillLabel(a,v),skillTotal(a,v));break;
+case 'skill':if(a&&canRollSkill(a,Rules.skills.find(s=>s.name===v)))rollTest(skillLabel(a,v),skillTotal(a,v),$('#skill-advantage')?.checked);break;
 case 'level':{const top=maxLevel(a),level=Number(a.level)||1,next=clamp(level+Number(v),1,top);if(next===level){notify(top===20&&Number(v)>0?'O mestre pode liberar os níveis 21 a 30 nas regras da campanha.':'Níveis disponíveis de 1 a '+top+'.');break}const available=Rules.abilities.filter(x=>Rules.eligible(a,x)).length;a.level=next;reconcile(a);save();render();const diff=Rules.abilities.filter(x=>Rules.eligible(a,x)).length-available;const pend=pendingChoices(a);notify('Nível '+next+(pend?' · '+(pend===1?'1 escolha pendente':pend+' escolhas pendentes'):'')+(diff>0?' · '+diff+' habilidades liberadas no catálogo':''));break}
 case 'resource':{const [type,value]=v.split(':'),delta=Number(value),res=adjustResource(a,type,delta<0?'sub':'add',Math.abs(delta));resFlash={id:a.id,t:type,delta:res.after.cur-res.before.cur,temp:res.after.temp-res.before.temp};save();render();break}
 case 'tab':if(v!=='Perícias'||tab!==v)skillTrainingFor=null;tab=v;render();break;
 case 'trainings':skillTrainingFor=skillTrainingFor===a.id?null:a.id;render();break;
 case 'sheetappearance':if(a)sheetAppearanceForm(a);break;
-case 'notes-expand':notesExpanded=!notesExpanded;b.closest('.session-notes')?.classList.toggle('expanded',notesExpanded);b.setAttribute('aria-expanded',String(notesExpanded));b.innerHTML=notesToggleLabel();break;
 case 'catalog':catalog(v);break;case 'cattab':if(Object.hasOwn(catalogKinds(a),v)){catTab=v;catalogList({resetScroll:true})}break;
 case 'custom':customForm(a);break;
 case 'custommanage':customAbilityCatalog(a);break;
@@ -392,7 +390,7 @@ case 'customremove':{
 case 'learn':{const x=[...Rules.abilities,...a.custom].find(i=>i.id===v);if(x&&Rules.eligible(a,x)&&!a.abilities.includes(v))a.abilities.push(v);reconcile(a);save();render();catalogList();notify('Habilidade adicionada'+(x?.pick?': escolha '+(x.pick==='attr'?'o atributo':'a perícia')+' na habilidade':''));break}
 case 'forget':a.abilities=a.abilities.filter(i=>i!==v);if(a.picks)delete a.picks[v];reconcile(a);save();render();notify('Habilidade retirada da ficha');break;
 }});
-document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true});if(e.target.id==='notes'){c().notes=e.target.value;save()}});
+document.addEventListener('input',e=>{if(e.target.id==='catq')catalogList({resetScroll:true})});
 document.addEventListener('submit',e=>{
   if(e.target.id!=='sheet-appearance-form'||!c())return;
   e.preventDefault();

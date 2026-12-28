@@ -162,9 +162,27 @@ function formAttack(f,spell){
 function presetForm(x={}){
   openModal(x.id?'Editar ataque':'Adicionar ataque','<form id="attackform" class="form" data-id="'+esc(x.id||'')+'">'+field('Nome do ataque','name',x.name||'','text','required maxlength="80"')+attackFields(c(),x.attack)+'<button class="add">Salvar ataque</button></form>');
 }
+function startsWithTestDie(term){
+  return term?.direction===1&&term.count===1&&term.sides===20;
+}
+function hitControl(act,value,name,label,config={},cls='btn'){
+  const hit=button(act,label,cls,value);
+  if(config.manual){
+    try{if(!startsWithTestDie(readTerms(config.manualHit||'1d20')[0]))return hit}
+    catch{return hit}
+  }
+  const checked=!config.manual&&advMode==='vantagem';
+  const hint=checked?'Vantagem ativa no rolador. Desmarque para este acerto.':'Usar o maior de dois d20 apenas neste acerto. Vantagem e desvantagem se anulam.';
+  return '<span class="hit-control">'+hit+'<label title="'+hint+'"><input type="checkbox" aria-label="Vantagem no acerto de '+esc(name)+'"'+
+    (checked?' checked':'')+'>Vantagem</label></span>';
+}
+// A escolha pertence ao controle clicado. Atalhos sem caixa continuam usando o rolador.
+function hitAdvantageCheckbox(button){
+  return button.closest?.('.hit-control')?.querySelector('input');
+}
 function rollControls(x,spell){
   const value=(spell?'s:':'a:')+x.id;
-  return button('strike',pricedRollLabel(c(),'Rolar acerto',spell?0:x.attack?.peCost),'btn',value)+button('damage','Rolar dano','add',value)+
+  return hitControl('strike',value,x.name,pricedRollLabel(c(),'Rolar acerto',spell?0:x.attack?.peCost),spell?{}:x.attack)+button('damage','Rolar dano','add',value)+
     (spell?'':button('attackcrit',criticalLabel(c(),value),'',value));
 }
 function damagePreview(cfg){
@@ -177,6 +195,16 @@ function damagePreview(cfg){
   },'');
   return [formula,cfg.explode?'Explosão Encadeada':''].filter(Boolean).join(' · ');
 }
+function healingFields(heal={}){
+  return exprField('healingPool','Fórmula de cura',heal.formula||'','Ex.: 2d6 + 3')+
+    '<label>Atributo na cura<select name="attr">'+attackOptions([['','Nenhum'],...Object.entries(Rules.attrs)],heal.attr||'')+'</select></label>';
+}
+function readHealingFields(data){
+  const formula=String(data.healingPool||'').trim();
+  if(!readTerms(formula).length)throw Error('Informe a fórmula de cura.');
+  return {formula,attr:Object.hasOwn(Rules.attrs,data.attr)?data.attr:''};
+}
+const tempHealingHint='Concede apenas PV temporários à sua ficha. Fica o maior valor, até metade dos PV máximos.';
 function healingForm(a,id){
   const heal=id?(a.heals||[]).find(item=>item.id===id):{};
   if(!heal)return;
@@ -184,10 +212,10 @@ function healingForm(a,id){
     '<form id="healingform" class="form" data-id="'+esc(id||'')+'">'+
     field('Nome','name',heal.name||'','text','required maxlength="80"')+
     rollCostField(a,heal.peCost,'ao rolar cura')+
-    exprField('healingPool','Fórmula de cura',heal.formula||'','Ex.: 2d6 + 3')+
-    '<label>Atributo na cura<select name="attr">'+attackOptions([['','Nenhum'],...Object.entries(Rules.attrs)],heal.attr||'')+'</select></label>'+
+    '<label class="carrycheck"><input type="checkbox" name="temporary"'+(heal.temporary?' checked':'')+'> Cura temporária</label>'+
+    '<p class="sectionhint" data-temp-hint'+(heal.temporary?'':' hidden')+'>'+tempHealingHint+'</p>'+healingFields(heal)+
     '<label>Descrição<textarea name="description" maxlength="2000">'+esc(heal.description)+'</textarea></label>'+
-    (mechanicsEnabled(a,'overflow')?overflowHealingFields(heal.overflow):'')+
+    (mechanicsEnabled(a,'overflow')?'<fieldset data-heal-overflow'+(heal.temporary?' hidden disabled':'')+'>'+overflowHealingFields(heal.overflow)+'</fieldset>':'')+
     '<p class="attackerror" role="alert"></p><button class="add">Salvar cura</button></form>');
 }
 function overflowHealingFields(config){
@@ -213,35 +241,61 @@ function applyHealing(a,amount,overflow){
   const result=points>0?applyRes(a,'pv','temp',points):null;
   return {recovered,excess,converted:result?result.after.temp-result.before.temp:0};
 }
+function applyTemporaryHealing(a,amount){
+  const {before,after}=applyRes(a,'pv','temp',amount);
+  return {recovered:0,converted:after.temp-before.temp,excess:0};
+}
 function attackCard(title,category,stats,rolls,actions='',entry='',extra=''){
   return '<div class="attackrow sheet-attack"'+entry+'><div class="sheet-attack-heading"><div>'+micro(category)+'<h3>'+esc(title)+'</h3></div>'+
     (actions?sheetMenu('Opções','list',actions):'')+'</div><div class="sheet-attack-stats">'+stats+'</div>'+extra+
     '<div class="entryactions">'+rolls+'</div></div>';
 }
 const attackStat=(label,value)=>'<span><small>'+label+'</small><b>'+esc(value)+'</b></span>';
-function healingRow(a,heal){
+function healingFormula(heal){
   const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'';
-  const formula=[heal.formula,attr].filter(Boolean).join(' + ');
+  return [heal.formula,attr].filter(Boolean).join(' + ');
+}
+function healingRow(a,heal){
   const notes=(heal.description?'<p class="entrydesc">'+esc(heal.description)+'</p>':'')+
-    (heal.overflow&&mechanicsEnabled(a,'overflow')?'<p class="sectionhint">'+heal.overflow.percent+'% do excedente pode virar PV temporários.</p>':'');
-  return attackCard(heal.name,'Habilidade de cura',attackStat('Cura',formula),button('healingroll',pricedRollLabel(a,'Rolar cura',heal.peCost),'add',heal.id),
+    (!heal.temporary&&heal.overflow&&mechanicsEnabled(a,'overflow')?'<p class="sectionhint">'+heal.overflow.percent+'% do excedente pode virar PV temporários.</p>':'');
+  return attackCard(heal.name,heal.temporary?'Cura temporária':'Habilidade de cura',attackStat(heal.temporary?'PV temporários':'Cura',healingFormula(heal)),button('healingroll',pricedRollLabel(a,heal.temporary?'Rolar PV temporários':'Rolar cura',heal.peCost),'add',heal.id),
     button('healingedit','Editar','',heal.id)+button('healingremove','Remover','',heal.id),sheetEntryAttr('heal',heal.id),notes);
 }
 function healingRoll(a,heal,random=rnd){
   const pool=resolvePool(readTerms(heal.formula),0,false,random);
   const attr=Object.hasOwn(Rules.attrs,heal.attr)?Rules.attrs[heal.attr]:'',mod=attr?Rules.mod(eff(a).attrs[heal.attr]):0;
-  return {name:'Cura · '+heal.name,total:pool.total+mod,expr:pool.parts.join(' ')+(attr?' · '+sign(mod)+' '+attr:'')};
+  return {name:(heal.temporary?'Cura temporária · ':'Cura · ')+heal.name,total:pool.total+mod,expr:pool.parts.join(' ')+(attr?' · '+sign(mod)+' '+attr:'')};
+}
+function useHealing(a,heal){
+  // A conversão do excedente só cabe em cura que recupera PV comuns.
+  const triggers=heal.temporary?['heal']:['heal','receiveHeal'];
+  withMechanicalEffects(a,triggers,[],heal.peCost,plan=>{
+    const label=(heal.temporary?'Cura temporária · ':'Cura · ')+heal.name;
+    const {roll,recovered,converted,excess}=trackResources(a,label,()=>{
+      const roll=rollWithEnergy(a,heal.peCost,()=>mechanicalRollResult(a,healingRoll(a,heal),plan),false);
+      spendMechanicalEffects(a,plan);
+      if(heal.temporary)return {roll,...applyTemporaryHealing(a,roll.total)};
+      const effect=plan.find(e=>e.op==='overflow');
+      return {roll,...applyHealing(a,roll.total,effect?{percent:effect.value,round:effect.round}:mechanicsEnabled(a,'overflow')?heal.overflow:null)};
+    });
+    if(recovered>0||converted>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:converted};
+    const result=heal.temporary?converted+' PV temporários ganhos · '+tempOf(a,'pv')+' PV temporários atuais':
+      recovered+' PV recuperados'+(excess?' · '+excess+' de excedente · '+converted+' PV temporários ganhos':'');
+    recordRoll({...roll,expr:roll.expr+' · '+result});
+  });
 }
 function attacksBody(a){
   const attacks=a.attacks||[],heals=a.heals||[],multi=!Rules.isRestricted(a)&&techList(a).length>1;
-  const spells=allSpells(a).filter(x=>x.attack&&x.kind!=='passive'&&(x.kind!=='maximum'||!maximumAccessError(a)));
+  const spells=allSpells(a).filter(x=>(x.attack||x.tempHeal)&&x.kind!=='passive'&&(x.kind!=='maximum'||!maximumAccessError(a)));
   const effective=eff(a),soul=soulState(a),hb=buffSum(a,'hit'),db=buffDamage(a);
   function row(x,spell){
-    const preview=damagePreview(x.attack);
+    const preview=x.attack?damagePreview(x.attack):'';
     const actions=spell?button('spelledit','Editar','',x.id):button('attackedit','Editar','',x.id)+button('attackremove','Remover','',x.id);
     const type=x.kind==='maximum'?'Técnica Máxima':(x.kind==='variant'?'Variante':'Feitiço')+' · nível '+spellLevel(x.level);
-    const stats=attackStat('Acerto',attackHitPreview(a,x.attack,spell,effective,soul.penalty,hb))+attackStat('Dano',preview||'Sem dano configurado')+damageBadge(damageMark(a,x.attack.damageType));
-    return attackCard(x.name,spell?type+(multi?' · '+esc(x.tech):''):'Ataque normal',stats,rollControls(x,spell),actions,spell?'':sheetEntryAttr('attack',x.id));
+    const stats=x.attack?attackStat('Acerto',attackHitPreview(a,x.attack,spell,effective,soul.penalty,hb))+attackStat('Dano',preview||'Sem dano configurado')+damageBadge(damageMark(a,x.attack.damageType)):'';
+    const healing=spell&&x.tempHeal?attackStat('PV temporários',healingFormula(x.tempHeal)):'';
+    const rolls=spell?spellRollControls(a,x,x.kind,x.base,soul):rollControls(x,false);
+    return attackCard(x.name,spell?type+(multi?' · '+esc(x.tech):''):'Ataque normal',stats+healing,rolls,actions,spell?'':sheetEntryAttr('attack',x.id));
   }
   const weapons=weaponAttackRows(a,effective,soul.penalty,hb);
   return '<div class="skilltools"><h3>Ataques do personagem</h3>'+'<div class="entryactions">'+button('attacknew',icon('plus')+'Ataque normal','add')+button('healingnew',icon('plus')+'Adicionar cura','btn')+'</div></div>'+(soul.penalty?'<p class="rstatus soul">'+esc(soul.label)+' · −'+soul.penalty+' nos acertos'+(soul.disadvantage?' e desvantagem':'')+'.</p>':'')+(hb||db.length?'<p class="rstatus buffnote">'+icon('sparkles')+[hb?'Acerto '+sign(hb):'',db.length?'Dano +'+db.map(d=>esc(String(d.expr).replace(/^\+/,''))).join(' +'):''].filter(Boolean).join(' · ')+'</p>':'')+weapons+attacks.map(x=>row(x,false)).join('')+spells.map(x=>row(x,true)).join('')+heals.map(heal=>healingRow(a,heal)).join('')+(!attacks.length&&!spells.length&&!heals.length&&!weapons?'<p class="empty">Adicione uma arma em Equipamentos, cadastre um ataque normal ou configure a rolagem de um feitiço na página Técnica.</p>':'');
@@ -259,6 +313,9 @@ function attackHitPreview(a,cfg,spell,effective,penalty,buff){
   }catch{return cfg.hit||'—'}
 }
 function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,explosion=null,dicePlan=null){
+  return resolveAttackRoll(a,x,{spell,damage,random,critical,kokusen,explosion,dicePlan});
+}
+function resolveAttackRoll(a,x,{spell=false,damage=false,random=rnd,critical=false,kokusen=null,explosion=null,dicePlan=null,advantage}={}){
   const cfg=x.attack,parts=[],origins=[],manual=!spell&&cfg.manual,e=manual?a:eff(a);let total=0,face=0,maxima;
   function add(amount,label){total+=amount;parts.push(sign(amount)+' '+label)}
   function rollPool(terms,reroll,explode,label=''){
@@ -284,8 +341,15 @@ function attackRoll(a,x,spell,damage,random=rnd,critical=false,kokusen=null,expl
     }
     if(kokusen)rollPool([{direction:1,count:kokusen.count,sides:kokusen.sides}],0,false,'Kokusen:');
   }
-  else if(manual)face=pool(cfg.manualHit||'1d20',0,false).face;
-  else{const t=d20Test(a,random);face=t.face;total+=t.face;parts.push(t.expr);for(const [value,label] of attackHitParts(a,cfg,spell,e,t.penalty))add(value,label);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
+  else if(manual){
+    const terms=readTerms(cfg.manualHit||'1d20');
+    if(advantage&&startsWithTestDie(terms[0])){
+      const t=rollTestDie(random,true,false);
+      face=t.face;total+=face;parts.push(t.expr);
+      rollPool(terms.slice(1),0,false);
+    }else face=rollPool(terms,0,false).face;
+  }
+  else{const t=d20Test(a,random,advantage);face=t.face;total+=t.face;parts.push(t.expr);for(const [value,label] of attackHitParts(a,cfg,spell,e,t.penalty))add(value,label);pool(cfg.hit,0,false);const hb=buffSum(a,'hit');if(hb)add(hb,'buffs')}
   return {name:(kokusen?'Dano Kokusen':damage?(critical?'Dano crítico':'Dano'):'Acerto')+' · '+x.name,total,expr:parts.join(' · ')||'0',
     ...(face?{face,sides:20}:{}),...(kokusen?{kokusen:true}:{}),...(origins.some(Boolean)?{origins:origins.slice(0,300)}:{}),
     ...(damage&&cfg.damageType?{damage:damageMark(a,cfg.damageType)}:{}),
@@ -331,29 +395,23 @@ document.addEventListener('click',e=>{
       button('close','Voltar')+button('healingconfirm','Remover','add',v)+'</div>');
   }
   if(act==='healingconfirm'){a.heals=(a.heals||[]).filter(item=>item.id!==v);save();dialog.close();render()}
-  if(act==='healingroll'){
-    const heal=(a.heals||[]).find(item=>item.id===v);if(!heal)return;
-    try{withMechanicalEffects(a,['heal','receiveHeal'],[],heal.peCost,plan=>{
-      const {roll,recovered,converted,excess}=trackResources(a,'Cura · '+heal.name,()=>{
-        const roll=rollWithEnergy(a,heal.peCost,()=>mechanicalRollResult(a,healingRoll(a,heal),plan),false);
-        const effect=plan.find(e=>e.op==='overflow');
-        spendMechanicalEffects(a,plan);
-        return {roll,...applyHealing(a,roll.total,effect?{percent:effect.value,round:effect.round}:mechanicsEnabled(a,'overflow')?heal.overflow:null)};
-      });
-      if(recovered>0||converted>0)resFlash={id:a.id,t:'pv',delta:recovered,temp:converted};
-      recordRoll({...roll,expr:roll.expr+' · '+recovered+' PV recuperados'+(excess?' · '+excess+' de excedente · '+converted+' PV temporários ganhos':'')});
-    })}catch(err){notify(err.message)}
+  if(act==='healingroll'||act==='spelltempheal'){
+    try{
+      const heal=act==='spelltempheal'?spellTemporaryHealing(a,v):a.heals?.find(item=>item.id===v);
+      if(heal)useHealing(a,heal);
+    }catch(err){notify(err.message)}
   }
   if(act==='strike'||act==='damage'||act==='attackcrit'){
     const spell=v.startsWith('s:'),entry=spell?locateSpell(a,v.slice(2)):null;
     const x=spell?entry?.spell:a.attacks?.find(x=>x.id===v.slice(2));if(!x?.attack)return;
     if(entry?.kind==='maximum'){const error=maximumAccessError(a);if(error){notify(error);return}}
-    const hit=act==='strike';
+    const hit=act==='strike',advantage=hit&&hitAdvantageCheckbox(b)?.checked;
     try{withMechanicalEffects(a,[hit?'attack':'damage'],[x.attack.damageType],hit&&!spell?x.attack.peCost:0,plan=>{
+      if(entry?.kind==='maximum'&&maximumAccessError(a))throw Error(maximumAccessError(a));
       const explosion=spell&&!hit?spellExplosionAccess(a):null;
       const dicePlan=mechanicalDicePlan(plan);
-      const original=spell?attackRoll(a,x,true,!hit,rnd,false,null,explosion,dicePlan):hit?
-        rollWithEnergy(a,x.attack.peCost,()=>combatHit(a,v,attackRoll(a,x,false,false),attackPools(x.attack).base[0]?.sides)):
+      const original=spell?resolveAttackRoll(a,x,{spell,damage:!hit,explosion,dicePlan,advantage}):hit?
+        rollWithEnergy(a,x.attack.peCost,()=>combatHit(a,v,resolveAttackRoll(a,x,{advantage}),attackPools(x.attack).base[0]?.sides)):
         combatDamage(a,v,act==='attackcrit',(crit,kokusen)=>attackRoll(a,x,false,true,rnd,crit,kokusen,null,dicePlan));
       spendMechanicalEffects(a,plan);
       const roll=mechanicalRollResult(a,original,plan);
@@ -370,20 +428,29 @@ document.addEventListener('submit',e=>{
 document.addEventListener('submit',e=>{
   const f=e.target;if(f.id!=='healingform')return;e.preventDefault();
   const a=c(),data=Object.fromEntries(new FormData(f));
-  const name=data.name?.trim(),formula=data.healingPool?.trim();
+  const name=data.name?.trim();
   if(!name)return;
   try{
-    if(!readTerms(formula).length)throw Error('Informe a fórmula de cura.');
     const previous=(a.heals||[]).find(item=>item.id===f.dataset.id);
     if(f.dataset.id&&!previous)return;
-    const heal={name,formula,attr:Object.hasOwn(Rules.attrs,data.attr)?data.attr:'',description:data.description?.trim()||'',peCost:readRollCost(data.peCost)};
-    if(mechanicsEnabled(a,'overflow'))heal.overflow=readOverflowHealing(data);
+    const heal={name,...readHealingFields(data),description:data.description?.trim()||'',peCost:readRollCost(data.peCost)};
+    if(data.temporary||previous?.temporary)heal.temporary=!!data.temporary;
+    if(!heal.temporary&&mechanicsEnabled(a,'overflow'))heal.overflow=readOverflowHealing(data);
     if(previous)Object.assign(previous,heal);
     else (a.heals??=[]).push({...heal,id:uid()});
     save();dialog.close();render();notify('Habilidade de cura salva');
   }catch(err){f.querySelector('.attackerror').textContent=err.message}
 });
 document.addEventListener('change',e=>{
+  if(e.target.name==='temporary'&&e.target.form?.id==='healingform'){
+    const f=e.target.form,overflow=f.querySelector('[data-heal-overflow]');
+    f.querySelector('[data-temp-hint]').hidden=!e.target.checked;
+    if(overflow)overflow.hidden=overflow.disabled=e.target.checked;
+  }
+  if(e.target.name==='enableTempHeal'&&e.target.form?.id==='spellform'){
+    const fields=e.target.form.querySelector('[data-temp-heal]');
+    fields.hidden=fields.disabled=!e.target.checked;
+  }
   if(e.target.name==='overflowEnabled')e.target.form.querySelector('[data-overflow-config]').hidden=!e.target.checked;
   if(e.target.name==='enableAttack')e.target.form.querySelector('.attackfields').hidden=!e.target.checked;
   if(e.target.name==='manualAttack'){
