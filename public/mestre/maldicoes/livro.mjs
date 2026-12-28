@@ -1,5 +1,8 @@
 import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,tipos,posturas,origens,graus,patamares,narrativa,norm,endpoint} from './ui.mjs';
 
+import {indexTables} from './motor.mjs';
+import {controls,readParams,wireParams} from './parametros.mjs';
+let book;
 const root=$('#livro'),id=()=>crypto.randomUUID();
 let tables=[],items=[],cursor='',page=0,view='cards',editing=null,dirty=false,busy=false;
 const filters={q:'',kind:'',tier:'',nd:'',origin:'',grade:'',table:'',stance:'',folder:'',show:'',order:'name'};
@@ -71,7 +74,8 @@ function edit(record){
  section('Identidade',grid(field('name','Nome',e.name,'text','maxlength="100" required')+field('kind','Classificação',e.kind,tipos)+field('stance','Atitude',e.stance,posturas)+
  field('table','Campanha',e.table,{'':'Biblioteca pessoal',...tableNames()})+pick('origin','Origem',origens)+field('subtype','Subcategoria',e.subtype)+pick('grade','Grau',graus)+pick('tier','Patamar',patamares)+field('nd','Nível de desafio',e.nd,'number','step="any"')+field('folder','Coleção',e.folder,'text','maxlength="80"')+field('tags','Tags',e.tags,'text','maxlength="120"')+check('template','Usar como modelo',e.template)+field('summary','Resumo',e.summary,'area','maxlength="4000"'))+grid(asset('portrait')+asset('token')),true)+
  section('Dossiê narrativo',grid(Object.entries(narrativa).map(([k,v],i)=>field(k,v,e[k],i<5?'text':'area')).join('')))+
- '<div id="parameters"></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
+ '<div id="parameters">'+controls(e)+'<div id="extras"></div></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
+ wireParams(draft,book);
  $('#editor').oninput=()=>dirty=true;
  $('#editor').onsubmit=event=>{event.preventDefault();run(async()=>{
    const next=draft();
@@ -89,7 +93,7 @@ function draft(){
  for(const [k,v] of new FormData(form))if(typeof v==='string'&&!k.startsWith('remove')&&!k.includes('.'))e[k]=v.trim();
  for(const k of ['portrait','token'])if(form.elements['remove'+k]?.checked)delete e[k];
  e.template=form.elements.template.checked;
- return e;
+ return readParams(e,form.elements,book);
 }
 function read(record){
  editing=record;
@@ -105,6 +109,7 @@ function run(fn){
  Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>busy=false);
 }
 async function click(action,key){
+ if(['new','edit','copy','read'].includes(action)&&!book)book=indexTables(await request(endpoint+'?ref=tables-v1'));
  if(action==='back'){if(!dirty||confirm('Descartar as alterações não salvas?'))library();return}
  if(action==='new'){edit({entity:{id:id(),version:1,name:'',kind:'threat',stance:'neutral'},revision:null});return}
  if(action==='more'){const r=await request(endpoint+'?cursor='+encodeURIComponent(cursor));items.push(...r.entries);cursor=r.cursor;library();return}

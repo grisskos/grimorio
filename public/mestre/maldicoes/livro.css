@@ -53,3 +53,12 @@ body[data-page=maldicoes]{font-family:var(--session-ui);color:var(--ink)}
  body[data-page=maldicoes] nav{display:flex;order:3;width:100%;flex-wrap:wrap}
  #livro .btn{padding:7px 9px}
 }
+#livro .attributes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:14px 0}
+#balance{font-size:.9rem;background:var(--paper-2);padding:12px;line-height:1.55}
+#balance b{font:700 1.25rem var(--display)}
+#livro .statline{display:grid;grid-template-columns:2fr 1fr 1fr 1.1fr 1.2fr 32px;gap:8px;align-items:center;padding-block:5px;border-bottom:1px solid var(--line-2);font-size:.9rem;overflow-wrap:anywhere}
+#livro .statline button{padding:4px;background:none;border:1px dashed var(--line);border-radius:4px;color:var(--ink)}
+#livro .statline output:last-of-type{font-weight:700}
+#livro .altered{color:var(--ofuda-d)}
+#livro .legend{position:sticky;top:0;background:var(--paper);padding:12px 0;font-weight:600;z-index:1}
+@media(max-width:640px){#livro .attributes{grid-template-columns:repeat(3,1fr)}#livro .statline{grid-template-columns:1fr 1fr 1fr 1.2fr 28px;gap:5px;font-size:.82rem}#livro .statline span:first-child{grid-column:1/-1;font-weight:600}#livro .legend span:first-child{display:none}#livro .statline input{padding:8px 3px}}

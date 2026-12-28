@@ -29,6 +29,9 @@ export function validEntity(v){
   if(!['archive','template','favorite'].every(k=>v[k]===undefined||typeof v[k]==='boolean'))return false;
   if(!['portrait','token'].every(k=>!v[k]||validGearImage(v[k]))||v.table&&!id(v.table)||v.source&&!id(v.source))return false;
   if(!['pv','ca'].every(k=>v[k]==null||Number.isFinite(v[k])))return false;
+  if(v.attrs&&(!object(v.attrs)||!Object.values(v.attrs).every(Number.isFinite)))return false;
+  if(v.changes&&(!object(v.changes)||!Object.entries(v.changes).every(([k,x])=>object(x)&&
+    (x.add==null||Number.isFinite(x.add))&&(x.value==null||(k==='dados'?str(x.value,240):Number.isFinite(x.value))))))return false;
   return new TextEncoder().encode(metadata(v).entry).length<=1850;
 }
 export async function library(bucket,owner,query,method,body){

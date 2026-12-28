@@ -27,6 +27,45 @@ test('Maldições | GM, origem e titularidade antes de acessar R2',async t=>{
  assert.equal((await call('gm','PUT')).status,200);
  assert.equal((await call('gm')).status,200);
 });
+import '../public/rules.js';
+import tables from './maldicoes-tabelas-v1.json' with {type:'json'};
+import {indexTables,calculate,profiles} from '../public/mestre/maldicoes/motor.mjs';
+const book=indexTables(tables);
+test('Maldições | cobertura das 54 tabelas e 282 perfis, sem interpolação',()=>{
+ assert.equal(tables.tabelas.length,54);
+ assert.equal(book.rows.size,94);
+ let count=0;
+ for(const [tier,min,max] of [['Lacaio',1,10],['Capanga',1,20],['Comum',1,20],['Desafio',3,20],['Calamidade',5,30]]){
+  for(const nd of [min-1,max+1])assert.equal(calculate({tier,nd},book).final.pv,null);
+  for(let nd=min;nd<=max;nd++)for(const profile of Object.keys(profiles)){
+   const {row,final:v}=calculate({tier,nd,profile},book);
+   assert.equal(v.bt,Math.min(6,2+Math.floor((nd-1)/4)));
+   assert.equal(v.atributos,+row.atributos);
+   for(const k of ['ca','pv','acerto','cd','danoMedio','mov','comum','Reflexos','alcance','area'])assert(Number.isFinite(v[k]),tier+' '+nd+' '+profile+' '+k);
+   assert.equal(v.ca,parseInt(row.defesa||row['defesa'+profile]));
+   assert.equal(v.acerto,parseInt(row.acerto||row['acerto'+profile]));
+   assert.match(v.dados,/^\d+d\d+\+\d+$/);
+   count++;
+  }
+ }
+ assert.equal(count,282);
+});
+test('Maldições | constituição, perfis, economia, exceções, exemplos pp. 51–59 e ajustes',()=>{
+ const e={tier:'Calamidade',nd:10,attrs:{CON:16,DES:14,FOR:18},origin:'Espírito Amaldiçoado'};
+ const a=calculate(e,book).final;
+ assert.deepEqual([a.pv,a.ca,a.iniciativa,a.acerto,a.cd,a.dados,a.comum,a.rapida,a.regeneracao],[1848,25,11,25,23,'4d10+23',4,2,18]);
+ assert.equal(calculate({...e,nd:15},book).final.danoMedio,70);
+ assert.equal(calculate({...e,nd:30},book).final.atributos,90);
+ assert.equal(calculate({...e,nd:30},book).final.iniciativa,21);
+ assert.equal(calculate({...e,origin:'Restrição de Corpo por Energia'},book).final.pe,60);
+ assert.equal(calculate({...e,mode:'free'},book).final.ca,null);
+ e.changes={ca:{value:0},pe:{add:4}};
+ assert.equal(calculate(e,book).final.pe,34);
+ assert.equal(calculate({...e,nd:100},book).final.ca,0);
+ assert.equal(calculate({...e,nd:100},book).final.pv,null);
+ delete e.changes.ca;
+ assert.equal(calculate(e,book).final.ca,25);
+});
 test('Maldições | privacidade, conversão, revisão e remoção',async()=>{
  const b=store(),query=new URLSearchParams('id=a');
  const call=(method,revision,patch={})=>library(b,'gm',query,method,{entity:{...entity,...patch},revision});
