@@ -7,6 +7,8 @@ import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
 import {library} from './maldicoes.mjs';
+import {encounters,mapDirectory} from './maldicoes-encontros.mjs';
+import {announceCreature} from './realtime.mjs';
 import enemyTables from './maldicoes-tabelas-v1.json' with {type:'json'};
 import enemyCatalog from './maldicoes-catalogo-v1.json' with {type:'json'};
 import {gearImage, validGearImage} from './gear-images.mjs';
@@ -136,7 +138,7 @@ export default {async fetch(request,env,ctx){
     const master=path==='/api/master/combat';
     if(master&&!gm)return reply({error:'Área exclusiva do mestre.'},403);
     const announce=request.method==='POST'?combatPublisher(env,ctx):undefined;
-    const handle=data=>master?masterCombat(env.BUCKET,url.searchParams.get('table'),data,announce):
+    const handle=data=>master?masterCombat(env.BUCKET,url.searchParams.get('table'),data,announce,user):
       playerCombat(env.BUCKET,prefix,request.method==='GET'?url.searchParams.get('id'):data?.id,data,announce);
     if(request.method==='GET')return reply(...await handle());
     if(request.method!=='POST')return reply({},405);
@@ -246,6 +248,14 @@ export default {async fetch(request,env,ctx){
   }
   if(path==='/api/master'||path.startsWith('/api/master/')){
     if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    if(path==='/api/master/maldicoes/encontro'){
+      if(!['GET','PUT','DELETE'].includes(request.method))return reply({},405);
+      if(request.method!=='GET'&&!sameOrigin())return reply({},403);
+      const [body,fail]=request.method==='GET'?[]:await readJson(request);
+      if(fail)return fail;
+      return reply(...await encounters(env.BUCKET,user,url.searchParams,request.method,body,
+        (key,revision)=>announceCreature(env,ctx,key,revision)));
+    }
     if(path==='/api/master/maldicoes'){
       if(request.method==='GET'&&url.searchParams.get('ref')==='tables-v1')return reply(enemyTables);
       if(request.method==='GET'&&url.searchParams.get('ref')==='catalog-v1')return reply(enemyCatalog);
@@ -268,11 +278,12 @@ export default {async fetch(request,env,ctx){
       return reply(...await savePrivateRegistry(env.BUCKET,key,data));
     }
     if(path==='/api/master/owlbear'){
+      if(request.method==='GET'&&url.searchParams.get('instances')==='1')return reply(await mapDirectory(env.BUCKET,user,url.searchParams.get('cursor')));
       if(request.method==='GET')return reply(await owlbearDirectory(env.BUCKET,url.searchParams));
       if(request.method==='POST'){
         if(!sameOrigin())return reply({},403);
         const [data,fail]=await readJson(request);if(fail)return fail;
-        const linked=await owlbearLinked(env.BUCKET,data?.keys,data?.effects===true);
+        const linked=await owlbearLinked(env.BUCKET,data?.keys,data?.effects===true,user);
         return linked?reply(linked):reply({},400);
       }
     }

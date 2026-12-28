@@ -6,7 +6,30 @@ import {calculate} from './motor.mjs';
 import {extraFields,skillList,sheet} from './ficha.mjs';
 import {collectionEditor} from './galeria.mjs';
 import {fresh,inPhase,battleTools,actionsHtml,runCombat} from './combate.mjs';
-let session=null,catalog,readExtra;
+import {instanceUrl,instanceList,roster,sendInitiative,chooseDeployment} from './encontros.mjs';
+let session=null,catalog,readExtra,instance=null,encounterTable='',instances=[],preview;
+async function refs(){
+ if(book)return;
+ const [t,c]=await Promise.all([request(endpoint+'?ref=tables-v1'),request(endpoint+'?ref=catalog-v1')]);
+ book=indexTables(t);catalog=c.catalogo;
+}
+async function encounter(table){
+ if(!table)throw Error('Crie uma campanha no Escudo para abrir um encontro.');
+ const rows=await instanceList(table);
+ encounterTable=table;instances=rows;session=instance=editing=null;
+ root.innerHTML='<div class="spread"><h1>Encontro</h1><div class="row">'+btn('back','Biblioteca')+btn('roster','Atualizar')+'</div></div>'+
+ '<div class="row">'+field('roster','Campanha',table,tableNames(),'id="roster"')+'</div><div id="estimate"></div><article>'+roster(rows)+'</article>';
+ $('#roster').onchange=e=>run(()=>encounter(e.target.value));
+}
+async function openInstance(table,key){
+ await refs();
+ const r=await request(instanceUrl(table,key));
+ instance=r;encounterTable=table;
+ const {entry}=r;
+ editing={entity:{...entry.entity,table,name:entry.name}};
+ session=entry.state;
+ battle();
+}
 let book;
 const root=$('#livro'),id=()=>crypto.randomUUID();
 let tables=[],items=[],cursor='',page=0,view='cards',editing=null,dirty=false,busy=false;
@@ -21,6 +44,11 @@ export async function abrir(){
  root.innerHTML='<p>Consultando a biblioteca…</p>';
  const [res,mesas]=await Promise.all([request(endpoint),request('/api/master/mesas')]);
  tables=mesas.tables;items=res.entries;cursor=res.cursor;
+ const query=new URLSearchParams(location.search),table=query.get('table');
+ if(tables.some(t=>t.id===table)){
+  try{return await (query.get('instance')?openInstance(table,query.get('instance')):encounter(table))}
+  catch(err){notify(err.message)}
+ }
  library();
 }
 function library(){
@@ -29,7 +57,7 @@ function library(){
  const select=(k,label,values)=>field(k,label,filters[k],{'':'Todos',...values});
  const by=(k,label)=>select(k,label,Object.fromEntries([...new Set(items.map(e=>e[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true})).map(v=>[v,v])));
  root.innerHTML='<div class="spread"><div><small>ACERVO DO MESTRE</small><h1>Grimório das Maldições</h1></div><div class="row">'+
- btn('import','Importar JSON')+'<input id="file" type="file" accept=".json" hidden>'+btn('new','+ Nova ficha','','primary')+'</div></div>'+
+ (tables.length?btn('roster','Encontro'):'')+btn('import','Importar JSON')+'<input id="file" type="file" accept=".json" hidden>'+btn('new','+ Nova ficha','','primary')+'</div></div>'+
  '<div class="row shelf">'+Object.entries({'':'Biblioteca',threat:'Ameaças',npc:'NPCs',template:'Modelos',favorite:'Favoritos',archive:'Arquivo'}).map(([k,v])=>btn('tab',v,k,filters.show===k?'active':'')).join('')+'</div>'+
  '<form id="filters"><div class="row">'+field('q','Pesquisar',filters.q,'search','placeholder="Nome, apelido ou tag"')+field('order','Ordenar',filters.order,{name:'Nome',nd:'ND crescente',grade:'Grau',tier:'Patamar'})+
  btn('layout',view==='cards'?'Lista':'Cards')+btn('clear','Limpar')+'</div>'+
@@ -114,14 +142,14 @@ function read(record){
  root.innerHTML='<div class="spread">'+btn('back','← Biblioteca')+'<div class="row">'+btn('edit','Editar',e.id)+btn('copy','Criar cópia',e.id)+btn('export','Exportar JSON')+btn('archive',e.archive?'Restaurar':'Arquivar',e.id)+btn('delete','Excluir',e.id)+'</div></div>'+
  '<article class="sheet"><div class="hero">'+img(e.portrait)+'<div><small>'+esc(title(e))+'</small><h1>'+esc(e.name)+'</h1><p>'+esc([e.origin,e.subtype,posturas[e.stance],tableNames()[e.table],e.folder,e.tags].filter(Boolean).join(' · '))+'</p><p class="prose">'+esc(e.summary)+'</p>'+(e.token?img(e.token,'mini'):'')+'</div></div><div id="stats"></div>'+
  Object.entries(narrativa).filter(([k])=>e[k]).map(([k,v])=>'<h3>'+v+'</h3><p class="prose">'+esc(e[k])+'</p>').join('')+'</article>';
- if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+btn('battle','Combate de teste',e.id,'primary')+'</div>'+sheet(e,book,null,actionsHtml(e,null,calculate(e,book).final,catalog));
+ if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+'<div class="row">'+btn('battle','Combate de teste',e.id)+btn('deploy','Adicionar ao encontro',e.id,'primary')+'</div>'+'</div>'+sheet(e,book,null,actionsHtml(e,null,calculate(e,book).final,catalog));
  observe();
 }
 function battle(){
  const e=inPhase(editing.entity,session?.phase),v=calculate(e,book).final;
- session??=fresh(e,v);
+ session??=structuredClone(e.savedState||fresh(e,v));
  const tools=battleTools(e,session,v,tables.find(t=>t.id===e.table))+actionsHtml(e,session,v,catalog);
- root.innerHTML='<div class="spread"><div><small>SIMULAÇÃO LOCAL · O modelo permanece intacto</small><h1>'+esc(e.name)+'</h1></div>'+(e.portrait?img(e.portrait,'mini'):'')+btn('leave','Voltar à ficha')+'</div><article class="sheet">'+sheet(e,book,session,tools)+'</article>';
+ root.innerHTML='<div class="spread"><div><small>'+esc(instance?'ENCONTRO · '+tableNames()[encounterTable]+' · '+(instance.entry.visible?'Visível':'Oculto')+(instance.entry.tokenName?' · '+instance.entry.tokenName:''):'SIMULAÇÃO LOCAL · O modelo permanece intacto')+'</small><h1>'+esc(e.name)+'</h1></div>'+(e.portrait?img(e.portrait,'mini'):'')+(instance?btn('persist','Guardar estado como cópia')+btn('leave','Voltar ao encontro'):btn('leave','Voltar à ficha'))+'</div><article class="sheet">'+sheet(e,book,session,tools)+'</article>';
  observe();
 }
 function run(fn){
@@ -130,21 +158,39 @@ function run(fn){
  Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>busy=false);
 }
 async function click(action,key){
+ if(action==='roster')return encounter(encounterTable||tables[0]?.id);
+ if(action==='deploy')return chooseDeployment(editing,book,tables,encounter);
+ if(action==='instance')return openInstance(encounterTable,key);
+ if(action==='initiative')return sendInitiative(encounterTable,key);
+ if(action==='dismiss'){
+  if(confirm('Retirar esta instância? Se já entrou na iniciativa, retire a entrada também no Escudo.')){
+   await request(instanceUrl(encounterTable,key),{revision:instances.find(x=>x.id===key).revision},'DELETE');
+   await encounter(encounterTable);
+  }return;
+ }
+ if(action==='persist'&&instance){
+  if(confirm('Guardar os recursos e a fase numa nova ficha da biblioteca?')){
+   await save({...editing.entity,id:id(),savedState:session,template:false,archive:false},null);
+   notify('Cópia guardada na biblioteca.');
+  }return;
+ }
  if(action==='battle')return battle();
- if(action==='leave'){session=null;return read(editing)}
+ if(action==='leave'){if(instance)return encounter(encounterTable);session=null;return read(editing)}
  if(session||action==='roll'){
   const base=editing.entity;
   const s=structuredClone(session||fresh(base,calculate(base,book).final));
   const fields=Object.fromEntries([...root.querySelectorAll('input[name],select[name]')].map(f=>[f.name,f.value]));
   runCombat(action,key,s,base,book,tables.find(t=>t.id===base.table),catalog,fields);
+  if(instance&&JSON.stringify(s)!==JSON.stringify(session)){
+   const v=calculate(inPhase(base,s.phase),book).final;
+   const updated=await request(instanceUrl(encounterTable,instance.entry.id),{revision:instance.revision,state:s,max:v.pv,ca:v.ca});
+   instance.revision=updated.revision;
+  }
   session=s;battle();
   if($('#amount')&&fields.amount)$('#amount').value=fields.amount;
   return;
  }
- if(['new','edit','copy','read'].includes(action)&&!book){
-  const [t,c]=await Promise.all([request(endpoint+'?ref=tables-v1'),request(endpoint+'?ref=catalog-v1')]);
-  book=indexTables(t);catalog=c.catalogo;
- }
+ if(['new','edit','copy','read'].includes(action))await refs();
  if(action==='back'){if(!dirty||confirm('Descartar as alterações não salvas?'))library();return}
  if(action==='new'){edit({entity:{id:id(),version:1,name:'',kind:'threat',stance:'neutral'},revision:null});return}
  if(action==='more'){const r=await request(endpoint+'?cursor='+encodeURIComponent(cursor));items.push(...r.entries);cursor=r.cursor;library();return}

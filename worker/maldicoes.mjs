@@ -1,5 +1,6 @@
 import {readMesas} from './mesas.mjs';
 import {validGearImage} from './gear-images.mjs';
+import {isKokusenCue} from './sheet-validation.mjs';
 
 const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -22,6 +23,14 @@ function metadata(entity){
   values.summary=Array.from(values.summary||'').slice(0,100).join('');
   return {entry:JSON.stringify(values)};
 }
+export function validState(s){
+ const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
+ return object(s)&&str(s.conditions,4000)&&Number.isSafeInteger(s.round)&&s.round>0&&
+ ['pv','pe','temp','soul','streak','streakUntil','partial','total','loss'].every(k=>s[k]==null||finite(s[k]))&&
+ ['left','spent','ready'].every(k=>object(s[k])&&Object.entries(s[k]).every(([k,v])=>id(k)&&!Object.hasOwn(Object.prototype,k)&&finite(v)))&&
+ (s.phase===''||id(s.phase))&&Array.isArray(s.history)&&s.history.length<=15&&s.history.every(h=>
+  object(h)&&str(h.name,200)&&str(h.expr,32000)&&finite(h.total)&&finite(h.face)&&finite(h.sides)&&(!h.kokusenCue||isKokusenCue(h.kokusenCue)));
+}
 export function validEntity(v){
   if(!object(v)||!safe(v)||v.version!==1||!id(v.id)||!str(v.name,100)||!v.name.trim()||
     !['threat','npc','fighter'].includes(v.kind)||!['ally','neutral','hostile'].includes(v.stance))return false;
@@ -32,13 +41,18 @@ export function validEntity(v){
   if(v.attrs&&(!object(v.attrs)||!Object.values(v.attrs).every(Number.isFinite)))return false;
   if(v.skills!=null&&(!Array.isArray(v.skills)||!v.skills.every(k=>str(k,50))))return false;
   if(v.settings!=null&&!object(v.settings))return false;
+  if(v.savedState&&!validState(v.savedState))return false;
+  if(!['tags','alias','summary','notes','age','name','story','subtype','profile','techAttr','attackAttr','size','mode','extraLife'].every(k=>v[k]==null||typeof v[k]==='string'))return false;
+  if(v.settings&&!['cl','extra'].every(k=>Number.isFinite(Number(v.settings[k]||0))))return false;
   for(const field of ['actions','features','phases','defenses']){
     const list=v[field]??[];
-    if(!Array.isArray(list)||!list.every(x=>object(x)&&id(x.id)&&str(x.name,160)&&
+    if(!Array.isArray(list)||!list.every(x=>object(x)&&id(x.id)&&!Object.hasOwn(Object.prototype,x.id)&&str(x.name,160)&&
       (!x.phase||id(x.phase))&&(!x.portrait||validGearImage(x.portrait))&&(!x.token||validGearImage(x.token))&&
       ['cost','limit','cooldown','critical','mult','fixed','hit','dc','value'].every(k=>x[k]==null||x[k]===''||Number.isFinite(x[k]))&&
       ['cost','limit','cooldown','value'].every(k=>!(x[k]<0))&&(!x.pool||['comum','rapida','bonus','movimento','reacao','extra','livre'].includes(x.pool)))||
       new Set(list.map(x=>x.id)).size!==list.length)return false;
+    if(field==='phases'&&list.some(p=>Object.entries(p).some(([key,x])=>
+      !['id','name','trigger','after','rename','portrait','token','techniques','protections','text','dados','pvPolicy','pePolicy','soulPolicy','tempPolicy','auto','disabled'].includes(key)&&x!==''&&!Number.isFinite(x))))return false;
   }
   if(v.changes&&(!object(v.changes)||!Object.entries(v.changes).every(([k,x])=>object(x)&&
     (x.add==null||Number.isFinite(x.add))&&(x.value==null||(k==='dados'?str(x.value,240):Number.isFinite(x.value))))))return false;

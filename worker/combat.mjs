@@ -1,5 +1,6 @@
 import {characterKey,readMesas} from './mesas.mjs';
 import {isRecord} from './sheet-validation.mjs';
+import {findParticipant} from './maldicoes-encontros.mjs';
 
 const idPattern=/^[a-z0-9-]{1,64}$/i;
 const maxParticipants=60;
@@ -45,10 +46,18 @@ function combatView(record,revision,own=null){
   const {id,phase,round,turn,startsAt}=record,active=phase==='active'?entries[turn]:null;
   const state={id,phase,round,turn,startsAt,current:active?{id:active.id,name:active.name}:null,
     ready:entries.filter(e=>e.roll).length,total:entries.length};
-  if(own)state.mine={id:mine.id,roll:mine.roll||null};
+  if(own){
+    state.mine={id:mine.id,roll:mine.roll||null};
+    if(entries.some(e=>e.hidden)){
+      const visible=entries.filter(e=>!e.hidden);
+      state.total=visible.length;state.ready=visible.filter(e=>e.roll).length;
+      state.turn=active?Math.max(0,visible.indexOf(active)):0;
+      if(active?.hidden)state.current=null;
+    }
+  }
   else{
     const ties=tieParticipants(entries);
-    state.entries=entries.map(({id,key,name,roll,tie})=>({id,name,npc:!key,...(key?{key}:{}),roll:roll||null,tie:tie??null,tiePending:ties.has(id)}));
+    state.entries=entries.map(({id,key,name,roll,tie,instance,hidden})=>({id,name,npc:!key,...(key?{key}:{}),...(instance?{instance,hidden}:{}),roll:roll||null,tie:tie??null,tiePending:ties.has(id)}));
   }
   return [{combat:state,revision,serverNow:Date.now()}];
 }
@@ -77,7 +86,7 @@ async function participants(bucket,keys){
   return entries;
 }
 
-export async function masterCombat(bucket,table,action,announce){
+export async function masterCombat(bucket,table,action,announce,owner){
   if(typeof table!=='string'||!idPattern.test(table))return failure('Mesa inválida.',400);
   const mesas=await readMesas(bucket);
   if(!mesas.tables.some(t=>t.id===table))return failure('Mesa indisponível.',404);
@@ -111,7 +120,12 @@ export async function masterCombat(bucket,table,action,announce){
       if(index<0)return failure('Este é o primeiro turno.');
       record.round=1+Math.floor(index/count);record.turn=index%count;
     }else if(record.phase==='initiative'){
-      if(kind==='npc'){
+      if(kind==='instance'){
+        const i=await findParticipant(bucket,owner,table,action.instance);
+        if(!i||record.entries.length>=maxParticipants)return failure('Instância indisponível ou encontro lotado.');
+        if(record.entries.some(e=>e.instance===i.id||i.group&&e.group===i.group))return failure('A iniciativa desta instância ou grupo já foi registrada.');
+        record.entries.push({id:crypto.randomUUID(),name:i.name,instance:i.id,hidden:!i.visible,group:i.group,roll:{total:i.initiative,dex:i.dex}});
+      }else if(kind==='npc'){
         const name=typeof action.name==='string'?action.name.trim():'';
         if(!name||name.length>72||record.entries.length>=maxParticipants)return failure('Informe um nome válido e mantenha até '+maxParticipants+' participantes.');
         if(!validScore(action.total)||!validScore(action.dex))return failure('Informe iniciativa e modificador de Destreza válidos.');

@@ -51,6 +51,9 @@ export function tableRollPublisher(env,ctx){
   });
 }
 
+export function announceCreature(env,ctx,key,revision){
+  if(owlbearRealtimeEnabled(env))sendChanges(env,ctx,add=>add(env.GM_USER_ID,{kind:'master-sheet',key,revision,owlbear:true}));
+}
 export function announceSheet(env,ctx,key,revision,owlbear=true,mesasRevision=null){
   if(!sheetRealtimeEnabled(env))return;
   const [,owner,id]=key.split('/');

@@ -28,7 +28,7 @@ async function load() {
   el('logout').hidden = !session;
   el('login').hidden = !!session;
   if (!session) { el('status').textContent = ''; return; }
-  sheets = await listSheets(session);
+  sheets = await listSheets(session,el('instances')?.checked===true);
   const choices = [...sheets.values()].filter(Boolean).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
   const previous = el('sheets').value;
   const names=new Map();
@@ -93,6 +93,7 @@ OBR.onReady(() => run(async () => {
   el('bind').onclick = () => run(() => change(false));
   el('remove').onclick = () => run(() => change(true));
   el('refresh').onclick = () => run(load);
+  if(el('instances'))el('instances').onchange=()=>run(load);
   const showSelection = () => selection().catch(() => { el('selection').textContent = 'Abra uma cena para escolher o token.'; });
   OBR.player.onChange(showSelection);
   OBR.scene.onReadyChange(showSelection);

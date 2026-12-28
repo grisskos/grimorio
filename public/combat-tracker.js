@@ -30,6 +30,7 @@ function gmCombatPanel(view){
   const canBegin=e.ready===e.total&&e.total>0&&!e.entries.some(entry=>entry.tiePending);
   const status=ready?e.ready+'/'+e.total+' iniciativas registradas':seconds?'Começa em '+seconds+' s':'Rodada '+e.round+' · Turno '+(e.turn+1)+'/'+e.total;
   const initiativeBtns=button('encounternpc','Adicionar NPC','btn small')+
+    '<a class="btn small" target="_blank" rel="noopener" href="/mestre/maldicoes/?table='+encodeURIComponent(view.table)+'">Criaturas</a>'+
     (canBegin?button('encounterbegin','Começar rodada 1','add small'):'');
   const turnBtns=seconds?'':((e.round>1||e.turn>0)?button('encounterprevious','Turno anterior','btn small'):'')+
     button('encounternext','Próximo turno','add small');
@@ -48,7 +49,7 @@ function gmCombatPanel(view){
       button('encounterremove',icon('x'),'iconbtn',entry.id,'Retirar '+entry.name+' do combate')+'</div>':'';
     return '<li class="encounter-entry'+(current?' is-current':'')+'"'+(current?' aria-current="step"':'')+'><div class="gm-turn-identity">'+
       (sheet?gmThumb(sheet):'')+'<div class="encounter-entry-name"><b>'+esc(name)+'</b>'+
-      (entry.npc?'<small>NPC</small>':'')+(current?'<small>Em turno</small>':'')+'</div><div class="encounter-result">'+score+'</div></div>'+
+      (entry.instance?'<a target="_blank" rel="noopener" href="/mestre/maldicoes/?table='+encodeURIComponent(view.table)+'&instance='+encodeURIComponent(entry.instance)+'">'+(entry.hidden?'Oculto · ':'')+'Abrir criatura</a>':entry.npc?'<small>NPC</small>':'')+(current?'<small>Em turno</small>':'')+'</div><div class="encounter-result">'+score+'</div></div>'+
       tags+(kokusen?'<span class="gm-kokusen">KOKUSEN</span>':'')+tools+'</li>';
   }).join('');
   return '<div class="encounter-heading"><div><h2>Combate da mesa</h2><p class="encounter-state" role="status">'+esc(status)+'</p></div><div class="encounter-actions">'+

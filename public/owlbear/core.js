@@ -6,7 +6,7 @@ export const partKey = 'br.grimorio.vida/parte';
 export const valuesKey = 'br.grimorio.vida/valores';
 export const isLegacyBar = item => item.type === 'TEXT' && typeof item.metadata[linkKey] === 'string';
 export const isPart = item => typeof item.metadata[partKey] === 'string';
-export const characterRef = value => typeof value === 'string' && /^escudo\/[^/]{1,200}\/[a-z0-9-]{1,64}$/i.test(value);
+export const characterRef = value => typeof value === 'string' && (/^escudo\/[^/]{1,200}\/[a-z0-9-]{1,64}$/i.test(value)||/^criatura\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value));
 export const legacyRef = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/i.test(value);
 const batchSize=16;
 const endpoint='/api/master/owlbear';
@@ -34,11 +34,12 @@ async function request(session,path,options={}){
   return response.json();
 }
 
-async function* directory(session,legacy=false){
+async function* directory(session,legacy=false,instances=false){
   let cursor;
   do{
     const path=new URL(endpoint,location.origin);
     if(legacy)path.searchParams.set('legacy','1');
+    if(instances)path.searchParams.set('instances','1');
     if(cursor)path.searchParams.set('cursor',cursor);
     const page=await request(session,path);
     yield page;
@@ -46,9 +47,9 @@ async function* directory(session,legacy=false){
   }while(cursor);
 }
 
-export async function listSheets(session) {
+export async function listSheets(session,instances=false) {
   const sheets=new Map();
-  for await(const page of directory(session))for(const sheet of page.sheets)sheets.set(sheet.key,sheet);
+  for await(const page of directory(session,false,instances))for(const sheet of page.sheets)sheets.set(sheet.key,sheet);
   return sheets;
 }
 

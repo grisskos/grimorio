@@ -1,4 +1,5 @@
-import {characterKey} from './mesas.mjs';
+import {characterKey,readMesas} from './mesas.mjs';
+import {instanceRef,visibleInstance} from './maldicoes-encontros.mjs';
 import {isKokusenCue} from './sheet-validation.mjs';
 
 const batchSize=16;
@@ -68,10 +69,12 @@ export async function owlbearDirectory(bucket,params){
   return {sheets:sheets.filter(Boolean),cursor};
 }
 
-export async function owlbearLinked(bucket,requested,includeEffects=false){
+export async function owlbearLinked(bucket,requested,includeEffects=false,owner){
   if(!Array.isArray(requested)||requested.length>batchSize||
-     requested.some(key=>typeof key!=='string'||!characterKey.test(key)))return null;
+     requested.some(key=>typeof key!=='string'||!(characterKey.test(key)||owner&&instanceRef(key))))return null;
+  const tables=requested.some(instanceRef)?new Set((await readMesas(bucket)).tables.map(t=>t.id)):null;
   const sheets=await Promise.all([...new Set(requested)].map(async key=>{
+    if(instanceRef(key))return readMetrics(bucket,await visibleInstance(bucket,owner,key,tables),includeEffects);
     const row=await bucket.head(key);
     return row?readMetrics(bucket,{key,customMetadata:row.customMetadata},includeEffects):null;
   }));
