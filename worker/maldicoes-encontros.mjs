@@ -1,5 +1,5 @@
 import {libraryRoot,validState} from './maldicoes.mjs';
-import {readMesas} from './mesas.mjs';
+import {readMesas,characterKey} from './mesas.mjs';
 
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const id=v=>typeof v==='string'&&/^[a-z0-9-]{1,64}$/i.test(v);
@@ -12,7 +12,9 @@ const prefix=owner=>libraryRoot(owner)+'instances/';
 function summary(row){return {...JSON.parse(row.customMetadata.instance),revision:row.etag}}
 function meta(entry){
  const {id,table,name,visible,map,initiative,dex,source,state,max,ca,group}=entry;
- const info={id,table,name,visible,map,initiative,dex,source,group,pv:state.pv,max,temp:state.temp,ca,round:state.round};
+ const {tier,nd,stance}=entry.entity;
+ const info={id,table,name,visible,map,initiative,dex,source,group,pv:state.pv,max,temp:state.temp,ca,round:state.round,
+   tier,nd,stance,estimate:entry.estimate};
  const cue=state.history.find(h=>h.kokusen&&h.kokusenCue)?.kokusenCue;
  return {instance:JSON.stringify(info),...(visible&&map?{owlbear:JSON.stringify({name,pv:{value:state.pv,max,temp:state.temp},ca,...(cue?{kokusen:[{id:cue.id,at:cue.at}]}:{})})}:{})};
 }
@@ -40,8 +42,24 @@ export async function findParticipant(bucket,owner,table,id){
 }
 export async function encounters(bucket,owner,query,method,body,publish){
  const table=query.get('table'),key=query.get('id'),root=prefix(owner);
- const {tables}=await readMesas(bucket);
+ const {tables,assign}=await readMesas(bucket);
  if(!id(table)||!tables.some(t=>t.id===table))return fail('Campanha indisponível.',404);
+ if(method==='GET'&&query.get('assessment')==='1'){
+  const keys=Object.keys(assign).filter(k=>assign[k]===table&&characterKey.test(k)).sort();
+  const offset=Number(query.get('offset')||0);
+  if(!Number.isSafeInteger(offset)||offset<0)return fail('Página inválida.',400);
+  const players=await Promise.all(keys.slice(offset,offset+16).map(async k=>{
+   const row=await bucket.get(k);
+   if(!row||row.customMetadata?.removed)return null;
+   const {sheet,name,level,pv,ca}=await row.json();
+   if(!sheet)return null;
+   const attacks=(sheet.attacks||[]).filter(x=>x?.attack).slice(0,12).map(x=>({name:x.name,
+    cfg:Object.fromEntries(['manual','manualHit','attr','trained','hit','baseDice','damageMods','extraDice','damage','damageAttr','effectDice'].map(f=>[f,x.attack[f]]))}));
+   const heal=sheet.heals?.find(h=>!h.temporary);
+   return {name:name||sheet.name,level:level||sheet.level,pv,ca,attrs:sheet.attrs,attacks,heal:heal?{formula:heal.formula,attr:heal.attr}:null};
+  }));
+  return [{players:players.filter(Boolean),next:keys.length>offset+16?offset+16:null}];
+ }
  if(method==='GET'&&!key){
   const page=await bucket.list({prefix:root,cursor:query.get('cursor')||undefined,limit:48,include:['customMetadata']});
   return [{instances:page.objects.filter(r=>r.customMetadata?.instance).map(summary).filter(i=>i.table===table),cursor:page.truncated?page.cursor:null}];
@@ -67,7 +85,11 @@ export async function encounters(bucket,owner,query,method,body,publish){
     map:body.map===true&&body.visible===true,group:body.group||null,initiative:body.initiative,dex:body.dex,tokenName:body.tokenName||''};
   }else entry=await row.json();
   if(body.state.phase&&!entry.entity.phases?.some(x=>x.id===body.state.phase))return fail('Fase inválida.');
-  Object.assign(entry,{state:body.state,max:body.max,ca:body.ca});
+  const estimate={};
+  for(const key of ['acerto','danoMedio','rd','comum','rapida','guarda','pvPorAtaque','reacao','bonus']){
+   if(finite(body.estimate?.[key]))estimate[key]=body.estimate[key];
+  }
+  Object.assign(entry,{state:body.state,max:body.max,ca:body.ca,estimate});
  }
  const customMetadata=deleting?{removed:'1'}:meta(entry);
  const saved=await bucket.put(root+key,JSON.stringify(entry||{removed:true}),{

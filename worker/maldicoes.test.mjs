@@ -27,6 +27,45 @@ test('Maldições | GM, origem e titularidade antes de acessar R2',async t=>{
  assert.equal((await call('gm','PUT')).status,200);
  assert.equal((await call('gm')).status,200);
 });
+test('Maldições | porcentagem de Alma, resistência e limite de ações ao desafiar a morte',()=>{
+ const e={tier:'Comum',nd:'5',settings:{death:true,partial:true,economy:true,soulRules:true},changes:{soul:{value:100}}};
+ const v=calculate(e,book).final,s=fresh(e,v);
+ const run=(action,fields={})=>runCombat(action,'',s,e,book,null,[],fields);
+ run('soulDamage',{amount:70,roundSoul:'down'});
+ assert.equal(s.soul,77);
+ run('partial',{degree:1});assert.equal(s.partial,v.parcial-1);
+ assert.ok(s.history[0].expr.includes('Falha → Sucesso'));
+ s.pv=-50;run('dying');
+ assert.equal(s.loss,3);
+ for(const pool of ['comum','rapida','reacao'])spend({id:pool,pool},s,v,e);
+ assert.throws(()=>spend({id:'bonus',pool:'bonus'},s,v,e),/Desafiando/);
+ run('turn');assert.equal(s.left.comum,2);assert.equal(s.loss,3);
+});
+test('Maldições | campos ausentes e dotes de origem desativáveis',()=>{
+ const e={origin:'Feiticeiro Jujutsu',tier:'Comum',nd:9,attrs:{INT:16,FOR:8,CON:12,DES:16}};
+ const calc=x=>calculate(x,book).final;
+ assert.equal(calc(e).quantidade,7);
+ assert.equal(calc({...e,features:[{originId:'v1-p11-89',disabled:true}]}).quantidade,3);
+ assert.equal(calc({...e,tier:'Capanga',nd:5,origin:'Espírito Amaldiçoado'}).regeneracao,null);
+ assert.equal(calc({...e,tier:'Lacaio'}).iniciativa,3);
+ assert.equal(calc({...e,tier:'Calamidade',nd:21}).bt,6);
+ assert.equal(calc({...e,tier:'Calamidade',nd:21}).iniciativa,21.5);
+ assert.equal(calc({...e,tier:'Desafio',nd:3}).comum,2);
+ assert.equal(calc({...e,tier:'Capanga',nd:3}).rapida,0);
+});
+import {estimate} from '../public/mestre/maldicoes/simulacao.mjs';
+test('Maldições | projeção local só calcula com dados suficientes e não altera os participantes',()=>{
+ const party={side:'party',hp:100,ca:16,hit:5,damage:20,attacks:2,actions:3};
+ const enemy={side:'enemy',hp:120,ca:16,hit:5,damage:20,rd:5,attacks:1,actions:2};
+ const rows=[party,enemy],before=structuredClone(rows);
+ const r=estimate(rows);
+ assert.deepEqual(r.offense,{chance:.5,dpr:15,rounds:8,actions:3});
+ assert.equal(r.pressure.rounds,10);assert.equal(r.difference,1);assert.equal(r.rounds,8);
+ assert.deepEqual(before,rows);
+ assert.equal(estimate([{...party,hit:''},enemy]),null);
+ assert.equal(estimate([{...party,heal:15},enemy]).pressure.rounds,Infinity);
+ assert.equal(estimate([party,{...enemy,side:'skip'}]),null);
+});
 import {encounters,mapDirectory} from './maldicoes-encontros.mjs';
 import {owlbearLinked} from './owlbear.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';

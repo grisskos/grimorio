@@ -20,9 +20,8 @@ export function indexTables(data){
    rows.set(key,Object.assign(row,r));
   }
  }
- return {rows,page:(n,i=0)=>byPage.get(n)?.[i]?.linhas||[]};
+ return {rows,tables:[...byPage.values()].flat(),page:(n,i=0)=>byPage.get(n)?.[i]?.linhas||[]};
 }
-const val=v=>v!=null&&v!==''&&Number.isFinite(+v);
 const decimal=s=>parseFloat(String(s).replace(',','.'));
 const uses=(s,nd)=>{const m=s?.match(/^(?:(\d+) \+ )?1 a cada (\d+)/);return m?Number(m[1]||0)+Math.floor(nd/Number(m[2])):undefined};
 export function calculate(e,book){
@@ -42,9 +41,10 @@ export function calculate(e,book){
  if(row){
   const level=book.page(8).find(x=>{const [lo,hi]=x.nd.match(/\d+/g).map(Number);return nd>=lo&&nd<=(hi??Infinity)});
   const bt=apply('bt',+level.bt)??+level.bt;
-  const jujutsu=['Feiticeiro Jujutsu','Usuário de Maldição','Não-Feiticeiro'].includes(e.origin)&&!e.noTraining;
+  const enabled=id=>!e.features?.some(f=>f.originId===id&&f.disabled);
+  const jujutsu=enabled(e.origin==='Não-Feiticeiro'?'v1-p12-6':'v1-p11-89')&&['Feiticeiro Jujutsu','Usuário de Maldição','Não-Feiticeiro'].includes(e.origin)&&!e.noTraining;
   const spirit=e.origin==='Espírito Amaldiçoado',artificial=e.origin==='Corpo Amaldiçoado';
-  const restricted=e.origin==='Restrito Celeste',puppet=e.origin==='Restrição de Corpo por Energia'&&!e.noDouble;
+  const restricted=e.origin==='Restrito Celeste',puppet=enabled('v1-p14-18')&&e.origin==='Restrição de Corpo por Energia'&&!e.noDouble;
   const attr=mod(e.attackAttr||'FOR'),tech=mod(e.techAttr||'INT'),dex=mod('DES'),con=Number(attrs.CON??10);
   const profile=k=>row[k+p]||row[k]||(k==='cd'?row.cdIntermediarioExperiente:null);
   const bonus=s=>parseInt(s)+(/Técn/.test(s)?tech:attr)/(/\/ 2/.test(s)?2:1);
@@ -54,7 +54,7 @@ export function calculate(e,book){
   const hp=row.pv.match(/\d+/g).map(Number),pe=Number(row.pe);
   const base=hp[0]+con*hp[1];
   apply('pv',base+(e.extraLife==='double'?base:e.extraLife==='group'?con*bt*2*Number(e.players||0):0));
-  if(Number.isFinite(pe))apply('pe',pe*(puppet?2:1)+(e.reserve&&(spirit&&t!=='Lacaio'||artificial)?nd:0));
+  if(Number.isFinite(pe))apply('pe',pe*(puppet?2:1)+(e.reserve&&(spirit&&enabled('v1-p10-57')&&t!=='Lacaio'||artificial&&enabled('v1-p15-27'))?nd:0));
   apply('ca',parseInt(profile('defesa'))+dex);
   apply('acerto',bonus(profile('acerto')));apply('cd',bonus(profile('cd')));
   apply('danoMedio',parseInt(row.danoMedio));apply('dados',row.dados);
@@ -79,7 +79,7 @@ export function calculate(e,book){
   for(const k of ['bonus','movimento','reacao'])apply(k,1);
   apply('carac',Number(book.page(60).find(x=>x.patamar===t).quantidade.match(/\d+/)[0]));
   const regen=book.page(10).find(x=>x.patamar===t)['bt'+bt];
-  if(spirit)apply('regeneracao',mod('CON')*Number(regen?.split('* ')[1]));
+  if(spirit&&enabled('v1-p10-14'))apply('regeneracao',mod('CON')*Number(regen?.split('* ')[1]));
   const er=book.page(70).find(x=>x.patamar===t)['bt'+bt];
   if(!spirit&&!restricted&&er?.startsWith('Mod'))apply('reversa',mod('CON')*bt*(er.includes('1,5')?1.5:er.includes('* 2')?2:1));
   if(e.extraLife==='group'&&!Number(e.players))warnings.push('Informe o número de jogadores para calcular o acréscimo de PV.');

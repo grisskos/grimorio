@@ -1,13 +1,13 @@
-import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,tipos,posturas,origens,graus,patamares,narrativa,norm,endpoint} from './ui.mjs';
+import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,modal,tipos,posturas,origens,graus,patamares,narrativa,norm,endpoint} from './ui.mjs';
 
 import {indexTables} from './motor.mjs';
 import {controls,readParams,wireParams} from './parametros.mjs';
 import {calculate} from './motor.mjs';
 import {extraFields,skillList,sheet} from './ficha.mjs';
-import {collectionEditor} from './galeria.mjs';
+import {collectionEditor,catalogDialog} from './galeria.mjs';
 import {fresh,inPhase,battleTools,actionsHtml,runCombat} from './combate.mjs';
 import {instanceUrl,instanceList,roster,sendInitiative,chooseDeployment} from './encontros.mjs';
-let session=null,catalog,readExtra,instance=null,encounterTable='',instances=[],preview;
+let session=null,catalog,readExtra,instance=null,encounterTable='',instances=[];
 async function refs(){
  if(book)return;
  const [t,c]=await Promise.all([request(endpoint+'?ref=tables-v1'),request(endpoint+'?ref=catalog-v1')]);
@@ -18,7 +18,7 @@ async function encounter(table){
  const rows=await instanceList(table);
  encounterTable=table;instances=rows;session=instance=editing=null;
  root.innerHTML='<div class="spread"><h1>Encontro</h1><div class="row">'+btn('back','Biblioteca')+btn('roster','Atualizar')+'</div></div>'+
- '<div class="row">'+field('roster','Campanha',table,tableNames(),'id="roster"')+'</div><div id="estimate"></div><article>'+roster(rows)+'</article>';
+ '<div class="row">'+field('roster','Campanha',table,tableNames(),'id="roster"')+btn('balance','Avaliar encontro')+'</div><div id="estimate"></div><article>'+roster(rows)+'</article>';
  $('#roster').onchange=e=>run(()=>encounter(e.target.value));
 }
 async function openInstance(table,key){
@@ -57,7 +57,7 @@ function library(){
  const select=(k,label,values)=>field(k,label,filters[k],{'':'Todos',...values});
  const by=(k,label)=>select(k,label,Object.fromEntries([...new Set(items.map(e=>e[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true})).map(v=>[v,v])));
  root.innerHTML='<div class="spread"><div><small>ACERVO DO MESTRE</small><h1>Grimório das Maldições</h1></div><div class="row">'+
- (tables.length?btn('roster','Encontro'):'')+btn('import','Importar JSON')+'<input id="file" type="file" accept=".json" hidden>'+btn('new','+ Nova ficha','','primary')+'</div></div>'+
+ (tables.length?btn('roster','Encontro'):'')+btn('index','Catálogo')+btn('reference','Tabelas')+btn('import','Importar JSON')+'<input id="file" type="file" accept=".json" hidden>'+btn('new','+ Nova ficha','','primary')+'</div></div>'+
  '<div class="row shelf">'+Object.entries({'':'Biblioteca',threat:'Ameaças',npc:'NPCs',template:'Modelos',favorite:'Favoritos',archive:'Arquivo'}).map(([k,v])=>btn('tab',v,k,filters.show===k?'active':'')).join('')+'</div>'+
  '<form id="filters"><div class="row">'+field('q','Pesquisar',filters.q,'search','placeholder="Nome, apelido ou tag"')+field('order','Ordenar',filters.order,{name:'Nome',nd:'ND crescente',grade:'Grau',tier:'Patamar'})+
  btn('layout',view==='cards'?'Lista':'Cards')+btn('clear','Limpar')+'</div>'+
@@ -95,7 +95,7 @@ function results(){
 }
 async function save(entity,revision){
  const r=await request(url(entity.id),{entity,revision});
- const {story,notes,secrets,...rest}=entity;
+ const rest=Object.fromEntries(['id','name','folder','grade','tier','summary','nd','ca','pv','kind','stance','origin','tags','alias','portrait','table','archive','template','favorite'].map(k=>[k,entity[k]]));
  items=[{...rest,revision:r.revision},...items.filter(e=>e.id!==entity.id)];
  return r.revision;
 }
@@ -110,15 +110,17 @@ function edit(record){
  field('table','Campanha',e.table,{'':'Biblioteca pessoal',...tableNames()})+pick('origin','Origem',origens)+field('subtype','Subcategoria',e.subtype)+pick('grade','Grau',graus)+pick('tier','Patamar',patamares)+field('nd','Nível de desafio',e.nd,'number','step="any"')+field('folder','Coleção',e.folder,'text','maxlength="80"')+field('tags','Tags',e.tags,'text','maxlength="120"')+check('template','Usar como modelo',e.template)+field('summary','Resumo',e.summary,'area','maxlength="4000"'))+grid(asset('portrait')+asset('token')),true)+
  section('Dossiê narrativo',grid(Object.entries(narrativa).map(([k,v],i)=>field(k,v,e[k],i<5?'text':'area')).join('')))+
  '<div id="parameters">'+controls(e)+'<div id="extras"></div></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
- wireParams(draft,book);
  $('#extras').innerHTML=extraFields(e,book);
  readExtra=collectionEditor(e,book,catalog,draft,tables,()=>dirty=true);
+ wireParams(draft,book);
  const subtype=$('#editor').elements.subtype;
  subtype.setAttribute('list','subtypes');
  subtype.insertAdjacentHTML('afterend','<datalist id="subtypes">'+opts(catalog.filter(x=>x.categoria==='Subcategoria').map(x=>x.nome))+'</datalist>');
  $('#editor').oninput=()=>dirty=true;
  $('#editor').onsubmit=event=>{event.preventDefault();run(async()=>{
    const next=draft();
+   if(!next.name)throw Error('Informe um nome para a ficha.');
+   if(next.changes.dados?.value)readTerms(next.changes.dados.value);
    for(const k of ['portrait','token']){
      const file=$('#editor').elements[k].files[0];
      if(file)next[k]=await photo(file);
@@ -146,18 +148,35 @@ function read(record){
  observe();
 }
 function battle(){
- const e=inPhase(editing.entity,session?.phase),v=calculate(e,book).final;
+ const e=inPhase(editing.entity,session?.phase??editing.entity.savedState?.phase),v=calculate(e,book).final;
  session??=structuredClone(e.savedState||fresh(e,v));
  const tools=battleTools(e,session,v,tables.find(t=>t.id===e.table))+actionsHtml(e,session,v,catalog);
  root.innerHTML='<div class="spread"><div><small>'+esc(instance?'ENCONTRO · '+tableNames()[encounterTable]+' · '+(instance.entry.visible?'Visível':'Oculto')+(instance.entry.tokenName?' · '+instance.entry.tokenName:''):'SIMULAÇÃO LOCAL · O modelo permanece intacto')+'</small><h1>'+esc(e.name)+'</h1></div>'+(e.portrait?img(e.portrait,'mini'):'')+(instance?btn('persist','Guardar estado como cópia')+btn('leave','Voltar ao encontro'):btn('leave','Voltar à ficha'))+'</div><article class="sheet">'+sheet(e,book,session,tools)+'</article>';
  observe();
 }
 function run(fn){
- if(busy)return;
- busy=true;
- Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>busy=false);
+ if(busy){notify('Aguarde a confirmação da operação anterior.');return}
+ busy=true;root.setAttribute('aria-busy','true');
+ Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>{busy=false;root.removeAttribute('aria-busy')});
 }
 async function click(action,key){
+ if(action==='index'||action==='reference'){
+  await refs();
+  if(action==='index')return catalogDialog(catalog);
+  modal('Tabelas de referência · v1',field('tableIndex','Tabela',0,Object.fromEntries(book.tables.map((t,i)=>[i,'p. '+t.pagina+' · '+t.titulo])),'id="tableIndex"')+'<div id="tableRows"></div>');
+  $('#miolo').oninput=$('#miolo').onclick=null;
+  const display=()=>{
+   const t=book.tables[Number($('#tableIndex').value)];
+   $('#tableRows').innerHTML='<div tabindex="0" class="ref-table"><table><thead><tr>'+t.colunas.map(k=>'<th scope="col">'+esc(k.replace(/([A-Z])/g,' $1'))+'</th>').join('')+'</tr></thead><tbody>'+
+    t.linhas.map(row=>'<tr>'+t.colunas.map(k=>'<td>'+esc(row[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  };
+  $('#tableIndex').onchange=display;display();return;
+ }
+ if(action==='balance'){
+  if($('#estimate').childElementCount){$('#estimate').hidden=!$('#estimate').hidden;return}
+  await refs();
+  return (await import('./simulacao.mjs')).assessment(encounterTable,instances,book);
+ }
  if(action==='roster')return encounter(encounterTable||tables[0]?.id);
  if(action==='deploy')return chooseDeployment(editing,book,tables,encounter);
  if(action==='instance')return openInstance(encounterTable,key);
@@ -178,15 +197,18 @@ async function click(action,key){
  if(action==='leave'){if(instance)return encounter(encounterTable);session=null;return read(editing)}
  if(session||action==='roll'){
   const base=editing.entity;
-  const s=structuredClone(session||fresh(base,calculate(base,book).final));
+  const s=structuredClone(session||base.savedState||fresh(base,calculate(base,book).final));
   const fields=Object.fromEntries([...root.querySelectorAll('input[name],select[name]')].map(f=>[f.name,f.value]));
   runCombat(action,key,s,base,book,tables.find(t=>t.id===base.table),catalog,fields);
   if(instance&&JSON.stringify(s)!==JSON.stringify(session)){
    const v=calculate(inPhase(base,s.phase),book).final;
-   const updated=await request(instanceUrl(encounterTable,instance.entry.id),{revision:instance.revision,state:s,max:v.pv,ca:v.ca});
+   const updated=await request(instanceUrl(encounterTable,instance.entry.id),{revision:instance.revision,state:s,max:v.pv,ca:v.ca,estimate:v});
    instance.revision=updated.revision;
   }
+  const expanded=[...root.querySelectorAll('details')].map(d=>d.open);
   session=s;battle();
+  root.querySelectorAll('details').forEach((d,i)=>{if(expanded[i])d.open=true});
+  if(action!=='conditions'&&$('#conditions')&&fields.conditions!=null)$('#conditions').value=fields.conditions;
   if($('#amount')&&fields.amount)$('#amount').value=fields.amount;
   return;
  }

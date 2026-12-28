@@ -41,11 +41,13 @@ export function wireParams(draft,book){
    warnings.unshift('pp. '+row.pages[0]+'–'+row.pages.at(-1)+' · '+difficulty+' · '+players+' jogador(es)'+(Number(e.players)&&+e.players!==players?(+e.players<players?' · dificuldade +1 passo':' · dificuldade −1 passo'):'')+' · Atributos '+units+'/'+(final.atributos??'—')+' · Limite '+(final.limite??'—'));
    if(Object.values(e.attrs).some(x=>x<8||final.limite!=null&&x>final.limite)||final.atributos!=null&&units>final.atributos)warnings.push('Distribuição fora da referência do livro.');
   }
+  const skills=e.skills.length+(e.perception?1:0);
+  if(final.quantidade!=null)warnings.push('Perícias dominadas · '+skills+' / '+final.quantidade);
   $('#balance').innerHTML='<b>PV '+esc(final.pv??'—')+' · PE '+esc(final.pe??'—')+' · Defesa '+esc(final.ca??'—')+' · '+esc(final.dados??'Dano livre')+'</b>'+warnings.map(w=>'<div>'+esc(w)+'</div>').join('')+(changed.length?'<p>Referências atualizadas — '+esc(changed.join(', '))+'. Ajustes mantidos.</p>':'');
   previous=ref;
  }
  $('#editor').addEventListener('input',ev=>{
-  if(!ev.target.closest('#extras'))refresh();
+  if(!ev.target.closest('#extras')||ev.target.name.startsWith('skill.'))refresh();
  });
  $('#parameters').onclick=event=>{
   const k=event.target.dataset.reset;

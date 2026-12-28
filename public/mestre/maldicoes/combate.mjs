@@ -23,6 +23,7 @@ export function soul(s,v,e){
 export const fortitudeCD=s=>25+Math.floor(Math.max(0,-s.pv)/50);
 export function resetActions(s,v,e){
  s.left=Object.fromEntries(Object.keys(pools).filter(k=>k!=='livre').map(k=>[k,k==='extra'?Number(e.settings?.extra||0):v[k]??0]));
+ if(s.dying)s.loss=Math.ceil(Object.values(s.left).reduce((a,b)=>a+b,0)/2);
 }
 export function fresh(e,v){
  const s={...startState(v),spent:{},ready:{},phase:'',partial:v.parcial||0,total:v.total||0};
@@ -58,6 +59,7 @@ export function spend(x,s,v,e){
  if(x.limit!==''&&x.limit!=null&&(s.spent[x.id]||0)>=x.limit)throw Error('Usos esgotados.');
  if(cost>Number(s.pe))throw Error('Energia insuficiente.');
  if(cfg.economy&&k!=='livre'&&!(s.left[k]>0))throw Error('Sem ações deste tipo.');
+ if(cfg.economy&&k!=='livre'&&s.dying&&Object.values(s.left).reduce((a,b)=>a+b,0)<=s.loss)throw Error('Limite de ações de Desafiando a Morte atingido.');
  if(cost)s.pe-=cost;
  if(cfg.economy&&k!=='livre')s.left[k]--;
  s.spent[x.id]=(s.spent[x.id]||0)+1;
@@ -73,7 +75,11 @@ export function d20(s,v,e,label,n,random=dice,extra={}){
 export function heal(s,v,e,value){
  if(v.pv==null||s.pv==null)throw Error('Defina os pontos de vida.');
  const amount=s.dying?value/2:value;
- if(e.settings?.overflow)s.temp=Math.max(s.temp,Math.max(0,s.pv+amount-v.pv));
+ if(e.settings?.overflow){
+  const cfg=e.settings;
+  const conversion=readOverflowHealing({overflowEnabled:true,overflowPercent:cfg.percent??100,overflowCap:cfg.cap??'',overflowRound:cfg.round});
+  s.temp=Math.max(s.temp,overflowPoints(Math.max(0,s.pv+amount-v.pv),conversion));
+ }
  resource(s,'pv',amount,v.pv);
 }
 function ability(x,s,v,e,table){
@@ -95,7 +101,7 @@ function ability(x,s,v,e,table){
  s.lastHit={id:x.id,kokusen};
 }
 function damage(x,s,v,e,critical){
- const raw=x.dice||v.dados;
+ const raw=x.dice||(x.kind==='Ofensiva'?v.dados:'');
  if(!raw&&!x.fixed)throw Error('Configure o dano ou cura na ação.');
  const terms=readTerms(raw),mult=critical?Number(x.mult||2):1;
  const first=terms.find(t=>t.sides&&t.direction===1);
@@ -104,12 +110,12 @@ function damage(x,s,v,e,critical){
  const black=s.lastHit?.id===x.id&&s.lastHit.kokusen;
  if(black&&e.settings?.black==='house'&&first)first.count+=v.bt;
  if(terms.reduce((n,t)=>n+(t.count||0),0)>1000)throw Error('Use até 1.000 dados com crítico.');
- let result=resolvePool(terms,0,x.trigger&&x.trigger!=='Nenhuma'?'offer':false,dice);
+ let result=resolvePool(terms,Number(x.reroll)||0,x.trigger&&x.trigger!=='Nenhuma'?'offer':false,dice);
  if(result.maxima?.length){
   result=finishSpellExplosion(result,result.maxima,x.trigger==='Máxima',dice);
   result.parts.push('Explosão + '+result.burst.extra.map(d=>d.value).join(' + ')+' + '+result.burst.bonus);
  }
- if(x.fixed){result.total+=x.fixed;result.parts.push('fixo '+x.fixed)}
+ if(x.fixed){result.total+=Number(x.fixed);result.parts.push('fixo '+x.fixed)}
  if(black&&e.settings?.black==='official'){result.total*=1.5;result.parts.push('Raio Negro × 1,5 · ignora RD e resistência')}
  if(x.kind==='Cura'){
   spend(x,s,v,e);heal(s,v,e,Math.max(0,result.total));
@@ -125,18 +131,32 @@ export function runCombat(action,key,s,base,book,table,catalog,form){
   s.round++;resetActions(s,v,e);
   if(s.round>s.streakUntil)s.streak=0;
   if(cfg.guard)s.temp=Math.max(s.temp,v.guarda||0);
-  if(s.dying)s.loss=Math.ceil(Object.values(s.left).reduce((a,b)=>a+b,0)/2);
  }
  if(action==='phase')transition(base,s,key,book);
  if(action==='conditions')s.conditions=form.conditions;
- if(action==='roll'){const [name,n]=key.split('|');d20(s,v,e,name,n)}
+ if(action==='soulDamage'){
+  if(!v.soul)throw Error('Defina a Alma máxima antes de aplicar dano.');
+  const raw=amount/3;
+  if(!Number.isInteger(raw)&&!form.roundSoul)throw Error('Escolha como arredondar o dano à alma.');
+  const loss=form.roundSoul==='up'?Math.ceil(raw):Math.floor(raw);
+  resource(s,'soul',-loss,v.soul);
+  record(s,'Dano à alma',{total:loss,parts:[amount+' ÷ 3']});
+ }
+ if(action==='roll'){
+  const [name,n]=key.split('|');
+  if(book.page(21).some(x=>x.pericia===name.split(' · ')[0]))spend({id:'pericia',pool:'comum'},s,v,e);
+  d20(s,v,e,name,n);
+ }
  if(action==='gain'&&key==='pv')heal(s,v,e,amount);
  else if(['reduce','gain'].includes(action))resource(s,key,(action==='reduce'?-1:1)*amount,key==='temp'?Number.MAX_SAFE_INTEGER:v[key]);
  if(action==='adjust'){
   if(!(key in s.left))throw Error('Ação inválida.');
   s.left[key]=amount;
  }
- if(action==='guard')s.temp=Math.max(s.temp,v.pvPorAtaque||0);
+ if(action==='guard'){
+  if(!v.pvPorAtaque)throw Error('Defina os PV temporários por ataque.');
+  s.temp=Math.max(s.temp,v.pvPorAtaque);
+ }
  if(action==='partial'){
   if(!s.partial)throw Error('Sem usos de Resistência Parcial.');
   const i=+form.degree;
@@ -160,6 +180,7 @@ export function runCombat(action,key,s,base,book,table,catalog,form){
  }
  if(action==='incoming'){
   const defs=(e.defenses||[]).filter(d=>available(d,s.phase)).map(d=>({...d,types:d.general?[]:[d.damageType]}));
+  if(Number(form.penetration)<0)throw Error('A penetração deve ser positiva.');
   const general=Math.max(Math.min(v.rd||0,v.rdIrredutivel||0),(v.rd||0)-Number(form.penetration||0));
   const result=damageResolution([{type:form.type,amount}],{general,defenses:defs,settings:table?.mechanics?.damage||{}});
   resource(s,'pv',-result.total,v.pv);
@@ -186,8 +207,9 @@ export function battleTools(e,s,v,table){
  '<div class="row tests">'+toggle(cfg.attackTemp,btn('guard','Proteção por ataque · '+(v.pvPorAtaque??'—')))+
  toggle(cfg.partial,field('degree','Resultado do TR','0',{'0':names[0],'1':names[1],'2':names[2]})+btn('partial','Melhorar TR · '+s.partial))+
  toggle(cfg.death,btn('dying',s.dying?'Encerrar estado':'Desafiar a morte'))+
- (s.dying?btn('fort','Fortitude · CD '+fortitudeCD(s))+'<b>Reduza '+s.loss+' ações · cura pela metade'+(s.finish?' · pode ser finalizado com ação completa':'')+'</b>':'')+'</div>'+
+ (s.dying?btn('fort','Fortitude · CD '+fortitudeCD(s))+'<b>−'+s.loss+' ações · cura pela metade'+(s.finish?' · pode ser finalizado com ação completa':'')+'</b>':'')+'</div>'+
  section('Aplicar dano com defesas',grid(field('type','Tipo de dano','',damageTypes(table))+field('penetration','Ignorar RD geral',0,'number','min="0"')+btn('incoming','Aplicar quantidade')))+
+ toggle(v.soul,section('Aplicar dano à alma · p. 59',grid(field('roundSoul','Dividir quantidade por 3','',{'':'Sem arredondamento',down:'Para baixo',up:'Para cima'})+btn('soulDamage','Aplicar à alma'))))+
  toggle(cfg.regen||cfg.reverse,section('Recuperação',grid(field('wound','Objetivo','life',{life:'PV',limb:'Membro · 10 PE',internal:'Ferida interna · 8 PE'})+field('pool','Ação','comum',{comum:'Comum',rapida:'Rápida'})+toggle(cfg.regen,btn('restore','Regeneração · 4 PE','regen'))+toggle(cfg.reverse,btn('restore','Energia Reversa · 2 PE','reverse')))));
 }
 export function actionsHtml(e,s,v,catalog){

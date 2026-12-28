@@ -44,7 +44,7 @@ export function chooseDeployment(record,book,tables,done){
   let count=0;
   try{
    if(f.map.checked&&!f.visible.checked)throw Error('A exibição no mapa exige visibilidade na iniciativa.');
-   const v=calculate(inPhase(e,f.phase.value),book).final,roll=()=>f.initiative.value===''?dice(20)+(v.iniciativa||0):Number(f.initiative.value);
+   const v=calculate(inPhase(e,f.phase.value||e.savedState?.phase),book).final,roll=()=>f.initiative.value===''?dice(20)+(v.iniciativa||0):Number(f.initiative.value);
    if(f.initiative.value===''&&!Number.isInteger(v.iniciativa))throw Error('Informe uma iniciativa inteira. A tabela não define um total inteiro para este caso.');
    const score=shared?roll():null;
    for(let i=0;i<+f.count.value;i++){
@@ -53,7 +53,7 @@ export function chooseDeployment(record,book,tables,done){
     for(const k of ['pv','pe','soul','temp'])if(f[k+i].value!=='')state[k]=Number(f[k+i].value);
     await request(instanceUrl(table,crypto.randomUUID()),{revision:null,source:e.id,sourceRevision:record.revision,
      name:f['name'+i].value.trim(),tokenName:f['token'+i].value.trim(),initiative:score??roll(),group,dex:Rules.mod(inPhase(e,state.phase).attrs?.DES),
-     state,visible:f.visible.checked,map:f.map.checked,max:v.pv,ca:v.ca});
+     state,visible:f.visible.checked,map:f.map.checked,max:v.pv,ca:v.ca,estimate:v});
     count++;
    }
    $('#folha').close();await done(table);

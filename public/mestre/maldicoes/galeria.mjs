@@ -7,7 +7,7 @@ export const available=(x,phase)=>!x.disabled&&(!x.phase||x.phase===phase);
 const phaseOptions=e=>({'':'Todas as fases',...Object.fromEntries(e.phases.map(p=>[p.id,p.name]))});
 export function damageTypes(table){
  const custom=table?.mechanics;
- return [...Equip.allDamageTypes,...(custom?.enabled?.damageTypes?custom.types.filter(t=>!t.disabled).map(t=>t.name):[])];
+ return [...Equip.allDamageTypes,...(custom?.enabled?.damageTypes?custom.types.filter(t=>!t.archived).map(t=>t.name):[])];
 }
 export function withOrigin(e,catalog){
  const group=['Feiticeiro Jujutsu','Usuário de Maldição'].includes(e.origin)?'Feiticeiro Jujutsu / Usuário de Maldição':e.origin;
@@ -30,7 +30,7 @@ export function rowFields(type,x,e,book,table){
  f('range','Alcance (m)','text','',v.alcance)+f('area','Área máxima (m)','text','',v.area)+f('targets','Alvos')+
  n('hit','Acerto · vazio usa a ficha')+n('dc','CD · vazio usa a ficha')+f('save','TR exigido')+f('dice','Dados · vazio usa a ficha')+
  n('fixed','Valor fixo adicional',0)+damage+n('critical','Margem crítica',20,'min="1" max="20"')+n('mult','Multiplicador',2,'min="1" max="100"')+
- f('trigger','Explosão',['Nenhuma','Encadeada','Máxima'])+toggle('melee','Corpo a corpo')+f('conditions','Condições aplicadas')+f('requires','Pré-requisitos')+text)+
+ f('trigger','Explosão',['Nenhuma','Encadeada','Máxima'])+f('reroll','Rerrolar uma vez',{0:'Desativado',1:'Resultados 1',2:'Resultados 1 e 2'})+toggle('melee','Corpo a corpo')+f('conditions','Condições aplicadas')+f('requires','Pré-requisitos')+text)+
  '<p>Referência · '+esc(v.dados??'sem dados')+' · acerto '+esc(v.acerto??'—')+' · CD '+esc(v.cd??'—')+'. Ataque usa a linha cheia. TR individual usa um ND a menos, exceto Calamidade ND 5 (−4 fixo). Área usa metade. Escolha a expressão de dano conforme pp. 53–54.</p>';
  if(type==='defenses')return grid(common+phase+f('kind','Proteção',{rd:'RD',resist:'Resistência (%)',immune:'Imunidade',weak:'Vulnerabilidade (%)'})+n('value','Valor',0,'min="0"')+damage+toggle('general','Todos os tipos')+text);
  if(type==='features')return grid(common+phase+f('category','Categoria')+action+f('requires','Pré-requisitos')+text);
@@ -42,7 +42,7 @@ export function rowFields(type,x,e,book,table){
  section('Sobrescrever estatísticas da fase',grid([...Object.keys(Rules.attrs),...Object.keys(stats)].map(k=>k==='dados'?f(k,stats[k]):n(k,stats[k]||k)).join('')))+
  '<p>Associe ações, dotes e defesas a esta fase nos respectivos editores. Os campos vazios herdam os valores do modelo.</p>';
 }
-function catalogDialog(data,add){
+export function catalogDialog(data,add){
  const favKey='grimorio-maldicoes-fav-'+account;
  let fav;
  try{fav=new Set(JSON.parse(localStorage.getItem(favKey)||'[]'))}catch{fav=new Set()}
@@ -51,7 +51,7 @@ function catalogDialog(data,add){
  const render=()=>{
   const terms=norm($('#catalogSearch').value);
   const list=data.filter(x=>($('#cat').value==='Todas'||$('#cat').value===x.categoria)&&(!$('#miolo [name=fav]').checked||fav.has(x.id))&&norm([x.nome,x.grupo,x.descricao].join(' ')).includes(terms));
-  $('#matches').innerHTML='<p>'+list.length+' resultados</p>'+list.slice(0,max).map(x=>'<div class="spread"><div><small>'+esc(x.categoria)+' · p. '+x.pagina+'</small><h3>'+esc(x.nome)+'</h3></div><div class="row">'+btn('star',fav.has(x.id)?'★ Favorita':'☆ Favoritar',x.id)+btn('add','Adicionar',x.id)+'</div></div>'+section('Descrição e requisitos','<p class="prose">'+esc(x.descricao)+'</p>')).join('')+(max<list.length?btn('more','Ver mais'):'');
+  $('#matches').innerHTML='<p>'+list.length+' resultados</p>'+list.slice(0,max).map(x=>'<div class="spread"><div><small>'+esc(x.categoria)+' · p. '+x.pagina+'</small><h3>'+esc(x.nome)+'</h3></div><div class="row">'+btn('star',fav.has(x.id)?'★ Favorita':'☆ Favoritar',x.id)+(add?btn('add','Adicionar',x.id):'')+'</div></div>'+section('Descrição e requisitos','<p class="prose">'+esc(x.descricao)+'</p>')).join('')+(max<list.length?btn('more','Ver mais'):'');
  };
  $('#miolo').oninput=()=>{max=18;render()};
  $('#miolo').onclick=ev=>{
@@ -68,8 +68,9 @@ export function collectionEditor(original,book,catalog,draft,tables,changed){
  const data=Object.fromEntries(Object.keys(titles).map(k=>[k,structuredClone(original[k]||[])]));
  const settings=original.settings||{};
  $('#extras').insertAdjacentHTML('beforeend','<div id="collections"></div>'+section('Regras opcionais de combate',grid(Object.entries(options).map(([k,t])=>check('set.'+k,t,settings[k])).join('')+
- field('set.black','Raio Negro',settings.black,{off:'Desativado',official:'Aptidão do livro · p. 69',house:'Regra da campanha'})+field('set.cl','Nível de Controle e Leitura',settings.cl,'number','min="0"')+field('set.extra','Ações personalizadas',settings.extra,'number','min="0"'))));
- const read=()=>({...data,settings:Object.fromEntries([...Object.keys(options),'black','cl','extra'].map(k=>{
+ field('set.black','Raio Negro',settings.black,{off:'Desativado',official:'Aptidão do livro · p. 69',house:'Regra da campanha'})+field('set.cl','Nível de Controle e Leitura',settings.cl,'number','min="0"')+field('set.extra','Ações personalizadas',settings.extra,'number','min="0"')+
+ field('set.percent','Excedente convertido (%)',settings.percent??100,'number','min="1" max="100"')+field('set.cap','Limite por cura',settings.cap,'number','min="0"')+field('set.round','Arredondamento do excedente',settings.round,{down:'Para baixo',up:'Para cima'}))));
+ const read=()=>({...data,settings:Object.fromEntries([...Object.keys(options),'black','cl','extra','percent','cap','round'].map(k=>{
   const field=$('#editor').elements['set.'+k];return [k,field.type==='checkbox'?field.checked:field.value]
  }))});
  const entity=()=>({...draft(),...read()});
@@ -81,8 +82,9 @@ export function collectionEditor(original,book,catalog,draft,tables,changed){
     list.map(x=>'<div class="spread item"><div><b>'+esc(x.name)+'</b> '+esc(x.category||x.kind||'')+(x.optional?' · opcional':'')+(x.disabled?' · desativada':'')+'</div><div class="row">'+btn('change','Editar',key+'|'+x.id)+btn('remove',x.originId?'Alternar':'Remover',key+'|'+x.id)+'</div></div>').join('');
   }).join('');
  }
- const commit=()=>{render();changed()};
+ const commit=()=>{render();changed();$('#editor').elements.kind.dispatchEvent(new Event('input',{bubbles:true}))};
  $('#editor').elements.origin.addEventListener('change',commit);
+ $('#editor').elements.table.addEventListener('change',commit);
  $('#collections').onclick=ev=>{
   const b=ev.target.closest('[data-do]');if(!b)return;
   ev.stopPropagation();
@@ -108,6 +110,8 @@ export function collectionEditor(original,book,catalog,draft,tables,changed){
     }
     if(!entry.name)throw Error('Informe o nome.');
     if(entry.dice)readTerms(entry.dice);
+    if(entry.kind==='Cura'&&!entry.dice&&!entry.fixed)throw Error('Defina o valor ou os dados da cura.');
+    if(entry.mult!==undefined&&entry.mult!==''&&!Number.isInteger(entry.mult))throw Error('Use um multiplicador inteiro.');
     if(entry.dados)readTerms(entry.dados);
     if(key==='defenses'&&!entry.general&&!entry.damageType)throw Error('Escolha um tipo ou marque Todos os tipos.');
     if(key==='phases'&&entry.trigger==='action'&&!entry.after)throw Error('Escolha uma ação.');

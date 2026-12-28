@@ -234,11 +234,14 @@ function readOverflowHealing(data){
     percent!==100&&!['up','down'].includes(round))throw Error('Confira o percentual, o limite e o arredondamento da conversão.');
   return {percent,...(cap===null?{}:{cap}),...(round==='up'||round==='down'?{round}:{})};
 }
+function overflowPoints(excess,overflow){
+  const portion=excess*overflow.percent/100;
+  return Math.min(overflow.cap??Infinity,overflow.round==='up'?Math.ceil(portion):Math.floor(portion));
+}
 function applyHealing(a,amount,overflow){
   const {before,after}=applyRes(a,'pv','add',amount),recovered=after.cur-before.cur;
   if(!overflow||deathProgress(a).dead)return {recovered,converted:0,excess:0};
-  const excess=Math.max(0,Math.trunc(amount)-recovered),portion=excess*overflow.percent/100;
-  const points=Math.min(overflow.cap??Infinity,overflow.round==='up'?Math.ceil(portion):Math.floor(portion));
+  const excess=Math.max(0,Math.trunc(amount)-recovered),points=overflowPoints(excess,overflow);
   const result=points>0?applyRes(a,'pv','temp',points):null;
   return {recovered,excess,converted:result?result.after.temp-result.before.temp:0};
 }

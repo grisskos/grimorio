@@ -108,3 +108,11 @@ body[data-page=maldicoes]{font-family:var(--session-ui);color:var(--ink)}
 #livro .battle .meter{padding-right:14px}
 #livro .battle+.indicators{margin:6px 0}
 @media(max-width:620px){#livro .battle .spread label{margin-left:0}#livro .battle .meter{padding:0}}
+.ref-table{overflow:auto;max-height:55dvh;margin-top:1rem}
+.ref-table table{border-collapse:collapse;width:100%;font-size:.9rem}
+.ref-table :is(td,th){text-align:left;padding:9px;border-bottom:1px solid var(--line);min-width:7em}
+.ref-table th{position:sticky;top:0;background:var(--paper-2);text-transform:capitalize}
+.ref-table td:first-child{font-weight:600}
+#estimate{margin:15px 0}
+#forecast{line-height:1.6;background:var(--paper-2);padding:12px}
+#forecast p{margin:4px 0}
