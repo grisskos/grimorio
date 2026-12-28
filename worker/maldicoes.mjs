@@ -30,6 +30,16 @@ export function validEntity(v){
   if(!['portrait','token'].every(k=>!v[k]||validGearImage(v[k]))||v.table&&!id(v.table)||v.source&&!id(v.source))return false;
   if(!['pv','ca'].every(k=>v[k]==null||Number.isFinite(v[k])))return false;
   if(v.attrs&&(!object(v.attrs)||!Object.values(v.attrs).every(Number.isFinite)))return false;
+  if(v.skills!=null&&(!Array.isArray(v.skills)||!v.skills.every(k=>str(k,50))))return false;
+  if(v.settings!=null&&!object(v.settings))return false;
+  for(const field of ['actions','features','phases','defenses']){
+    const list=v[field]??[];
+    if(!Array.isArray(list)||!list.every(x=>object(x)&&id(x.id)&&str(x.name,160)&&
+      (!x.phase||id(x.phase))&&(!x.portrait||validGearImage(x.portrait))&&(!x.token||validGearImage(x.token))&&
+      ['cost','limit','cooldown','critical','mult','fixed','hit','dc','value'].every(k=>x[k]==null||x[k]===''||Number.isFinite(x[k]))&&
+      ['cost','limit','cooldown','value'].every(k=>!(x[k]<0))&&(!x.pool||['comum','rapida','bonus','movimento','reacao','extra','livre'].includes(x.pool)))||
+      new Set(list.map(x=>x.id)).size!==list.length)return false;
+  }
   if(v.changes&&(!object(v.changes)||!Object.entries(v.changes).every(([k,x])=>object(x)&&
     (x.add==null||Number.isFinite(x.add))&&(x.value==null||(k==='dados'?str(x.value,240):Number.isFinite(x.value))))))return false;
   return new TextEncoder().encode(metadata(v).entry).length<=1850;

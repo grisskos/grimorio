@@ -91,3 +91,20 @@ body[data-page=maldicoes]{font-family:var(--session-ui);color:var(--ink)}
 #aviso{pointer-events:none;bottom:12px;padding:9px 14px}
 @media(max-width:440px){#livro .hero:has(>.blank){display:block}#livro .hero>.blank{display:none}}
 @media(prefers-reduced-motion:reduce){body[data-page=maldicoes] *{transition:none!important;animation:none!important}}
+#livro .item{padding:10px 0;border-top:1px solid var(--line-2);font-size:.92rem}
+#livro .item b{font:600 1.18rem var(--display)}
+#livro .item details{border:0;padding:0;margin:0}
+#livro .item summary{font-size:.9rem}
+#folha .dialoghead{position:sticky;top:-18px;background:var(--paper);z-index:1}
+#folha h3{margin:4px 0}
+#folha .spread{justify-content:space-between;gap:10px;margin:12px 0}
+#folha form [role=alert]{color:var(--blood)}
+#folha .btn{margin-bottom:4px}
+#folha::backdrop{background:#06080db3}
+#livro .battle{padding-top:0}
+#livro .battle .spread{justify-content:flex-start;gap:18px;margin:0}
+#livro .battle .spread label{margin-left:auto;display:flex;align-items:center}
+#livro .battle .spread input{max-width:105px}
+#livro .battle .meter{padding-right:14px}
+#livro .battle+.indicators{margin:6px 0}
+@media(max-width:620px){#livro .battle .spread label{margin-left:0}#livro .battle .meter{padding:0}}

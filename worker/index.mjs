@@ -8,6 +8,7 @@ import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
 import {library} from './maldicoes.mjs';
 import enemyTables from './maldicoes-tabelas-v1.json' with {type:'json'};
+import enemyCatalog from './maldicoes-catalogo-v1.json' with {type:'json'};
 import {gearImage, validGearImage} from './gear-images.mjs';
 import {validBurst,validDamageMark,validIgnoredDefenses} from './mechanics.mjs';
 import {tracksArtifactIntegrity, validArtifactTransition} from './artifacts.mjs';
@@ -247,6 +248,7 @@ export default {async fetch(request,env,ctx){
     if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
     if(path==='/api/master/maldicoes'){
       if(request.method==='GET'&&url.searchParams.get('ref')==='tables-v1')return reply(enemyTables);
+      if(request.method==='GET'&&url.searchParams.get('ref')==='catalog-v1')return reply(enemyCatalog);
       if(!['GET','PUT','DELETE'].includes(request.method))return reply({},405);
       if(request.method!=='GET'&&!sameOrigin())return reply({},403);
       const [body,fail]=request.method==='GET'?[]:await readJson(request);

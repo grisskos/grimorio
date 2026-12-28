@@ -301,7 +301,7 @@ async function openMasterTypedDamage(key){
   }catch(error){notify(error.message)}
   finally{gmQuickPending.delete(key)}
 }
-document.addEventListener('click',event=>{
+if(globalThis.document?.body?.dataset?.page!=='maldicoes')document.addEventListener('click',event=>{
   const b=event.target.closest('[data-act]'),act=b?.dataset.act;
   if(act==='gm-typed-damage'){void openMasterTypedDamage(b.dataset.v);return}
   const a=c();
@@ -338,7 +338,7 @@ for(const eventName of ['input','change'])document.addEventListener(eventName,ev
     else updateDefenseEditor(form);
   }
 });
-document.addEventListener('submit',async event=>{
+if(globalThis.document?.body?.dataset?.page!=='maldicoes')document.addEventListener('submit',async event=>{
   const form=event.target,draft=typedDamageDrafts.get(form);
   if(form.id==='mechanics-defense'){
     event.preventDefault();

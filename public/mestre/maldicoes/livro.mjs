@@ -3,8 +3,10 @@ import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,t
 import {indexTables} from './motor.mjs';
 import {controls,readParams,wireParams} from './parametros.mjs';
 import {calculate} from './motor.mjs';
-import {extraFields,skillList,sheet,resource,dice,startState,record as addRoll} from './ficha.mjs';
-let session=null;
+import {extraFields,skillList,sheet} from './ficha.mjs';
+import {collectionEditor} from './galeria.mjs';
+import {fresh,inPhase,battleTools,actionsHtml,runCombat} from './combate.mjs';
+let session=null,catalog,readExtra;
 let book;
 const root=$('#livro'),id=()=>crypto.randomUUID();
 let tables=[],items=[],cursor='',page=0,view='cards',editing=null,dirty=false,busy=false;
@@ -70,6 +72,7 @@ async function save(entity,revision){
  return r.revision;
 }
 function edit(record){
+ readExtra=null;
  editing=record;
  const e=record.entity;
  const pick=(k,label,list)=>field(k,label,e[k],'text','maxlength="80" list="'+k+'-list"')+'<datalist id="'+k+'-list">'+opts(list)+'</datalist>';
@@ -81,6 +84,10 @@ function edit(record){
  '<div id="parameters">'+controls(e)+'<div id="extras"></div></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
  wireParams(draft,book);
  $('#extras').innerHTML=extraFields(e,book);
+ readExtra=collectionEditor(e,book,catalog,draft,tables,()=>dirty=true);
+ const subtype=$('#editor').elements.subtype;
+ subtype.setAttribute('list','subtypes');
+ subtype.insertAdjacentHTML('afterend','<datalist id="subtypes">'+opts(catalog.filter(x=>x.categoria==='Subcategoria').map(x=>x.nome))+'</datalist>');
  $('#editor').oninput=()=>dirty=true;
  $('#editor').onsubmit=event=>{event.preventDefault();run(async()=>{
    const next=draft();
@@ -99,7 +106,7 @@ function draft(){
  for(const k of ['portrait','token'])if(form.elements['remove'+k]?.checked)delete e[k];
  e.template=form.elements.template.checked;
  e.skills=skillList(book).filter(x=>form.elements['skill.'+x.key]?.checked).map(x=>x.key);
- return readParams(e,form.elements,book);
+ return Object.assign(readParams(e,form.elements,book),readExtra?.());
 }
 function read(record){
  editing=record;
@@ -107,13 +114,15 @@ function read(record){
  root.innerHTML='<div class="spread">'+btn('back','← Biblioteca')+'<div class="row">'+btn('edit','Editar',e.id)+btn('copy','Criar cópia',e.id)+btn('export','Exportar JSON')+btn('archive',e.archive?'Restaurar':'Arquivar',e.id)+btn('delete','Excluir',e.id)+'</div></div>'+
  '<article class="sheet"><div class="hero">'+img(e.portrait)+'<div><small>'+esc(title(e))+'</small><h1>'+esc(e.name)+'</h1><p>'+esc([e.origin,e.subtype,posturas[e.stance],tableNames()[e.table],e.folder,e.tags].filter(Boolean).join(' · '))+'</p><p class="prose">'+esc(e.summary)+'</p>'+(e.token?img(e.token,'mini'):'')+'</div></div><div id="stats"></div>'+
  Object.entries(narrativa).filter(([k])=>e[k]).map(([k,v])=>'<h3>'+v+'</h3><p class="prose">'+esc(e[k])+'</p>').join('')+'</article>';
- if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+btn('battle','Combate de teste',e.id,'primary')+'</div>'+sheet(e,book,null);
+ if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+btn('battle','Combate de teste',e.id,'primary')+'</div>'+sheet(e,book,null,actionsHtml(e,null,calculate(e,book).final,catalog));
  observe();
 }
 function battle(){
- const e=editing.entity;
- session??=startState(calculate(e,book).final);
- root.innerHTML='<div class="spread"><div><small>SIMULAÇÃO LOCAL · O modelo permanece intacto</small><h1>'+esc(e.name)+'</h1></div>'+btn('leave','Voltar à ficha')+'</div><article class="sheet">'+sheet(e,book,session)+'</article>';
+ const e=inPhase(editing.entity,session?.phase),v=calculate(e,book).final;
+ session??=fresh(e,v);
+ const tools=battleTools(e,session,v,tables.find(t=>t.id===e.table))+actionsHtml(e,session,v,catalog);
+ root.innerHTML='<div class="spread"><div><small>SIMULAÇÃO LOCAL · O modelo permanece intacto</small><h1>'+esc(e.name)+'</h1></div>'+(e.portrait?img(e.portrait,'mini'):'')+btn('leave','Voltar à ficha')+'</div><article class="sheet">'+sheet(e,book,session,tools)+'</article>';
+ observe();
 }
 function run(fn){
  if(busy)return;
@@ -123,24 +132,19 @@ function run(fn){
 async function click(action,key){
  if(action==='battle')return battle();
  if(action==='leave'){session=null;return read(editing)}
- if(action==='roll'){
-  const [name,amount]=key.split('|');
-  const face=dice(20);
-  session??=startState(calculate(editing.entity,book).final);
-  addRoll(session,name,{total:face+Number(amount),parts:['1d20 ['+face+']',amount],face});
-  return battle();
+ if(session||action==='roll'){
+  const base=editing.entity;
+  const s=structuredClone(session||fresh(base,calculate(base,book).final));
+  const fields=Object.fromEntries([...root.querySelectorAll('input[name],select[name]')].map(f=>[f.name,f.value]));
+  runCombat(action,key,s,base,book,tables.find(t=>t.id===base.table),catalog,fields);
+  session=s;battle();
+  if($('#amount')&&fields.amount)$('#amount').value=fields.amount;
+  return;
  }
- if(session){
-  const v=calculate(editing.entity,book).final;
-  if(action==='turn')session.round++;
-  if(action==='conditions')session.conditions=$('#conditions').value;
-  if(['reduce','gain'].includes(action)){
-   if(!$('#amount').reportValidity()||!$('#amount').value)return;
-   resource(session,key,(action==='reduce'?-1:1)*Number($('#amount').value),key==='temp'?Number.MAX_SAFE_INTEGER:v[key]);
-  }
-  return battle();
+ if(['new','edit','copy','read'].includes(action)&&!book){
+  const [t,c]=await Promise.all([request(endpoint+'?ref=tables-v1'),request(endpoint+'?ref=catalog-v1')]);
+  book=indexTables(t);catalog=c.catalogo;
  }
- if(['new','edit','copy','read'].includes(action)&&!book)book=indexTables(await request(endpoint+'?ref=tables-v1'));
  if(action==='back'){if(!dirty||confirm('Descartar as alterações não salvas?'))library();return}
  if(action==='new'){edit({entity:{id:id(),version:1,name:'',kind:'threat',stance:'neutral'},revision:null});return}
  if(action==='more'){const r=await request(endpoint+'?cursor='+encodeURIComponent(cursor));items.push(...r.entries);cursor=r.cursor;library();return}

@@ -33,7 +33,7 @@ export async function request(url,body,method='PUT'){
  return x;
 }
 const photos=new Map();
-const observer=new IntersectionObserver(entries=>{
+const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
  for(const {isIntersecting,target} of entries)if(isIntersecting){
    observer.unobserve(target);
    const id=target.dataset.photo;

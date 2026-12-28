@@ -27,6 +27,36 @@ test('Maldições | GM, origem e titularidade antes de acessar R2',async t=>{
  assert.equal((await call('gm','PUT')).status,200);
  assert.equal((await call('gm')).status,200);
 });
+import {fresh,spend,advance,transition,runCombat,fortitudeCD,soul,heal,inPhase} from '../public/mestre/maldicoes/combate.mjs';
+import catalog from './maldicoes-catalogo-v1.json' with {type:'json'};
+import {withOrigin} from '../public/mestre/maldicoes/galeria.mjs';
+test('Maldições | catálogo, origem, economia, alma e morte',()=>{
+ assert.equal(catalog.catalogo.length,192);
+ const e={tier:'Comum',nd:10,origin:'Corpo Amaldiçoado',settings:{soulRules:true,economy:true},changes:{soul:{value:100}}};
+ assert.equal(withOrigin(e,catalog.catalogo).length,4);
+ const v=calculate(e,book).final,s=fresh(e,v);
+ s.soul=24;
+ assert.equal(soul(s,v,e)[1],8);
+ const action={id:'teste',cost:1,limit:1,pool:'comum'};
+ spend(action,s,v,e);assert.equal(s.pe,v.pe-6);
+ assert.equal(s.left.comum,2);
+ assert.throws(()=>spend(action,s,v,e));
+ s.pv=-110;s.dying=true;assert.equal(fortitudeCD(s),27);
+ heal(s,v,e,30);assert.equal(s.pv,-95);
+});
+test('Maldições | cópias independentes, guarda, uso de fase e recursos',()=>{
+ const e={tier:'Comum',nd:10,settings:{guard:true,attackTemp:true},phases:[
+  {id:'p1',name:'I',trigger:'pct',threshold:50,auto:true,pv:20,pvPolicy:'fill',pePolicy:'keep',ca:35},
+  {id:'p2',name:'II',trigger:'action',after:'x',auto:true,pePolicy:'set',peStart:5}]};
+ const v=calculate(e,book).final,a=fresh(e,v),b=fresh(e,v);
+ assert.equal(a.temp,v.guarda);
+ runCombat('guard','',a,e,book,null,[],{});assert.equal(a.temp,v.guarda);
+ a.pv=1;advance(e,a,book);
+ assert.deepEqual([a.pv,a.phase,a.pe,b.pv,b.phase],[20,'p1',v.pe,v.pv,'']);
+ assert.equal(calculate(inPhase(e,a.phase),book).final.ca,35);
+ advance(e,a,book,'x');assert.equal(a.pe,5);
+ transition(e,a,'',book);assert.equal(a.phase,'');assert.equal(e.changes,undefined);
+});
 import '../public/rules.js';
 import tables from './maldicoes-tabelas-v1.json' with {type:'json'};
 import {indexTables,calculate,profiles} from '../public/mestre/maldicoes/motor.mjs';

@@ -43,7 +43,7 @@ export function history(s){
 }
 export function sheet(e,book,s,extras=''){
  const {final:v,warnings}=calculate(e,book);
- const ordered=['ca','pv','pe','soul','atencao','mov','rd','bt','acerto','cd','dados'];
+ const ordered=[...(s?[]:['pv','pe','soul']),'ca','atencao','mov','rd','bt','acerto','cd','dados'];
  const cells=keys=>keys.filter(k=>v[k]!=null).map(k=>'<div><span>'+stats[k]+'</span><b>'+esc(v[k])+'</b></div>').join('');
  return (s?sessionPanel(s,v):'')+
  '<div class="indicators">'+cells(ordered)+'</div>'+
