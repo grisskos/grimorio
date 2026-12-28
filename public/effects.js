@@ -96,38 +96,57 @@ function testRollResult(a,name,bonus,advantage){
 function rollTest(name,bonus,advantage){recordRoll(testRollResult(c(),name,bonus,advantage))}
 function testShown(a,bonus){const p=soulState(a).penalty;return bonus-p}
 // Uniforme e escudo equipados.
-function wornGear(a){const g=(a.gear||[]).filter(x=>x.carried!==false&&x.equipped);return {uniform:g.find(x=>x.type==='armadura'),shield:g.find(x=>x.type==='escudo')}}
+function secondUniformUnlocked(a){
+  const slot=a.secondUniform;
+  return !!slot&&(!slot.ability||Rules.hasAbility(a,slot.ability));
+}
+function wornGear(a){
+  const g=(a.gear||[]).filter(x=>x.carried!==false&&x.equipped);
+  const pieces=g.filter(x=>x.type==='armadura'),slot=a.secondUniform;
+  const secondary=slot&&pieces.length>1?pieces.find(x=>x.id===slot.id):null;
+  const uniform=pieces.find(x=>x!==secondary);
+  const uniforms=uniform?[uniform]:[];
+  if(secondary&&secondUniformUnlocked(a))uniforms.push(secondary);
+  return {uniform,secondary,uniforms,shield:g.find(x=>x.type==='escudo')};
+}
+function uniformAllows(a,x,key){
+  if(!a.secondUniform||x?.type!=='armadura'||x.id!==a.secondUniform.id||wornGear(a).secondary!==x)return true;
+  return secondUniformUnlocked(a)&&a.secondUniform[key]===true;
+}
 const hasEnc=(x,n)=>(x?.enchant||[]).includes(n);
-function uniformStats(x){
-  const m=Equip.uniforms[x?.mod]||Equip.uniforms.comum,bonus=m.def+(hasEnc(x,'Blindado')?2:0),armor=x?.protection==='rd';
-  return {...m,base:m,def:armor?0:bonus,rd:armor?bonus:0,pen:Math.max(0,m.pen-(hasEnc(x,'Ajustado')?1:0))};
+function uniformStats(x,a){
+  const allowed=key=>!a||uniformAllows(a,x,key);
+  const enchanted=allowed('enchant');
+  const m=Equip.uniforms[x?.mod]||Equip.uniforms.comum,bonus=m.def+(enchanted&&hasEnc(x,'Blindado')?2:0),armor=x?.protection==='rd';
+  return {...m,base:m,def:!armor&&allowed('ca')?bonus:0,rd:armor&&allowed('rd')?bonus:0,pen:Math.max(0,m.pen-(enchanted&&hasEnc(x,'Ajustado')?1:0))};
 }
 function shieldStats(x){const s=Equip.shields[x?.shield]||Equip.shields.leve,gi=Equip.gradeIndex(x?.grade);return {...s,base:s,gradeRd:Equip.shieldBonus[gi],rd:s.rd+Equip.shieldBonus[gi]+(hasEnc(x,'Reforçado')?2:0),pen:Math.max(0,s.pen-(hasEnc(x,'Polido')?2:0))}}
-function armorDefense(a){const {uniform}=wornGear(a);return uniform?uniformStats(uniform).def:0}
+function armorDefense(a){return wornGear(a).uniforms.reduce((n,x)=>n+uniformStats(x,a).def,0)}
 const movementBonuses={
   'lutador-seja-agua':3,'lutador-corpo-supremo':3,'suporte-mobilidade-avancada':3,
   'tecnicas-de-mobilidade':3,'melhoria-de-movimento':6
 };
 function rawMovement(a,load){
-  const {uniform}=wornGear(a);
+  const {uniforms}=wornGear(a);
   let bonus=buffSum(a,'movement');
   if(a.origin==='Restringido')bonus+=3;
   if(Rules.classLevel(a,'Restringido')>=10)bonus+=3;
-  if(hasEnc(uniform,'Propulsor'))bonus+=3;
+  for(const x of uniforms)if(uniformAllows(a,x,'enchant')&&hasEnc(x,'Propulsor'))bonus+=3;
   for(const id of new Set(a.abilities||[])){
     if(Object.hasOwn(movementBonuses,id)&&Rules.eligible(a,abilityById(id)))bonus+=movementBonuses[id];
   }
-  return 9+bonus-load.movementPenalty;
+  return baseWalk+bonus-load.movementPenalty;
 }
 const movement=(a,load)=>Math.max(0,rawMovement(a,load));
 function gearSkillParts(a,skill){
-  const {uniform,shield}=wornGear(a),parts=[],name=skill.name;
+  const {uniforms,shield}=wornGear(a),parts=[],name=skill.name;
   if(skill.attr==='DES'){
-    if(uniform)parts.push([-uniformStats(uniform).pen,uniform.name||'Uniforme','Penalidade de equipamento']);
+    for(const uniform of uniforms)parts.push([-uniformStats(uniform,a).pen,uniform.name||'Uniforme','Penalidade de equipamento']);
     if(shield)parts.push([-shieldStats(shield).pen,shield.name||'Escudo','Penalidade de equipamento']);
   }
-  if(uniform){const u=uniformStats(uniform);
-    if(uniform.mod==='medida'&&(name==='Acrobacia'||name==='Furtividade'))parts.push([2,uniform.name||'Uniforme','Equipamento sob medida']);
+  for(const uniform of uniforms){const u=uniformStats(uniform,a);
+    if(uniformAllows(a,uniform,'skills')&&uniform.mod==='medida'&&(name==='Acrobacia'||name==='Furtividade'))parts.push([2,uniform.name||'Uniforme','Equipamento sob medida']);
+    if(!uniformAllows(a,uniform,'enchant'))continue;
     if(name==='Furtividade'&&hasEnc(uniform,'Ajustado')&&u.base.pen===0)parts.push([2,'Ajustado','Encantamento de equipamento']);
     if(name==='Furtividade'&&hasEnc(uniform,'Furtivo'))parts.push([u.base.cost,'Furtivo','Encantamento de equipamento']);
   }

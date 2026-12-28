@@ -1,3 +1,4 @@
+import '../public/buff-formulas.js';
 const id=/^[a-z0-9-]{1,100}$/;
 const hex=/^#[0-9a-f]{6}$/i;
 const icons=new Set(['flame','bolt','clock','sparkles','sun','moon','gem','shield','skull','layers']);
@@ -18,7 +19,7 @@ const effectKinds={
   attack:['modifier','dice'],damage:['modifier','dice','reroll','maximize','ignore','type'],
   receiveDamage:['rd','resist','immune'],heal:['modifier','dice'],receiveHeal:['overflow'],activate:['modifier','rd','resist','immune']
 };
-const effectStats=new Set(['defense','rd','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd']);
+const effectStats=new Set(['defense','rd','movement','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd']);
 export function validMechanicalEffects(rows){
   if(!Array.isArray(rows)||rows.length>12)return false;
   const seen=new Set();
@@ -31,7 +32,10 @@ export function validMechanicalEffects(rows){
       (e.uses!=null&&(!integer(e.uses,1,99)||!['short','long'].includes(e.rest))))return false;
     seen.add(e.id);
     switch(e.op){
-      case 'modifier':return integer(e.value,-9999,9999)&&(e.trigger!=='activate'||effectStats.has(e.stat));
+      case 'modifier':
+        if(e.trigger!=='activate')return e.formula==null&&integer(e.value,-9999,9999);
+        return effectStats.has(e.stat)&&(e.formula!=null?e.value==null&&BuffFormula.valid(e.formula):
+          e.stat==='movement'?Number.isFinite(e.value)&&Math.abs(e.value)<10000:integer(e.value,-9999,9999));
       case 'dice':return integer(e.value,1,20)&&integer(e.sides,2,1000);
       case 'reroll':case 'maximize':return integer(e.value,1,1000)&&(e.explosion==null||typeof e.explosion==='boolean');
       case 'rd':return integer(e.value,1,9999);

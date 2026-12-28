@@ -2671,3 +2671,136 @@ test('núcleos alternam fichas distintas preservando identificação, inventári
   a.run("actor.origin='Inato';render()");
   assert.doesNotMatch(a.node('#main').innerHTML,/data-act="cores"/);
 });
+
+test('buff por fórmula acompanha nível e treino, aceita deslocamento fracionário e preserva temporários',()=>{
+  const {run,submit}=app();
+  run("const actor=fresh();actor.level=4;state={sheets:[actor],active:actor.id}");
+  const rows=[['rd','Nível'],['movement','BT * 1,5'],['movement','-4,5'],['temppv','NIVEL + 1'],['damage','1d6'],['damage','BT']];
+  submit({id:'buffform',dataset:{},elements:{name:{value:'Guarda das Sombras'},source:{value:''},note:{value:''},active:{checked:true}},
+    querySelectorAll:()=>rows.map(([t,v])=>({querySelector:key=>({value:({'[name=t]':t,'[name=v]':v})[key]||''})}))});
+  assert.equal(run('liveResources(actor).rd'),4);
+  assert.equal(run('liveResources(actor).movement'),7.5);
+  assert.equal(run('actor.tempPV'),5);
+  assert.equal(run('actor.buffs[0].effects[0].v'),undefined);
+  run('actor.level=5;reconcile(actor)');
+  assert.equal(run('liveResources(actor).rd'),5);
+  assert.equal(run('liveResources(actor).movement'),9);
+  assert.equal(run('actor.tempPV'),5);
+  assert.equal(run('buffDamage(actor).map(e=>e.expr).join("|")'),'1d6|3');
+  assert.match(run('buffInlineForm(actor,actor.buffs[0])'),/Agora · \+5/);
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  run('setBuff(actor,actor.buffs[0],false)');
+  assert.equal(run('liveResources(actor).rd'),0);
+  assert.equal(run('buffDamage(actor).length'),0);
+  run('setBuff(actor,actor.buffs[0],true);actor.soulDamage=liveResources(actor).soul-1');
+  assert.equal(run('liveResources(actor).rd'),0);
+});
+
+test('fórmulas isolam a base fixa, validam a sintaxe e não executam código',()=>{
+  const {run}=app();
+  run(`const actor=fresh();actor.level=7;actor.attrs.CON=14;state={sheets:[actor],active:actor.id};
+    actor.buffs=[{name:'Base',active:true,effects:[{t:'attr',k:'CON',v:2},{t:'pvmax',v:8}]}];
+    const before=liveResources(actor).pv;
+    const calc=formula=>formulaValue({t:'rd',formula},formulaContext(actor));
+    const dynamic={id:'din',active:true,name:'Teste',effects:[{t:'pvmax',formula:'PV_MAX / 10'},{t:'attr',k:'CON',formula:'MOD_CON'}]};
+    actor.buffs.push(dynamic)`);
+  assert.equal(run('calc("PV_MAX")'),run('before'));
+  assert.equal(run('calc("MOD_CON + BT")'),6);
+  assert.equal(run('calc("NIVEL / 2")'),3);
+  assert.equal(run('calc("TETO(NIVEL / 2)")'),4);
+  assert.equal(run('calc("MIN(MAX(2; NIVEL) * BT; DESLOCAMENTO_BASE)")'),9);
+  assert.equal(run('calc("ABS(-2) + ARRED(1,6) + PISO(1.8)")'),5);
+  assert.equal(run('actor.buffs.reverse();calc("PV_MAX")'),run('before'));
+  assert.throws(()=>run('calc("NIVEL / (BT-3)")'),/zero/);
+  assert.throws(()=>run('calc("NIVEL * 9999")'),/limite/);
+  const payload=run('({sheet:actor,summary:summary(actor),revision:null})');
+  for(const formula of ['globalThis.x=1','<script>','BT +','BT ** 2','constructor','NIVEL'.repeat(20)]){
+    assert.throws(()=>run('calc('+JSON.stringify(formula)+')'));
+    payload.sheet.buffs[0].effects[0].formula=formula;
+    assert.equal(validSheet(payload),false);
+  }
+  assert.equal(run('globalThis.x'),undefined);
+});
+
+test('fórmulas em consumível, aptidão, equipamento e habilidade ativada usam a mesma base',()=>{
+  const {run}=app();
+  run(`const actor=fresh();actor.level=4;state={sheets:[actor],active:actor.id};
+    actor[campaignOverride]={mechanics:{enabled:{effects:true},types:[]}};
+    const effect={id:'guarda',name:'Guarda',trigger:'activate',op:'modifier',stat:'rd',formula:'NIVEL',confirm:false,cost:0,description:''};
+    const x={id:'poder',name:'Poder',category:'Personalizada',custom:true,level:1,mechanicalEffects:[effect]};
+    actor.custom=[x];actor.abilities=[x.id];
+    const mods=readAptitudeModifiers([{t:'movement',op:'add',v:'BT / 2'}]);
+    const effects=aptitudeBenefits({mode:'add',levels:[{modifiers:mods},{modifiers:[{t:'movement',v:1.5,op:'add'}]}]},2).effects;
+    const item={id:'pocao',name:'Poção',type:'consumivel',qty:1,consumable:{effects}};
+    actor.gear=[item,{id:'luva',name:'Luva',type:'acessorio',equipped:true,gearMods:[{t:'rd',formula:'BT',when:'equipped'}]}];
+    useConsumable(actor,item);activateMechanical(actor,x,effect)`);
+  assert.equal(run('liveResources(actor).rd'),6);
+  assert.equal(run('liveResources(actor).movement'),11.5);
+  run('actor.level=5');
+  assert.equal(run('liveResources(actor).rd'),8);
+  assert.equal(run('liveResources(actor).movement'),12);
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  run('actor.gear[1].gearMods[0].formula="bad()"');
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),false);
+});
+
+test('segundo uniforme é opcional, preserva a primeira peça e respeita benefícios, vínculo e limite',()=>{
+  const {run,click,submit}=app();
+  run(`const actor=fresh();state={sheets:[actor],active:actor.id};
+    const one={id:'um',name:'Primeira',type:'armadura',mod:'leve',equipped:true};
+    const two={...one,id:'dois',name:'Segunda',mod:'medio',equipped:false,protection:'rd',enchant:['Blindado','Propulsor'],gearMods:[{t:'movement',formula:'BT',when:'equipped'}]};
+    const third={...one,id:'tres',equipped:false};actor.gear=[two,one,third];
+    const base=liveResources(actor).defense;
+    const spec={source:'gear:dois',when:'source'};actor.abilities=['liberar']`);
+  const configure=(enabled,opts={})=>submit({id:'uniformoptions',elements:{enabled:{checked:enabled},piece:{value:opts.piece||''},ability:{value:'liberar'},
+    ...Object.fromEntries(['ca','rd','skills','enchant','mods','defenses'].map(key=>[key,{checked:opts[key]??true}]))}});
+  configure(true);
+  click('gearequip','dois');
+  assert.equal(run('wornGear(actor).uniform.id'),'um');
+  assert.equal(run('liveResources(actor).defense'),run('base'));
+  assert.equal(run('liveResources(actor).armorRd'),6);
+  assert.equal(run('liveResources(actor).movement'),14);
+  assert.equal(run('defenseSourceState(actor,spec)'),true);
+  assert.equal(run('gearSkillParts(actor,{attr:"DES"}).reduce((s,p)=>s+p[0],0)'),-2);
+  assert.equal(validSheet(run('({sheet:actor,summary:summary(actor),revision:null})')),true);
+  click('gearequip','tres');
+  assert.equal(run('third.equipped'),false);
+  configure(true,{piece:'dois',enchant:false,mods:false,defenses:false});
+  assert.equal(run('liveResources(actor).movement'),9);
+  assert.equal(run('liveResources(actor).armorRd'),4);
+  assert.equal(run('defenseSourceState(actor,spec)'),false);
+  run('actor.abilities=[]');
+  assert.equal(run('liveResources(actor).armorRd'),0);
+  run('actor.abilities=["liberar"]');
+  configure(true,{piece:'um',ca:false});
+  assert.equal(run('liveResources(actor).defense'),run('base-2'));
+  configure(false);
+  assert.equal(run('one.equipped'),false);
+  assert.equal(run('two.equipped'),true);
+  assert.equal(run('actor.gear.length'),3);
+  click('gearequip','um');
+  assert.equal(run('two.equipped'),false);
+  configure(true);
+  click('gearequip','dois');click('gearequip','um');
+  assert.equal(run('wornGear(actor).uniform.id'),'dois');
+  assert.equal(run('actor.secondUniform.id'),'');
+});
+
+test('fórmulas de valor zero e divisão indisponível voltam a funcionar sem regravar o buff',()=>{
+  const {run}=app();
+  run(`const actor=fresh();actor.level=4;state={sheets:[actor],active:actor.id};
+    const effects=[{t:'rd',...modifierInput('rd','BT - 2',actor)},
+      {t:'movement',...modifierInput('movement','3 / (5 - NIVEL)',actor)}];
+    actor.buffs=[{id:'din',name:'Dinâmico',active:true,effects}];
+    const before=JSON.stringify(actor.buffs);
+    actor.gear=[{id:'peso',name:'Carga',slots:9,qty:1,carried:true}]`);
+  assert.equal(run('liveResources(actor).movement'),7.5);
+  assert.equal(run('liveResources(actor).rd'),0);
+  run('actor.level=5');
+  assert.equal(run('liveResources(actor).movement'),4.5);
+  assert.equal(run('liveResources(actor).rd'),1);
+  assert.match(run('effectLabel(actor,effects[1])'),/indisponível/);
+  run('actor.level=6');
+  assert.equal(run('liveResources(actor).movement'),1.5);
+  assert.equal(run('JSON.stringify(actor.buffs)===before'),true);
+});

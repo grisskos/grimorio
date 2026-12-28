@@ -45,10 +45,14 @@ function aptitudeBenefits(p,rank,extra=0){
     const effect={t:base.t,...(base.k?{k:base.k}:{})};
     const limit=base.t==='damage'?100000:9999;
     for(let rest=value;rest;){
-      const v=clamp(rest,-limit,limit);
+      const v=clamp(Number(rest.toFixed(2)),-limit,limit);
+      if(!v)break;
       effects.push({...effect,v});rest-=v;
     }
-    for(const e of rows)if(typeof e.v==='string')effects.push({...effect,v:e.v});
+    for(const e of rows){
+      if(e.formula)effects.push({...effect,formula:e.formula});
+      else if(typeof e.v==='string')effects.push({...effect,v:e.v});
+    }
   }
   return {rank,extra,effective,info,text,effects};
 }
@@ -58,12 +62,12 @@ function aptitudeModifierRow(a,e={}){
   return '<div class="aptitude-modifier" data-aptitude-modifier><label>Estatística<select data-aptitude-target>'+
     optionList(aptitudeTargets().map(([t])=>[t,buffTargetName(a,t)]),target)+'</select></label>'+
     '<label data-aptitude-key'+(keyed?'':' hidden')+'>Qual<select>'+ (keyed?buffKeyOptions(a,target,e.k):'')+'</select></label>'+
-    '<label>Valor<input data-aptitude-value maxlength="40" value="'+esc(e.v??'')+'" placeholder="+2"></label>'+
+    '<label>Valor<input data-aptitude-value maxlength="80" value="'+esc(e.formula??e.v??'')+'" placeholder="+2"></label>'+
     '<label>Combinação<select data-aptitude-op>'+optionList([['default','Da progressão'],['add','Somar'],['replace','Substituir']],e.op||'default')+'</select></label>'+
-    button('aptitudedelmod','Remover','skill-book-quiet')+'</div>';
+    button('aptitudedelmod','Remover','skill-book-quiet')+previewField(a,e)+'</div>';
 }
 function aptitudeModifierEditor(a,mods=[]){
-  return '<fieldset><legend>Modificadores para buff</legend><div data-aptitude-modifiers>'+
+  return '<fieldset><legend>Modificadores para buff</legend>'+formulaHelp()+'<div data-aptitude-modifiers>'+
     mods.map(e=>aptitudeModifierRow(a,e)).join('')+'</div>'+button('aptitudeaddmod',icon('plus')+'Adicionar modificador','skill-book-quiet')+'</fieldset>';
 }
 function aptitudeLevelEditor(a,row){
@@ -123,16 +127,12 @@ const aptitudeInteger=(value,min,max)=>/^\d+$/.test(String(value))&&Number.isInt
 function readAptitudeModifiers(rows){
   const modifiers=[],seen=new Set();
   for(const row of rows){
-    const raw=String(row.v??'').trim().replace(/[−–]/g,'-');
+    const raw=String(row.formula??row.v??'').trim().replace(/[−–]/g,'-');
     if(!raw)continue;
     const {t,k,op}=row,key=aptitudeModKey(row);
     if(!aptitudeTargets().some(([target])=>target===t)||!['default','add','replace'].includes(op)||aptitudeKeyed(t)&&!k||seen.has(key))
       throw Error('Use um único modificador válido por estatística em cada nível.');
-    if(t==='damage')readTerms(raw);
-    else if(!/^[+-]?\d{1,4}$/.test(raw))throw Error('Use um número inteiro de até quatro dígitos no modificador.');
-    if(raw.length>40)throw Error('A expressão de dano deve ter até 40 caracteres.');
-    const v=/^[+-]?\d+$/.test(raw)?Number(raw):raw;
-    modifiers.push({t,...(aptitudeKeyed(t)?{k}:{}),v,op});
+    modifiers.push({t,...(aptitudeKeyed(t)?{k}:{}),...modifierInput(t,raw,c()),op});
     seen.add(key);
   }
   if(modifiers.length>12)throw Error('Use até 12 modificadores por nível.');

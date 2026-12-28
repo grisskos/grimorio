@@ -69,7 +69,7 @@ const enchantText=(e,x)=>e.name==='Blindado'&&x.protection==='rd'?'+2 na RD da a
 function uniqueRow(u={}){return '<div class="uniquerow"><div class="uniquehead"><span class="micro">Encantamento único</span>'+button('gearuniqueremove','Remover','tinytext')+'</div><input name="uname" maxlength="80" placeholder="Nome (opcional)" value="'+esc(u.name||'')+'"><textarea name="utext" maxlength="2000" placeholder="Efeito do encantamento">'+esc(u.text||'')+'</textarea></div>'}
 function uniqueBox(x){return '<fieldset class="uniquebox"><legend>Encantamentos únicos (homebrew)</legend><div id="uniquelist">'+(x.unique||[]).map(uniqueRow).join('')+'</div>'+button('gearunique',icon('plus')+'Encantamento único','btn')+'</fieldset>'}
 function commonBottom(x,slots,minQty=1){return '<div class="fgrid">'+(x.type==='artifact'?'<input type="hidden" name="qty" value="1">':field('Quantidade','qty',x.qty??1,'number','min="'+minQty+'" max="999" required'))+gearSlotsField(x,slots??1)+'</div><label class="carrycheck"><input type="checkbox" name="carried" '+(x.carried!==false?'checked':'')+'> Carregado pelo personagem</label><p class="sectionhint arsenal-load-preview" data-gear-load-preview role="status"></p><label>'+(x.type==='artifact'?'Descrição':'Anotações')+'<textarea name="description" maxlength="6000">'+esc(x.description)+'</textarea></label>'+gearAppearanceFields(x)+
-  '<div data-gear-mod-editor'+(gearCanTheme(x)||gearModifiers(x).length?'':' hidden')+'>'+gearModifierEditor(c(),x)+'</div><p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
+  '<div data-gear-mod-editor'+(x.type==='armadura'||gearCanTheme(x)||gearModifiers(x).length?'':' hidden')+'>'+gearModifierEditor(c(),x)+'</div><p class="attackerror" id="gearerror" role="alert"></p><div class="entryactions">'+button('close','Cancelar','btn')+'<button type="submit" class="add">Salvar</button></div>'}
 function gearFields(a,type,x){
   x={...x,type};
   if(type==='artifact')return artifactFields(a,x);
@@ -260,8 +260,58 @@ document.addEventListener('input',e=>{const {form:f,name}=e.target;if(f?.id!=='g
   if(name==='slots'||name==='qty')gearLoadPreview(f);
   if(!['damage','levels','crit','extraText','name'].includes(name))return;
   if(f.dataset.type==='arma'){const a=c(),item=draftToItem(gearDraft(f),'arma'),st=weaponStats(a,item);$('#gearpreview').innerHTML='<b>Dano final:</b> '+esc(damageLine(a,item,st))+' · <b>Crítico:</b> '+st.crit+(st.fatal?' (Fatal d'+st.fatal+')':'')+(st.mortal?' (Mortal d'+st.mortal+')':'')+(st.hit?' · <b>Acerto:</b> +'+st.hit:'')}});
+// A primeira peça conserva os benefícios normais. A segunda é identificada pelo
+// id, independentemente da ordenação do inventário ou das edições de cada peça.
+const uniformBenefits={ca:'Defesa (CA)',rd:'Redução de dano',skills:'Bônus sob medida',enchant:'Encantamentos',mods:'Modificadores da ficha',defenses:'Defesas especiais'};
+function uniformConflict(a,existing){
+  const {uniform,secondary}=wornGear(a);
+  if(!secondary||existing===uniform||existing===secondary)return '';
+  return 'Desequipe uma das duas peças antes de vestir outra.';
+}
+function syncUniformSlots(a,item){
+  const slot=a.secondUniform;
+  if(item?.equipped&&item.type==='armadura'){
+    const others=a.gear.filter(x=>x!==item&&x.type==='armadura'&&x.equipped);
+    if(!secondUniformUnlocked(a)){
+      for(const x of others)x.equipped=false;
+    }else if(others.some(x=>x.carried!==false)&&!others.some(x=>x.id===slot.id)){
+      slot.id=item.id;
+    }
+  }
+  if(slot&&!wornGear(a).secondary)slot.id='';
+}
+function uniformOptionsDialog(a){
+  const slot=a.secondUniform,{uniform,secondary}=wornGear(a);
+  const links=known(a).filter(x=>x.id&&Rules.hasAbility(a,x.id)).map(x=>[x.id,x.name]);
+  if(slot?.ability&&!links.some(([id])=>id===slot.ability))links.push([slot.ability,'Habilidade indisponível']);
+  openModal('Segundo uniforme','<form class="form" id="uniformoptions">'+
+    '<label class="carrycheck"><input type="checkbox" name="enabled" '+(slot?'checked':'')+'> Permitir dois uniformes ou armaduras</label>'+
+    '<div class="sectionhint">Vista as peças pelo inventário. A primeira mantém todos os benefícios. A carga e as penalidades das duas peças em uso continuam valendo.</div>'+
+    (secondary?'<label>Segunda peça<select name="piece">'+optionList([secondary,uniform].map(x=>[x.id,x.name]),secondary.id)+'</select></label>':'')+
+    '<label>Habilidade necessária (opcional)<select name="ability">'+optionList([['','Nenhuma'],...links],slot?.ability||'')+'</select></label>'+
+    '<fieldset class="enchbox"><legend>Benefícios da segunda peça</legend><div class="fgrid">'+Object.entries(uniformBenefits).map(([key,label])=>
+      '<label class="carrycheck"><input type="checkbox" name="'+key+'" '+(!slot||slot[key]?'checked':'')+'> '+label+'</label>').join('')+'</div></fieldset>'+
+    '<p class="sectionhint">Blindado depende também da proteção correspondente. Sem a habilidade vinculada, os efeitos da segunda peça ficam suspensos.'+
+    (secondary?' Desativar a opção desequipa a segunda peça, mantendo-a no inventário.':'')+'</p>'+
+    '<div class="entryactions">'+button('close','Cancelar','btn')+'<button class="add" type="submit">Salvar</button></div></form>');
+}
+document.addEventListener('submit',event=>{
+  const f=event.target;if(f.id!=='uniformoptions')return;
+  event.preventDefault();
+  const a=c(),el=f.elements,{secondary}=wornGear(a);
+  const next=el.enabled.checked?{id:el.piece?.value||'',ability:el.ability.value,
+    ...Object.fromEntries(Object.keys(uniformBenefits).map(key=>[key,el[key].checked]))}:null;
+  if(JSON.stringify(next)===JSON.stringify(a.secondUniform??null)){dialog.close();return}
+  if(next)a.secondUniform=next;
+  else{
+    if(secondary)secondary.equipped=false;
+    delete a.secondUniform;
+  }
+  reconcile(a);save();dialog.close();render();
+});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,a=c();
+  if(act==='seconduniform'){uniformOptionsDialog(a);return}
   if(act==='geartype'){
     const f=$('#gearform');if(!f||f.dataset.type===b.dataset.v)return;
     const custom=f.dataset.slotsCustom==='1',slots=f.elements.slots.value;
@@ -295,9 +345,13 @@ document.addEventListener('click',e=>{
   if(act==='gearequip'){
     const x=(a?.gear||[]).find(o=>o.id===b.dataset.v);
     if(!x||x.carried===false||!['arma','armadura','escudo'].includes(typeOf(x)))return;
+    const conflict=!x.equipped&&x.type==='armadura'&&uniformConflict(a,x);
+    if(conflict){notify(conflict);return}
     x.equipped=!x.equipped;
-    if(x.equipped&&typeOf(x)!=='arma')for(const o of a.gear)if(o!==x&&o.type===x.type)o.equipped=false;
-    if(x.gearMods?.length)reconcile(a);save();render();reopenGear(x.id);notify(x.equipped?'Em uso · '+x.name:'Desequipado · '+x.name);
+    if(x.type==='armadura')syncUniformSlots(a,x);
+    if(x.equipped&&x.type==='escudo')for(const o of a.gear)if(o!==x&&o.type===x.type)o.equipped=false;
+    if(x.gearMods?.length||x.type==='armadura')reconcile(a);
+    save();render();reopenGear(x.id);notify(x.equipped?'Em uso · '+x.name:'Desequipado · '+x.name);
   }
   if(act==='wstrike'||act==='wdamage'||act==='wcrit'){
     const x=(a.gear||[]).find(o=>o.id===b.dataset.v);if(!x)return;
@@ -326,7 +380,13 @@ document.addEventListener('submit',async e=>{
   }
   if(Equip.enchantSlots[type]){const max=Equip.enchantSlots[type][Equip.gradeIndex(item.grade)];item.enchant=(item.enchant||[]).slice(0,max)}
   const rows=a.gear||[],existing=rows.find(x=>x.id===f.dataset.id);
+  const wasWorn=existing?.equipped&&existing.carried!==false;
   if(existing&&gearDestroyed(existing))return;
+  if(type==='armadura'){
+    if(!item.carried)item.equipped=false;
+    const conflict=item.equipped&&uniformConflict(a,existing);
+    if(conflict){$('#gearerror').textContent=conflict;return}
+  }
   try{
     if(type==='artifact')Object.assign(item,{qty:1,grade:draft.grade==='Sem grau'?null:draft.grade,artifact:artifactFromForm(draft,existing,f),damageType:draft.damageType||null});
     const mods=readGearModifiers(f);if(mods.length||existing?.gearMods)item.gearMods=mods;
@@ -345,12 +405,15 @@ document.addEventListener('submit',async e=>{
     finally{delete f.dataset.saving;f.inert=false}
     if(c()!==a||!f.isConnected||!dialog.open)return;
   }else if(artwork?.clear)item.gearImage=null;
-  if(item.equipped&&(type==='armadura'||type==='escudo'))for(const o of rows)if(o!==existing&&o.type===type)o.equipped=false;
+  if(item.equipped&&type==='escudo')for(const o of rows)if(o!==existing&&o.type===type)o.equipped=false;
   if(existing){
     if(item.slotsCustom!==true)delete existing.slotsCustom;
     Object.assign(existing,item);
   }else rows.push({...item,id:uid()});
-  a.gear=rows;if(item.gearMods||existing?.gearMods)reconcile(a);save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
+  a.gear=rows;
+  if(type==='armadura')syncUniformSlots(a,wasWorn?null:existing||rows.at(-1));
+  if(type==='armadura'||item.gearMods||existing?.gearMods)reconcile(a);
+  save();dialog.close();render();notify(existing?'Item atualizado':'Item adicionado');
 });
 // Lista do inventário
 function reopenGear(id){
@@ -371,7 +434,7 @@ function gearItemState(x){return gearDestroyed(x)?'Destruído':x.carried===false
 function gearShortValue(a,x){
   const t=typeOf(x);
   if(t==='arma'){const st=weaponStats(a,x);return Equip.parseDice(st.dice)?damageLine(a,x,st):''}
-  if(t==='armadura'){const u=uniformStats(x);return sign(u.def+u.rd)+' '+armorBonusLabel(x)}
+  if(t==='armadura'){const u=uniformStats(x,a);return sign(u.def+u.rd)+' '+armorBonusLabel(x)}
   if(t==='escudo')return 'RD '+shieldStats(x).rd;
   return '';
 }
@@ -434,9 +497,9 @@ function gearDetail(a,x,actions=''){
       gearTextSection('Efeito especial',w&&Equip.special[w.name])+enchantList(a,t,x));
   }
   if(t==='armadura'){
-    const u=uniformStats(x);
-    return finish([[armorBonusLabel(x),sign(u.def+u.rd),hasEnc(x,'Blindado')?'+2 Blindado':'',true],
-      ['Penalidade',u.pen?'−'+u.pen:'Nenhuma',u.pen?'Perícias de Destreza':''],['Situação',x.equipped?'Vestindo':'Não está vestindo']],
+    const u=uniformStats(x,a);
+    return finish([[armorBonusLabel(x),sign(u.def+u.rd),(u.def||u.rd)&&uniformAllows(a,x,'enchant')&&hasEnc(x,'Blindado')?'+2 Blindado':'',true],
+      ['Penalidade',u.pen?'−'+u.pen:'Nenhuma',u.pen?'Perícias de Destreza':''],['Situação',wornGear(a).secondary===x?(secondUniformUnlocked(a)?'Segunda peça':'Suspensa'):x.equipped?'Vestindo':'Não está vestindo']],
       gearTextSection('Proteção',armorText(x))+enchantList(a,t,x));
   }
   if(t==='escudo'){
@@ -494,15 +557,16 @@ function gearBody(a){
     '<div id="arsenal-results">'+arsenalRows(a)+'</div>';
 }
 function wornPanel(a){
-  const {uniform,shield}=wornGear(a),r=liveResources(a);
-  const rows=[uniform,shield,...(a.gear||[]).filter(x=>!['armadura','escudo'].includes(typeOf(x))&&arsenalInUse(x))].filter(Boolean).map(x=>{
+  const {uniform,secondary,uniforms,shield}=wornGear(a),r=liveResources(a);
+  const rows=[uniform,secondary,shield,...(a.gear||[]).filter(x=>!['armadura','escudo'].includes(typeOf(x))&&arsenalInUse(x))].filter(Boolean).map(x=>{
     const type=typeOf(x),[,category,,symbol]=gearTypeInfo(type),standard=['arma','armadura','escudo'].includes(type);
     const info=type==='arma'?damageLine(a,x):type==='escudo'?'RD '+r.shieldRd:type==='armadura'?
-      x.protection==='rd'?'RD '+r.armorRd:sign(uniformStats(x).def)+' Defesa':x.artifact?.subcategory||x.effect;
+      x===secondary&&!secondUniformUnlocked(a)?'Suspensa · falta a habilidade':x.protection==='rd'?'RD '+(r.fragile?0:uniformStats(x,a).rd):sign(uniformStats(x,a).def)+' Defesa':x.artifact?.subcategory||x.effect;
     const modes=Object.keys(gearModifierModes).filter(mode=>gearModeActive(x,mode));
     const states=modes.map(mode=>({equipped:'Equipado',held:'Empunhado',active:'Ativado',manual:'Bônus manuais ativos'})[mode]);
-    const mods=gearModifiers(x).filter(e=>gearModeActive(x,e.when));
-    const properties=(x.enchant||[]).slice(0,3);
+    if(x===secondary)states.unshift('Segunda peça');
+    const mods=gearModifiers(x).filter(e=>uniformAllows(a,x,'mods')&&gearModeActive(x,e.when));
+    const properties=uniformAllows(a,x,'enchant')?(x.enchant||[]).slice(0,3):[];
     const mode=modes[0],builtIn=mode==='equipped'&&standard;
     return '<li data-gear-category="'+type+'"><span class="arsenal-worn-icon">'+icon(symbol)+gearArt(x)+'</span><div>'+button('arsenaljump',esc(x.name),'arsenal-worn-name',x.id,'Abrir '+x.name+' no inventário')+
       '<small>'+esc([category,Equip.gradeIndex(x.grade)?x.grade:'',...states,info].filter(Boolean).join(' · '))+'</small>'+
@@ -510,8 +574,9 @@ function wornPanel(a){
       (mods.length?'<small>'+mods.map(e=>gearModifierLabel(a,e)).join(' · ')+'</small>':'')+'</div>'+
       (mode?button(builtIn?'gearequip':'gearmodtoggle',icon('minus'),'skill-book-quiet',x.id+(builtIn?'':'/'+mode),gearModifierStateLabels[mode][1]+' · '+x.name):'')+'</li>';
   });
-  const pen=(uniform?uniformStats(uniform).pen:0)+(shield?shieldStats(shield).pen:0);
+  const pen=uniforms.reduce((n,x)=>n+uniformStats(x,a).pen,0)+(shield?shieldStats(shield).pen:0);
   return '<section class="panel pad arsenal-worn"><div class="arsenal-side-heading">'+icon('swords')+'<h2>Arsenal em uso</h2></div>'+
+    button('seconduniform',icon('layers')+'Segundo uniforme'+(a.secondUniform?(secondUniformUnlocked(a)?' · Ativo':' · Suspenso'):''),'btn small')+
     (rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="empty">Nenhum equipamento em uso.</p>')+(pen?stat('DES','Perícias de Destreza','−'+pen):'')+'</section>';
 }
 // Armas na aba Ataques

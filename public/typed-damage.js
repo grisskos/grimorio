@@ -23,7 +23,7 @@ function defenseSourceState(a,d){
   }
   if(type==='gear'||type==='artifact'){
     const item=(a.gear||[]).find(x=>x.id===id);
-    return !!item&&gearFunctional(item)&&(d.when==='always'||d.when==='manual'&&d.active||d.when==='source'&&arsenalInUse(item));
+    return !!item&&gearFunctional(item)&&uniformAllows(a,item,'defenses')&&(d.when==='always'||d.when==='manual'&&d.active||d.when==='source'&&arsenalInUse(item));
   }
   return false;
 }
@@ -32,7 +32,7 @@ function currentDefenses(a,r){
   const duplicate=new Set(effectsOf(a).filter(e=>e.t==='rd'&&e.sourceId).map(e=>e.sourceId));
   const equipped=wornGear(a);
   if(r.shieldRd&&equipped.shield?.id)duplicate.add(equipped.shield.id);
-  if(r.armorRd&&equipped.uniform?.id)duplicate.add(equipped.uniform.id);
+  if(r.armorRd)for(const x of equipped.uniforms)if(x.id&&uniformStats(x,a).rd)duplicate.add(x.id);
   return [...(a.defenses||[]).filter(d=>defenseSourceState(a,d)),...buffList(a).flatMap(b=>b.defenses||[])].filter(d=>
     (!d.types.length||d.types.some(type=>damageTypeUsable(a,type)))&&
     !(d.kind==='rd'&&duplicate.has(d.source.slice(d.source.indexOf(':')+1)))&&

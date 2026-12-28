@@ -5,11 +5,11 @@
    PV e energia temporários de um buff são concedidos quando ele é ligado, seguindo a regra de temporários (p. 366). */
 const buffTargets=[
   ['skill','Perícia'],['skills','Todas as perícias'],['save','Teste de resistência'],['saves','Todos os TRs'],['attr','Atributo'],['defense','Defesa'],['pvmax','PV máximos'],['pemax','Energia máxima'],
-  ['rd','Redução de dano'],['initiative','Iniciativa'],['attention','Atenção'],['hit','Acerto de ataques'],['damage','Dano de ataques'],['cd','CD da técnica'],['temppv','PV temporários'],['temppe','Energia temporária']
+  ['rd','Redução de dano'],['movement','Deslocamento (m)'],['initiative','Iniciativa'],['attention','Atenção'],['hit','Acerto de ataques'],['damage','Dano de ataques'],['cd','CD da técnica'],['temppv','PV temporários'],['temppe','Energia temporária']
 ];
 const buffOneShot=['temppv','temppe'];
 let buffEditing=null,buffPreset={},buffAdjustmentsOpen=false;
-function buffTargetName(a,t){const s=resourceClass(a)==='Restringido';if(t==='pemax')return s?'Estamina máxima':'Energia máxima';if(t==='temppe')return s?'Estamina temporária':'Energia temporária';if(t==='soulmax')return 'Integridade máxima';return (buffTargets.find(x=>x[0]===t)||['',t])[1]}
+function buffTargetName(a,t){const s=resourceClass(a)==='Restringido';if(t==='pemax')return s?'Estamina máxima':'Energia máxima';if(t==='temppe')return s?'Estamina temporária':'Energia temporária';if(t==='spellhit')return 'Acerto de feitiços';if(t==='soulmax')return 'Integridade máxima';return (buffTargets.find(x=>x[0]===t)||['',t])[1]}
 function buffList(a){return (a.buffs||[]).filter(b=>b.active&&(!b.aptitude||aptitudeBuffAvailable(a,b.aptitude))&&(!b.mechanical||mechanicalBuffAvailable(a,b)))}
 let abilityIndex=null;
 function abilityById(id){if(!abilityIndex)abilityIndex=new Map(Rules.abilities.map(x=>[x.id,x]));return abilityIndex.get(id)}
@@ -21,7 +21,114 @@ function featEffects(a){
   out.push(...choiceEffects(a),...martialEffectsOf(a),...extEffects(a));
   return out;
 }
-function effectsOf(a){const out=[];for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,sourceId:b.id,buff:true,...(b.damageType?{damageType:b.damageType}:{})});out.push(...featEffects(a),...gearEffects(a));return out}
+const baseWalk=9;
+// A base exclui todas as fórmulas. A ordem dos efeitos não muda o resultado,
+// mesmo se PV_MAX aparecer em um bônus de PV ou MOD_CON em um bônus de CON.
+function rawEffects(a){
+  const out=[];
+  for(const b of buffList(a))for(const e of b.effects||[])out.push({...e,src:b.name,sourceId:b.id,buff:true,...(b.damageType?{damageType:b.damageType}:{})});
+  return out.concat(featEffects(a),gearEffects(a,true));
+}
+function formulaContext(a,raw){
+  let fixed,hp;
+  function fixedSheet(){
+    return fixed??=eff(a,(raw||rawEffects(a)).filter(e=>!e.formula));
+  }
+  return key=>{
+    if(key==='NIVEL')return Number(a.level)||1;
+    if(key==='BT')return Rules.training(a.level);
+    if(key==='DESLOCAMENTO_BASE')return baseWalk;
+    if(key==='PV_MAX'){
+      if(hp==null){
+        const main=primaryCoreSheet(a);
+        const baseline=main===a?fixedSheet():eff(main,rawEffects(main).filter(e=>!e.formula));
+        hp=Math.max(0,Rules.resources(baseline).pv-(a.soulWound||0));
+      }
+      return hp;
+    }
+    return Rules.mod(fixedSheet().attrs?.[key.slice(4)]);
+  };
+}
+function formulaValue(e,get){
+  const result=BuffFormula.evaluate(e.formula,get);
+  const n=e.t==='movement'?Math.round(result*100)/100:Math.floor(Number(result.toPrecision(14)));
+  if(Math.abs(n)>(e.t==='damage'?100000:9999))throw Error('Resultado fora do limite do modificador.');
+  if(buffOneShot.includes(e.t)&&n<=0)throw Error('Recursos temporários exigem um valor positivo.');
+  return n;
+}
+function resolveModifiers(a,rows,raw){
+  let get;
+  return rows.map(e=>{
+    if(!e.formula)return e;
+    try{return {...e,v:formulaValue(e,get??=formulaContext(a,raw))}}
+    catch{return {...e,v:0}}
+  });
+}
+function effectsOf(a){const rows=rawEffects(a);return resolveModifiers(a,rows,rows)}
+function modifierInput(t,raw,a){
+  raw=raw.trim().replace(/[−–]/g,'-');
+  if(t==='damage'&&/^[\d\s+d-]+$/i.test(raw)){
+    if(raw.length>40)throw Error('Use até 40 caracteres na expressão de dados.');
+    readTerms(raw);
+    return {v:/^[+-]?\d+$/.test(raw)?Number(raw):raw.replace(/^\+\s*/,'')};
+  }
+  if(/^[+-]?\d+(?:[.,]\d+)?$/.test(raw)){
+    if(!(t==='movement'?/^[+-]?\d{1,4}(?:[.,]\d{1,2})?$/:/^[+-]?\d{1,4}$/).test(raw))
+      throw Error(t==='movement'?'Use até duas casas decimais no deslocamento.':'Use um número inteiro de até quatro dígitos ou uma fórmula.');
+    const v=Number(raw.replace(',','.'));
+    if(buffOneShot.includes(t)&&v<=0)throw Error('Recursos temporários exigem um valor positivo.');
+    return {v};
+  }
+  formulaValue({t,formula:raw},formulaContext(a));
+  return {formula:raw};
+}
+function formulaHelp(forBuff=false){
+  const examples=[
+    ['NIVEL','RD igual ao nível do personagem.'],
+    ['BT * 1,5','Deslocamento em metros igual a uma vez e meia o bônus de treinamento.'],
+    ['MOD_CON + BT','Soma o modificador de Constituição ao treinamento.'],
+    ['PISO(PV_MAX / 10)','Um décimo dos PV máximos, arredondado para baixo.'],
+    ['TETO(NIVEL / 2)','Metade do nível, arredondada para cima.'],
+    ['ARRED(NIVEL / 3)','Um terço do nível, arredondado para o inteiro mais próximo.'],
+    ['MIN(NIVEL; 10)','Limita o bônus de nível a 10.'],
+    ['MAX(1; MOD_FOR)','Usa o modificador de Força, com mínimo de 1.'],
+    ['ABS(MOD_DES)','Retorna o valor absoluto. Um modificador de −2 vira 2.']
+  ];
+  return bookDisclosure('Guia de fórmulas',
+    '<div class="formula-reference" role="region" aria-label="Como usar fórmulas" tabindex="0"><p>Escolha a estatística e digite a fórmula no campo de valor, sem o sinal de igual. Confira a prévia antes de salvar.</p>'+
+    (forBuff?'<p><strong>Guarda das Sombras</strong> · Escolha Redução de dano e digite <code>NIVEL</code>. No nível 7, o buff concede +7 de RD. No nível 8, passa a conceder +8 automaticamente.</p>':'')+
+    '<h4>Valores da ficha</h4><p><code>NIVEL</code> é o nível do personagem e <code>BT</code> é o bônus de treinamento. Use <code>PV_MAX</code> para os PV máximos e <code>DESLOCAMENTO_BASE</code> para os 9 m iniciais.</p>'+
+    '<p>Para usar o modificador de um atributo, escolha uma das abreviações abaixo.</p><div class="formula-attrs">'+
+    Object.entries(Rules.attrs).map(([key,name])=>'<span><code>MOD_'+esc(key)+'</code> '+esc(name)+'</span>').join('')+'</div>'+
+    '<h4>Operações e exemplos</h4><p>Use +, −, * e / para somar, subtrair, multiplicar e dividir. Use parênteses para calcular uma parte primeiro. Separe os argumentos de MIN e MAX com ponto e vírgula.</p>'+
+    '<dl>'+examples.map(([expr,usage])=>'<div><dt><code>'+expr+'</code></dt><dd>'+usage+'</dd></div>').join('')+'</dl>'+
+    '<p>O limite é de 80 caracteres por fórmula. Bônus inteiros arredondam para baixo por padrão. Deslocamento aceita duas casas decimais.</p>'+
+    '<p>PV e atributos incluem ajustes fixos e ignoram outros bônus por fórmula para evitar ciclos.</p>'+
+    (forBuff?'<p>Para somar dados e fórmula, crie dois efeitos de dano, um com <code>1d6</code> e outro com <code>BT</code>, por exemplo. Recursos temporários são concedidos ao ligar o buff.</p>':'')+
+    '</div>','formula-guide');
+}
+function formulaPreview(a,t,raw){
+  if(!raw)return '';
+  try{
+    const data=modifierInput(t,raw,a);
+    if(!data.formula)return '';
+    const n=formulaValue({t,...data},formulaContext(a));
+    return 'Agora · '+(n>=0?'+':'')+fmt(n)+(t==='movement'?' m':'');
+  }catch(err){return err.message}
+}
+function updateModifierPreview(input){
+  const row=input.closest?.('.buffrow,[data-gear-mod],[data-aptitude-modifier],[data-buff-modifier]');
+  if(!row)return;
+  const output=row.querySelector('[data-mod-preview]');
+  if(!output)return;
+  const t=row.querySelector('[name=t],[name=gearModTarget],[data-aptitude-target],[data-effect-field=stat]').value;
+  const raw=row.querySelector('[name=v],[name=gearModValue],[data-aptitude-value],[data-effect-field=value]').value.trim();
+  output.textContent=formulaPreview(c(),t,raw);
+}
+const previewField=(a,e)=>'<output data-mod-preview aria-live="polite">'+esc(formulaPreview(a,e.t,e.formula||String(e.v??'')))+'</output>';
+for(const name of ['input','change'])document.addEventListener(name,event=>{
+  if(event.target.matches?.('[name=v],[name=t],[name=gearModValue],[name=gearModTarget],[data-aptitude-value],[data-aptitude-target],[data-effect-field=stat],[data-effect-field=value]'))updateModifierPreview(event.target);
+});
 function buffSum(a,t,k){let s=0;for(const e of effectsOf(a))if(e.t===t&&(k===undefined||e.k===k)){const n=Number(e.v);if(Number.isFinite(n))s+=n}return s}
 function bonusSources(a,t,k){return effectsOf(a).filter(e=>e.t===t&&(k===undefined||e.k===k)&&Number(e.v)).map(e=>e.src+' '+sign(Number(e.v)))}
 function buffDamage(a){const out=[];for(const e of effectsOf(a))if(e.t==='damage'&&String(e.v??'').trim()&&String(e.v)!=='0')out.push({expr:String(e.v).trim(),name:e.src,...(e.damageType?{type:e.damageType}:{})});return out}
@@ -39,6 +146,11 @@ function skillModifierEffects(skill,fx){
 function buffMark(a,title){return '<span class="bmark" title="'+esc(title)+'">'+icon('sparkles')+'<span class="sr-only"> ('+esc(title)+')</span></span>'}
 function bonusMark(a,t,k,extra=0){const n=buffSum(a,t,k)+extra;if(!n)return '';const src=bonusSources(a,t,k);return buffMark(a,'Bônus '+sign(n)+(src.length?': '+src.join(', '):''))}
 function effectLabel(a,e){
+  if(e.formula){
+    try{return effectLabel(a,{...e,formula:null,v:formulaValue(e,formulaContext(a))})+' · '+esc(e.formula)}
+    catch{return esc(buffTargetName(a,e.t))+' · fórmula indisponível ('+esc(e.formula)+')'}
+  }
+  if(e.t==='movement')return 'Deslocamento '+(Number(e.v)>=0?'+':'')+fmt(e.v)+' m';
   const v=String(e.v??'').trim(),n=Number(v),val=Number.isFinite(n)?sign(n):(/^[+-]/.test(v)?v:'+'+v);
   if(e.t==='skill')return esc(skillLabel(a,e.k))+' '+esc(val);if(e.t==='attr'||e.t==='save')return esc(e.k)+' '+esc(val);
   if(buffOneShot.includes(e.t))return buffTargetName(a,e.t)+' '+esc(v.replace(/^\+/,''));
@@ -72,12 +184,12 @@ function advanceBuffRound(a){
 }
 function buffTotals(a){
   const map=new Map(),dice=[],fragile=liveResources(a).fragile;
-  for(const b of buffList(a))for(const e of b.effects||[]){
+  for(const b of buffList(a))for(const e of resolveModifiers(a,b.effects||[])){
     if(buffOneShot.includes(e.t)||(fragile&&e.t==='rd'))continue;
     const n=Number(e.v);if(e.t==='damage'&&!Number.isFinite(n)){dice.push(String(e.v).trim());continue}
     const key=e.t+'|'+(e.k||'');map.set(key,(map.get(key)||0)+(Number.isFinite(n)?n:0));
   }
-  const out=[...map].filter(([,v])=>v).map(([key,v])=>{const [t,k]=key.split('|');return esc(t==='skill'?skillLabel(a,k):t==='attr'||t==='save'?k:buffTargetName(a,t))+' '+sign(v)});
+  const out=[...map].filter(([,v])=>v).map(([key,v])=>{const [t,k]=key.split('|');if(t==='movement')return effectLabel(a,{t,v});return esc(t==='skill'?skillLabel(a,k):t==='attr'||t==='save'?k:buffTargetName(a,t))+' '+sign(v)});
   if(dice.length)out.push('Dano +'+dice.map(esc).join(' +'));
   return out;
 }
@@ -90,7 +202,7 @@ function buffBody(a){
     '<div class="buffacts">'+(live.has(b)?'<span class="buff-live">Ativo</span>':'')+sheetMenu('Opções','list',
       button('buffedit',icon('edit')+'Editar','',b.id,'Editar '+b.name)+button('buffremove',icon('trash')+'Remover','',b.id,'Remover '+b.name))+'</div></div>';
   return '<div class="skilltools"><h3>Buffs da ficha</h3><div class="toolbtns">'+buffRoundButton(a)+(act.length?button('buffsoff','Desligar todos','btn'):'')+(buffEditing==='new'?'':button('buffnew',icon('plus')+'Criar buff','add'))+'</div></div>'+
-    (buffEditing==='new'?buffInlineForm(a,null):'')+
+    (buffEditing==='new'?buffInlineForm(a,null):list.some(b=>b.id===buffEditing)?'':formulaHelp(true))+
     (totals.length?'<div class="bufftotals"><span>'+act.length+(act.length===1?' buff ativo':' buffs ativos')+'</span>'+totals.map(t=>'<b>'+t+'</b>').join('')+'</div>':'')+
     (list.length?[...act,...list.filter(b=>!live.has(b))].map(card).join(''):buffEditing==='new'?'':'<p class="empty">Nenhum buff na ficha.</p>')+
     '<details class="sheet-adjustments skill-book-disclosure"'+(buffAdjustmentsOpen||inlineKey?.startsWith('ext:')?' open':'')+'><summary><span>Bônus e ajustes</span>'+bookExpandMark()+'</summary>'+modifierTable(a)+'</details>';
@@ -103,8 +215,8 @@ function buffKeyOptions(a,t,k){const list=t==='attr'?Object.keys(Rules.attrs).ma
 function buffRow(a,e={t:'defense',v:''}){
   const keyed=e.t==='skill'||e.t==='attr'||e.t==='save';
   return '<div class="buffrow"><select name="t" aria-label="O que o buff altera">'+buffOptions(a,e.t)+'</select><select name="k" aria-label="Qual"'+(keyed?'':' hidden')+'>'+(keyed?buffKeyOptions(a,e.t,e.k):'')+'</select>'+
-    '<input name="v" value="'+esc(e.v??'')+'" maxlength="40" autocomplete="off" aria-label="Valor" placeholder="'+(e.t==='damage'?'+2 ou 1d6':buffOneShot.includes(e.t)?'10':'+2')+'">'+
-    button('buffdelrow',icon('x'),'iconbtn','','Remover este efeito')+'</div>';
+    '<input name="v" value="'+esc(e.formula??e.v??'')+'" maxlength="80" autocomplete="off" aria-label="Valor ou fórmula" placeholder="'+(e.t==='damage'?'+2 ou 1d6':buffOneShot.includes(e.t)?'10':'+2')+'">'+
+    button('buffdelrow',icon('x'),'iconbtn','','Remover este efeito')+previewField(a,e)+'</div>';
 }
 // Formulário do buff aberto no próprio lugar (sem janela).
 function buffInlineForm(a,b){
@@ -113,7 +225,7 @@ function buffInlineForm(a,b){
   return '<form class="form buffform" id="buffform" data-id="'+esc(b?.id||'')+'" autocomplete="off"><div class="fgrid">'+
     field('Nome','name',x.name,'text','required maxlength="80" placeholder="Ex.: Guarda das Sombras"')+
     field('De onde vem (opcional)','source',x.source||'','text','maxlength="80" placeholder="Técnica, feitiço, item ou aliado"')+'</div>'+
-    '<fieldset class="bufffx"><legend>Efeitos</legend><p class="sectionhint">Números entram somados. Em dano, use também dados, como 1d6. PV e energia temporários são dados ao ligar o buff.</p><div data-buffrows>'+(effects?.length?effects:[{t:'defense',v:''}]).map(e=>buffRow(a,e)).join('')+'</div>'+button('buffaddrow',icon('plus')+'Outro efeito','btn small')+'</fieldset>'+
+    '<fieldset class="bufffx"><legend>Efeitos</legend>'+formulaHelp(true)+'<div data-buffrows>'+(effects?.length?effects:[{t:'defense',v:''}]).map(e=>buffRow(a,e)).join('')+'</div>'+button('buffaddrow',icon('plus')+'Outro efeito','btn small')+'</fieldset>'+
     damageTypeField(a,x.damageType||'')+buffRoundsField(x.rounds)+'<label>Observação<textarea name="note" maxlength="600" rows="2" placeholder="Condição de uso, duração por cena, custo…">'+esc(x.note||'')+'</textarea></label>'+
     (b?'':'<label class="carrycheck"><input type="checkbox" name="active" checked> Ligar ao salvar</label>')+
     '<p class="bufferror" role="alert"></p><div class="entryactions"><button class="add">'+(b?'Salvar buff':'Criar buff')+'</button>'+button('buffcancel','Cancelar','btn')+'</div></form>';
@@ -129,17 +241,15 @@ function readBuffRows(f,optional=false){
     const t=r.querySelector('[name=t]').value,k=r.querySelector('[name=k]').value,raw=r.querySelector('[name=v]').value.trim().replace(/[−–]/g,'-');
     if(!raw)continue;
     if(!buffTargets.some(([key])=>key===t))throw Error('Escolha um efeito válido.');
-    if(t==='damage'){readTerms(raw);effects.push({t,v:/^[+-]?\d+$/.test(raw)?Number(raw):raw.replace(/^\+\s*/,'')});continue}
-    if(!/^[+-]?\d{1,4}$/.test(raw))throw Error('Em '+buffTargetName(c(),t)+', use números inteiros, como +2 ou −1.');
-    const n=Number(raw);if(buffOneShot.includes(t)&&n<=0)throw Error(buffTargetName(c(),t)+' precisa de um valor positivo.');
-    if(!n)continue;
-    effects.push(t==='skill'||t==='attr'||t==='save'?{t,k,v:n}:{t,v:n});
+    const data=modifierInput(t,raw,c());
+    if(data.v===0)continue;
+    effects.push({t,...(['skill','attr','save'].includes(t)?{k}:{}),...data});
   }
   if(!effects.length&&!optional)throw Error('Informe ao menos um efeito com valor.');
   return effects;
 }
 function grantBuffTemps(a,b){
-  const got=[];for(const e of b.effects||[])if(buffOneShot.includes(e.t)){const t=e.t==='temppv'?'pv':'pe',{before,after}=applyRes(a,t,'temp',Number(e.v));got.push(resWords(a,t).short+' temporários '+before.temp+' → '+after.temp)}
+  const got=[];for(const e of resolveModifiers(a,b.effects||[]))if(buffOneShot.includes(e.t)&&Number(e.v)>0){const t=e.t==='temppv'?'pv':'pe',{before,after}=applyRes(a,t,'temp',Number(e.v));got.push(resWords(a,t).short+' temporários '+before.temp+' → '+after.temp)}
   return got;
 }
 function setBuff(a,b,on){
@@ -175,7 +285,7 @@ document.addEventListener('click',e=>{
     if(buffEditing===v)buffEditing=null;save();render();notify('Buff removido');
   }
   if(act==='buffaddrow'){const box=btn.form.querySelector('[data-buffrows]');box.insertAdjacentHTML('beforeend',buffRow(a,{t:'skill',k:Rules.skills[0].name,v:''}));box.lastElementChild.querySelector('[name=t]').focus()}
-  if(act==='buffdelrow'){const row=btn.closest('.buffrow');if(row.parentElement.children.length>1)row.remove();else row.querySelector('[name=v]').value=''}
+  if(act==='buffdelrow'){const row=btn.closest('.buffrow');if(row.parentElement.children.length>1)row.remove();else{const input=row.querySelector('[name=v]');input.value='';updateModifierPreview(input)}}
 });
 document.addEventListener('change',e=>{
   if(e.target.name!=='t')return;

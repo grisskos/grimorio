@@ -10,7 +10,7 @@ function consumableFields(a,item){
   return field('Nome','name',item.name||'','text','required maxlength="100"')+
     '<fieldset><legend>Recuperação imediata</legend><p class="sectionhint">Use um valor fixo ou uma rolagem, como 8 ou 2d6 + 2.</p><div class="fgrid">'+
     consumablePools(a,item).map(([key,label])=>field('Recuperar '+label,'recover_'+key,data.recovery?.[key]||'','text','maxlength="80" placeholder="Opcional"')).join('')+
-    '</div></fieldset><fieldset class="bufffx"><legend>Bônus ao usar</legend><div data-buffrows>'+effects.map(effect=>buffRow(a,effect)).join('')+'</div>'+
+    '</div></fieldset><fieldset class="bufffx"><legend>Bônus ao usar</legend>'+formulaHelp()+'<div data-buffrows>'+effects.map(effect=>buffRow(a,effect)).join('')+'</div>'+
     button('buffaddrow',icon('plus')+'Outro efeito','btn small')+
     field('Duração do bônus (opcional)','buffDuration',data.duration||'','text','maxlength="160" placeholder="Ex.: até o fim da cena"')+
     buffRoundsField(data.rounds)+'<p class="sectionhint">Os bônus em rodadas expiram com o avanço de rodada na ficha.</p></fieldset>';

@@ -31,3 +31,21 @@ Use `npm run build:owlbear` após modificar os arquivos-fonte da extensão. `npm
 
 - [Configuração e publicação na Cloudflare](LEIA-PRIMEIRO.md)
 - [Histórico de mudanças](ESTABILIZACAO.md)
+
+## Buffs por fórmula e segundo uniforme
+
+Em **Buffs → Criar buff**, selecione o efeito e digite o valor ou a fórmula. Para Guarda das Sombras, use **Redução de dano** com `NIVEL` e ligue o buff enquanto a condição estiver valendo. A prévia mostra o bônus atual. A ficha recalcula o valor ao mudar o nível, o treinamento ou os atributos. Recursos temporários são concedidos apenas na ativação.
+
+| Fórmula | Efeito |
+| --- | --- |
+| `BT * 1,5` | Deslocamento em metros igual a uma vez e meia o treinamento |
+| `MIN(NIVEL; 10)` | Bônus por nível limitado a 10 |
+| `TETO(NIVEL / 2)` | Metade do nível arredondada para cima |
+| `MOD_CON + BT` | Modificador de Constituição mais treinamento |
+| `PISO(PV_MAX / 10)` | Um décimo dos PV máximos arredondado para baixo |
+
+A ficha aceita as seis abreviações de atributo com o prefixo `MOD_`, além de `DESLOCAMENTO_BASE` (9 m). Aceita também `MAX`, `ABS`, `ARRED`, parênteses e as quatro operações básicas. Separe os argumentos com ponto e vírgula. Os bônus inteiros arredondam para baixo por padrão. Deslocamento aceita duas casas decimais, inclusive valores negativos. Para combinar dados e fórmula em um buff de dano, adicione dois efeitos.
+
+O interpretador em `public/buff-formulas.js` é compartilhado com a validação do Worker. A ficha salva a expressão, limitada a 80 caracteres. Atributos e PV usados na fórmula incluem ajustes fixos e excluem outros bônus por fórmula para evitar ciclos. Se uma expressão ficar inválida durante o jogo, por exemplo por divisão por zero, a ficha ignora aquele efeito até o cálculo voltar a ser válido.
+
+Em **Equipamentos → Arsenal em uso → Segundo uniforme**, ative a exceção e escolha quais benefícios da segunda peça serão somados. O vínculo com uma habilidade é opcional. Enquanto faltar a habilidade vinculada, os efeitos da segunda peça ficam suspensos. A carga continua seguindo o inventário. As penalidades de Destreza das peças em uso se somam. Com duas peças, é possível escolher qual será a secundária. Desativar a exceção desequipa a secundária e conserva o item.

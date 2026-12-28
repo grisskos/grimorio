@@ -136,9 +136,9 @@ function liveResources(a){
   const soulBase=soulBonuses?fixedSoulLimit(soulBonuses,a):Math.max(1,base.pv+(Number(a.soulAdjust)||0)+buffSum(primary,'soulmax'));
   const {max:soul,value:soulCurrent}=soulBounds(a,soulBase);
   const soulCondition=soulStatus(soulCurrent,soul);
-  const fragile=soulCondition.conds.includes('Fragilizado'),{shield,uniform}=wornGear(a);
+  const fragile=soulCondition.conds.includes('Fragilizado'),{shield,uniforms}=wornGear(a);
   const shieldRd=fragile||!shield?0:shieldStats(shield).rd;
-  const armorRd=fragile||!uniform?0:uniformStats(uniform).rd;
+  const armorRd=fragile?0:uniforms.reduce((n,x)=>n+uniformStats(x,a).rd,0);
   const rdBonus=fragile?0:buffSum(a,'rd');
   return {...r,defense:r.defense-load.defensePenalty+armorDefense(a),soul,soulBonuses,soulStatus:soulCondition,
     pv:Math.max(0,pool.pv-(a.soulWound||0)),pe:Math.max(0,pool.pe-(Rules.isRestricted(primary)?0:passiveSpellReduction(primary))),
@@ -203,7 +203,7 @@ document.addEventListener('click',e=>{
   if(act==='domainedit')domainForm(c());
   if(act==='entrynew'||act==='entryedit')entryForm(b.dataset.v);
   if(act==='entryremove'){const def=sections[characterPage()],row=c()[def.key].find(x=>x.id===b.dataset.v);openModal('Remover '+def.label.toLowerCase(),'<p>Retirar '+esc(row.name)+' desta ficha?</p><div class="entryactions">'+button('close','Voltar')+button('entryconfirm','Remover','add',row.id)+'</div>')}
-  if(act==='entryconfirm'){const k=sections[characterPage()].key,a=c();a[k]=a[k].filter(x=>x.id!==b.dataset.v);if(k==='gear')reconcile(a);save();dialog.close();render()}
+  if(act==='entryconfirm'){const k=sections[characterPage()].key,a=c();a[k]=a[k].filter(x=>x.id!==b.dataset.v);if(k==='gear'){syncUniformSlots(a);reconcile(a)};save();dialog.close();render()}
 });
 document.addEventListener('input',e=>{
   if(e.target.id!=='entrysearch')return;

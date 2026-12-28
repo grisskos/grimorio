@@ -15,19 +15,19 @@ const canCorrectArtifact=()=>permitted===true&&!!gmEdit?.key&&!gmEdit.artifactCo
 const gearModeActive=(x,mode)=>gearFunctional(x)&&(mode==='equipped'?x.equipped===true:x.gearModes?.[mode]===true);
 const gearModifiers=x=>Array.isArray(x.gearMods)?x.gearMods:[];
 const gearModifierKey=e=>e.t+'|'+(e.k||'');
-const gearModTargets=()=>[['spellhit','Acerto de feitiços'],['movement','Deslocamento'],...buffTargets.filter(([id])=>!buffOneShot.includes(id))];
+const gearModTargets=()=>[['spellhit','Acerto de feitiços'],...buffTargets.filter(([id])=>!buffOneShot.includes(id))];
 
-function gearEffects(a){
+function gearEffects(a,raw=false){
   const out=[];
   for(const item of a.gear||[]){
-    if(!gearFunctional(item))continue;
+    if(!gearFunctional(item)||!uniformAllows(a,item,'mods'))continue;
     const seen=new Set();
     for(const modifier of gearModifiers(item)){
       if(!gearModeActive(item,modifier.when)||seen.has(gearModifierKey(modifier)))continue;
       seen.add(gearModifierKey(modifier));out.push({...modifier,src:item.name,sourceId:item.id});
     }
   }
-  return out;
+  return raw?out:resolveModifiers(a,out);
 }
 
 const gearOptions=(values,value)=>optionList(Object.entries(values),value);
@@ -35,11 +35,11 @@ function gearModRow(a,e={t:'skill',when:'equipped'}){
   const keyed=['skill','attr','save'].includes(e.t);
   return '<div class="arsenal-custom-row" data-gear-mod><label>Estatística<select name="gearModTarget">'+optionList(gearModTargets(),e.t)+'</select></label>'+
     '<label data-gear-mod-key'+(keyed?'':' hidden')+'>Qual<select name="gearModKey">'+(keyed?buffKeyOptions(a,e.t,e.k):'')+'</select></label>'+
-    field('Valor','gearModValue',e.v??'','text','maxlength="40" placeholder="Ex.: +5 ou 1d6"')+
-    '<label>Quando se aplica<select name="gearModWhen">'+gearOptions(gearModifierModes,e.when)+'</select></label>'+button('artifactrowremove','Remover','skill-book-quiet')+'</div>';
+    field('Valor','gearModValue',e.formula??e.v??'','text','maxlength="80" placeholder="Ex.: BT ou +5"')+
+    '<label>Quando se aplica<select name="gearModWhen">'+gearOptions(gearModifierModes,e.when)+'</select></label>'+button('artifactrowremove','Remover','skill-book-quiet')+previewField(a,e)+'</div>';
 }
 function gearModifierEditor(a,x){
-  return bookDisclosure('Modificadores da ficha','<div data-artifact-rows="mods">'+gearModifiers(x).map(e=>gearModRow(a,e)).join('')+'</div>'+
+  return bookDisclosure('Modificadores da ficha',formulaHelp()+'<div data-artifact-rows="mods">'+gearModifiers(x).map(e=>gearModRow(a,e)).join('')+'</div>'+
     button('artifactrowadd',icon('plus')+'Adicionar modificador','skill-book-quiet','mods'),'arsenal-advanced');
 }
 function readGearModifiers(form){
@@ -50,11 +50,9 @@ function readGearModifiers(form){
     if(!gearModTargets().some(([id])=>id===t)||!Object.hasOwn(gearModifierModes,when))throw Error('Escolha um modificador válido.');
     const key=val('gearModKey');
     const e={t,when};if(['skill','attr','save'].includes(t))e.k=key;
-    if(t==='damage'){readTerms(raw);e.v=raw}
-    else{
-      if(!(t==='movement'?/^[+-]?\d{1,4}(?:[.,]\d{1,2})?$/:/^[+-]?\d{1,4}$/).test(raw))throw Error('Informe um valor válido para o modificador.');
-      e.v=Number(raw.replace(',','.'));if(!e.v)continue;
-    }
+    if(t==='damage'&&/^[\d\s+d-]+$/i.test(raw)){readTerms(raw);if(raw.length>40)throw Error('Use até 40 caracteres na expressão de dados.');e.v=raw}
+    else Object.assign(e,modifierInput(t,raw,c()));
+    if(e.v===0)continue;
     if(keys.has(gearModifierKey(e)))throw Error('Use um único modificador por estatística no mesmo equipamento.');
     keys.add(gearModifierKey(e));modifiers.push(e);
   }
@@ -62,14 +60,12 @@ function readGearModifiers(form){
   return modifiers;
 }
 function gearModifierLabel(a,e){
-  if(e.t==='spellhit')return 'Acerto de feitiços '+sign(Number(e.v));
-  if(e.t==='movement')return 'Deslocamento '+sign(Number(e.v))+' m';
   return effectLabel(a,e);
 }
 function gearModifierDetails(a,x){
   const mods=gearModifiers(x);if(!mods.length)return '';
   return '<section class="arsenal-prose"><h4>'+(typeOf(x)==='artifact'?'Bônus mecânicos':'Modificadores')+'</h4><ul class="arsenal-mod-list">'+mods.map(e=>{
-    const active=gearModeActive(x,e.when),label=gearModifierLabel(a,e);
+    const active=uniformAllows(a,x,'mods')&&gearModeActive(x,e.when),label=gearModifierLabel(a,e);
     return '<li><b>'+label+'</b> <span>'+esc(gearModifierModes[e.when])+' · '+(active?'Ativo':'Inativo')+'</span></li>';
   }).join('')+'</ul></section>';
 }

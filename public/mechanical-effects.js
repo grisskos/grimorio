@@ -11,7 +11,7 @@ const mechanicalAvailableOps={
   attack:['modifier','dice'],damage:['modifier','dice','reroll','maximize','ignore','type'],
   receiveDamage:['rd','resist','immune'],heal:['modifier','dice'],receiveHeal:['overflow'],activate:['modifier','rd','resist','immune']
 };
-const mechanicalBuffTargets=['defense','rd','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd'];
+const mechanicalBuffTargets=['defense','rd','movement','hit','damage','attention','initiative','skills','saves','pvmax','pemax','cd'];
 const mechanicalLimitKey=(ability,id)=>'mec:'+ability+':'+id;
 const mechanicalCondition=(a,e,types)=> damageTypeUsable(a,e.type)&&damageTypeUsable(a,e.conditionType)&&(!e.conditionType||types.includes(e.conditionType))&&
   (!e.hpLimit||resCurrent(a,'pv')*100<=liveResources(a).pv*e.hpLimit);
@@ -28,8 +28,10 @@ function mechanicalFields(a,op,e,trigger){
   if(op==='reroll'||op==='maximize')return mechanicalNumber('Somente resultados até','value',e.value??1,1,1000)+
     '<label class="carrycheck"><input data-effect-field="explosion" type="checkbox"'+(e.explosion?' checked':'')+'> Usar a face modificada para acionar Explosão</label>'+
     '<p class="sectionhint">A transformação vale uma vez por dado positivo da fórmula principal, antes dos efeitos adicionais. A rolagem registra o valor original.</p>';
-  if(op==='modifier'&&trigger==='activate')return value+'<label>Estatística do buff'+
-    mechanicalControl('stat',mechanicalBuffTargets.map(t=>[t,buffTargetName(a,t)]),e.stat||'defense')+'</label>';
+  if(op==='modifier'&&trigger==='activate')return '<div data-buff-modifier>'+formulaHelp()+
+    '<label>Estatística do buff'+mechanicalControl('stat',mechanicalBuffTargets.map(t=>[t,buffTargetName(a,t)]),e.stat||'defense')+'</label>'+
+    '<label>Valor ou fórmula<input data-effect-field="value" maxlength="80" value="'+esc(e.formula??e.value??'')+'" placeholder="Ex.: NIVEL"></label>'+
+    previewField(a,{t:e.stat,formula:e.formula})+'</div>';
   if(op==='modifier')return value;
   if(op==='ignore')return '<label>Defesa ignorada'+mechanicalControl('defense',Object.entries(defenseNames),e.defense||'rd')+'</label>';
   if(op==='overflow')return mechanicalNumber('Conversão (%)','value',e.value??100,1,100)+
@@ -75,7 +77,12 @@ function readMechanicalEffects(form){
     if(!mechanicalAvailableOps[trigger]?.includes(op)||!name||name.length>72)throw Error('Confira o nome e a operação do efeito.');
     const effect={id:row.dataset.id,name,description:get('description'),trigger,op,confirm:!!mechanicalValue(row,'confirm')?.checked,
       cost:get('cost')?number('cost',0,999):0};
-    if(op==='modifier')effect.value=number('value',-9999,9999);
+    if(op==='modifier'&&trigger==='activate'){
+      const mod=modifierInput(get('stat'),get('value'),c());
+      if(mod.formula)effect.formula=mod.formula;
+      else if(Number.isFinite(mod.v)&&Math.abs(mod.v)<10000)effect.value=mod.v;
+      else throw Error('Use um valor numérico ou uma fórmula para o buff.');
+    }else if(op==='modifier')effect.value=number('value',-9999,9999);
     if(op==='dice'){effect.value=number('value',1,20);effect.sides=number('sides',2,1000)}
     if(op==='reroll'||op==='maximize'){
       effect.value=number('value',1,1000);effect.explosion=!!mechanicalValue(row,'explosion')?.checked;
@@ -182,7 +189,7 @@ function activateMechanical(a,x,e){
   withMechanicalEffects(a,['activate'],[],0,plan=>{
     if(!plan.length)return;
     const effect=plan[0],link={ability:x.id,id:effect.id,core:activeCoreId(a)};
-    const effects=effect.op==='modifier'?[{t:effect.stat,v:effect.value}]:
+    const effects=effect.op==='modifier'?[{t:effect.stat,...(effect.formula?{formula:effect.formula}:{v:effect.value})}]:
       effect.op==='rd'&&!effect.type?[{t:'rd',v:effect.value}]:[];
     const defenses=effects.length?[]:[mechanicalDefense(effect)];
     trackResources(a,'Ativação · '+effect.name,()=>{

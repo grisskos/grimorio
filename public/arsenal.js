@@ -179,7 +179,7 @@ document.addEventListener('change',event=>{
     const theme=input.form.querySelector('[data-gear-theme]'),editor=input.form.querySelector('[data-gear-mod-editor]');
     const themed=gearCanTheme({type:input.form.dataset.type,grade:input.value});
     if(theme)theme.hidden=!themed;
-    if(editor)editor.hidden=!themed&&!editor.querySelector('[data-gear-mod]');
+    if(editor)editor.hidden=input.form.dataset.type!=='armadura'&&!themed&&!editor.querySelector('[data-gear-mod]');
   }
 });
 document.addEventListener('toggle',event=>{

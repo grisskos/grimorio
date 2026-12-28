@@ -75,7 +75,8 @@ const deathReason=value=>value==='damage'||value==='failures';
 const deathCount=value=>Number.isInteger(value)&&value>=0&&value<=3;
 const deathSaves=value=>fields({lastTurn:encounterRound,dead:deathReason})(value)&&
   deathCount(value.successes)&&deathCount(value.failures)&&((value.failures===3)===(value.dead==='failures'));
-const effect = fields({t:string, k:string, v:value => string(value) || number(value)});
+const effectShape=fields({t:string,k:string,v:value=>string(value)||number(value)});
+const effect=e=>effectShape(e)&&(e.formula==null||e.v==null&&BuffFormula.valid(e.formula));
 const roundCount=value=>Number.isInteger(value)&&value>=1&&value<=99;
 const aptitudeRank=value=>Number.isInteger(value)&&value>=1&&value<=30;
 const aptitudeExtra=value=>value===0||aptitudeRank(value);
@@ -83,7 +84,7 @@ const aptitudeBuff=value=>isRecord(value)&&string(value.id)&&idPattern.test(valu
   ['primary','second','third'].includes(value.core)&&aptitudeRank(value.rank)&&aptitudeExtra(value.extra);
 const buffDefinition=fields({...entry, source:string, note:string, itemId:value=>string(value)&&idPattern.test(value), effects:list(effect),
   rounds:roundCount,roundsLeft:roundCount,aptitude:aptitudeBuff,damageType:validDamageRef,mechanical:validMechanicalBuff,defenses:validDefenses});
-const aptitudeTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','initiative','attention','hit','damage','cd']);
+const aptitudeTargets=new Set(['skill','skills','save','saves','attr','defense','pvmax','pemax','rd','movement','initiative','attention','hit','damage','cd']);
 function aptitudeModifiers(value){
   if(!Array.isArray(value)||value.length>12)return false;
   const seen=new Set();
@@ -95,6 +96,8 @@ function aptitudeModifiers(value){
     const key=JSON.stringify([e.t,e.k||'']);
     if(seen.has(key))return false;
     seen.add(key);
+    if(e.formula!=null)return e.v==null&&BuffFormula.valid(e.formula);
+    if(e.t==='movement')return Number.isFinite(e.v)&&Math.abs(e.v)<10000;
     return Number.isInteger(e.v)&&Math.abs(e.v)<=(e.t==='damage'?100000:9999)||
       e.t==='damage'&&string(e.v)&&e.v.length<=40&&/^[\d\sd+\-]+$/i.test(e.v)&&/\d/.test(e.v);
   });
@@ -209,6 +212,8 @@ const sheetFields = fields({
   soulMaxBonus:value=>Number.isSafeInteger(value)&&value>=0&&value<=100000,
   pvAdjust:number, peAdjust:number, defenseAdjust:number, soulAdjust:number,
   multi:list(fields({cls:string, level:number})), customOrigin:fields({name:string, description:string, traits:list(fields({...entry, level:number}))}),
+  secondUniform:value=>isRecord(value)&&textUpTo(100)(value.id)&&textUpTo(180)(value.ability)&&
+    ['ca','rd','enchant','skills','mods','defenses'].every(k=>typeof value[k]==='boolean'),
   gear:gear=>validGear(gear)&&uniqueArtifactIds(gear),
   spells:list(spell), techniques:list(fields({...entry,...bookArt,basics:string, attr:string, themeColor, spells:list(spell),
     maximumSpell:value=>activeSpell(value)&&fields({...bookArt,themeColor})(value)})),

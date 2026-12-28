@@ -1,3 +1,4 @@
+import '../public/buff-formulas.js';
 const textLimits={subcategory:90,activation:180,duration:180,conditions:1600,limits:1000,consequences:2000,supernatural:6000};
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,max)=>typeof value==='string'&&value.length<=max;
@@ -30,11 +31,12 @@ export function validGearMods(modifiers){
   if(!Array.isArray(modifiers)||modifiers.length>20)return false;
   const seen=new Set();
   return modifiers.every(e=>{
-    if(!record(e)||!gearTargets.has(e.t)||!gearModes.has(e.when)||Object.keys(e).some(key=>!['t','k','v','when'].includes(key)))return false;
+    if(!record(e)||!gearTargets.has(e.t)||!gearModes.has(e.when)||Object.keys(e).some(key=>!['t','k','v','when','formula'].includes(key)))return false;
     const keyed=['skill','save','attr'].includes(e.t),key=e.t+'|'+(e.k||'');
     if(seen.has(key)||keyed&&(!text(e.k,100)||!e.k.trim())||!keyed&&e.k!=null)return false;
     if(e.t==='attr'&&!['FOR','DES','CON','INT','SAB','PRE'].includes(e.k))return false;
     seen.add(key);
+    if(e.formula!=null)return e.v==null&&BuffFormula.valid(e.formula);
     if(e.t==='damage'&&typeof e.v==='string')return e.v.length<=40&&/^[\d\s+d-]+$/i.test(e.v)&&/\d/.test(e.v);
     return Number.isFinite(e.v)&&Math.abs(e.v)<10000&&(e.t==='movement'||Number.isInteger(e.v))&&e.v!==0;
   });
