@@ -54,7 +54,8 @@ export async function tableRolls(bucket,prefix,master,table,sheet,input,announce
   const key='mestre/rolagens/'+table+'.json';
   for(let attempt=0;attempt<5;attempt++){
     const row=await bucket.get(key),history=row?await row.json():[];
-    const output=(entries,revision)=>[{rolls:entries.map(({source,...result})=>result),revision}];
+    const output=(entries,revision)=>[{rolls:entries.map(({source,...result})=>
+      master?{...result,byMaster:source===prefix}:result),revision}];
     if(!roll||history.some(entry=>entry.id===roll.id&&entry.source===source))
       return output(history,row?.etag??null);
     const at=Math.max(Date.now(),(history[0]?.at??0)+1);

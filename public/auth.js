@@ -1,12 +1,12 @@
 let authClient;
 const pendingReads=new Map();
-async function initAuth(){
+async function initAuth({rollsOnly=false}={}){
   try{
     const response=await fetch('/api/config');
     if(!response.ok)throw Error();
     const config=await response.json();
     authClient=window.supabase.createClient(config.url,config.key);
-    const flags={combat:config.combatRealtime===true,sheets:config.sheetRealtime===true};
+    const flags={combat:config.combatRealtime===true,sheets:!rollsOnly&&config.sheetRealtime===true};
     globalThis.combatLive?.enable(flags.combat||flags.sheets?authClient:null,flags);
     authClient.auth.onAuthStateChange((event,session)=>{
       if(authenticated&&(!session||session.user.id!==account)){

@@ -5,8 +5,10 @@ import {controls,readParams,wireParams} from './parametros.mjs';
 import {calculate} from './motor.mjs';
 import {extraFields,skillList,sheet} from './ficha.mjs';
 import {collectionEditor,catalogDialog} from './galeria.mjs';
-import {fresh,inPhase,battleTools,actionsHtml,runCombat} from './combate.mjs';
+import {fresh,inPhase,actionsHtml,runCombat} from './combate.mjs';
 import {instanceUrl,instanceList,roster,sendInitiative,chooseDeployment} from './encontros.mjs';
+import {drawPanel,stopPanel,panelPrefs,combatFields,shareRoll} from './painel.mjs';
+let prefs,panel;
 let session=null,catalog,readExtra,instance=null,encounterTable='',instances=[];
 async function refs(){
  if(book)return;
@@ -16,6 +18,7 @@ async function refs(){
 async function encounter(table){
  if(!table)throw Error('Crie uma campanha no Escudo para abrir um encontro.');
  const rows=await instanceList(table);
+ if(session){stopPanel(root);prefs=panel=null}
  encounterTable=table;instances=rows;session=instance=editing=null;
  root.innerHTML='<div class="spread"><h1>Encontro</h1><div class="row">'+btn('back','Biblioteca')+btn('roster','Atualizar')+'</div></div>'+
  '<div class="row">'+field('roster','Campanha',table,tableNames(),'id="roster"')+btn('balance','Avaliar encontro')+'</div><div id="estimate"></div><article>'+roster(rows)+'</article>';
@@ -23,11 +26,13 @@ async function encounter(table){
 }
 async function openInstance(table,key){
  await refs();
- const r=await request(instanceUrl(table,key));
+ const [r,rows]=await Promise.all([request(instanceUrl(table,key)),table===encounterTable&&instances.length?instances:instanceList(table)]);
+ instances=rows;
+ $('#rollcard').hidden=true;
  instance=r;encounterTable=table;
  const {entry}=r;
  editing={entity:{...entry.entity,table,name:entry.name}};
- session=entry.state;
+ session=entry.state;prefs=panelPrefs(entry.source||entry.id);
  battle();
 }
 let book;
@@ -144,14 +149,19 @@ function read(record){
  root.innerHTML='<div class="spread">'+btn('back','← Biblioteca')+'<div class="row">'+btn('edit','Editar',e.id)+btn('copy','Criar cópia',e.id)+btn('export','Exportar JSON')+btn('archive',e.archive?'Restaurar':'Arquivar',e.id)+btn('delete','Excluir',e.id)+'</div></div>'+
  '<article class="sheet"><div class="hero">'+img(e.portrait)+'<div><small>'+esc(title(e))+'</small><h1>'+esc(e.name)+'</h1><p>'+esc([e.origin,e.subtype,posturas[e.stance],tableNames()[e.table],e.folder,e.tags].filter(Boolean).join(' · '))+'</p><p class="prose">'+esc(e.summary)+'</p>'+(e.token?img(e.token,'mini'):'')+'</div></div><div id="stats"></div>'+
  Object.entries(narrativa).filter(([k])=>e[k]).map(([k,v])=>'<h3>'+v+'</h3><p class="prose">'+esc(e[k])+'</p>').join('')+'</article>';
- if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+'<div class="row">'+btn('battle','Combate de teste',e.id)+btn('deploy','Adicionar ao encontro',e.id,'primary')+'</div>'+'</div>'+sheet(e,book,null,actionsHtml(e,null,calculate(e,book).final,catalog));
+ if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+'<div class="row">'+btn('battle','Combate de teste',e.id)+btn('deploy','Adicionar ao encontro',e.id,'primary')+'</div>'+'</div>'+sheet(e,book,actionsHtml(e,calculate(e,book).final,catalog));
  observe();
 }
-function battle(){
- const e=inPhase(editing.entity,session?.phase??editing.entity.savedState?.phase),v=calculate(e,book).final;
- session??=structuredClone(e.savedState||fresh(e,v));
- const tools=battleTools(e,session,v,tables.find(t=>t.id===e.table))+actionsHtml(e,session,v,catalog);
- root.innerHTML='<div class="spread"><div><small>'+esc(instance?'ENCONTRO · '+tableNames()[encounterTable]+' · '+(instance.entry.visible?'Visível':'Oculto')+(instance.entry.tokenName?' · '+instance.entry.tokenName:''):'SIMULAÇÃO LOCAL · O modelo permanece intacto')+'</small><h1>'+esc(e.name)+'</h1></div>'+(e.portrait?img(e.portrait,'mini'):'')+(instance?btn('persist','Guardar estado como cópia')+btn('leave','Voltar ao encontro'):btn('leave','Voltar à ficha'))+'</div><article class="sheet">'+sheet(e,book,session,tools)+'</article>';
+function battle(keep=false,action=''){
+ const e=inPhase(editing.entity,session?.phase??editing.entity.savedState?.phase),calc=calculate(e,book);
+ session??=structuredClone(e.savedState||fresh(e,calc.final));
+ if(!keep&&!instance)prefs=panelPrefs(e.id);
+ const table=tables.find(t=>t.id===(e.table||prefs.table));
+ panel={e,calc,s:session,table,rules:e.table?table:null,prefs,tables,instances,instance,catalog,book};
+ paintPanel(keep,action);
+}
+function paintPanel(keep,action){
+ drawPanel(root,panel,(...args)=>run(()=>click(...args)),keep,action);
  observe();
 }
 function run(fn){
@@ -159,7 +169,7 @@ function run(fn){
  busy=true;root.setAttribute('aria-busy','true');
  Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>{busy=false;root.removeAttribute('aria-busy')});
 }
-async function click(action,key){
+async function click(action,key,options={}){
  if(action==='index'||action==='reference'){
   await refs();
   if(action==='index')return catalogDialog(catalog);
@@ -194,22 +204,50 @@ async function click(action,key){
   }return;
  }
  if(action==='battle')return battle();
- if(action==='leave'){if(instance)return encounter(encounterTable);session=null;return read(editing)}
+ if(action==='leave'){if(instance)return encounter(encounterTable);stopPanel(root);session=prefs=panel=null;return read(editing)}
  if(session||action==='roll'){
   const base=editing.entity;
+  if(action==='jump'){
+   const target=root.querySelector('.battle-'+key);
+   target.scrollIntoView({block:'start'});
+   target.focus({preventScroll:true});return;
+  }
+  if(action==='switchEnemy')return openInstance(encounterTable,key);
+  if(action==='shareRoll')return shareRoll(panel,key);
+  if(['star','source','moveTab','watchTable'].includes(action)){
+   if(action==='star')prefs.toggle(key);
+   if(action==='moveTab')prefs.tab=key;
+   if(action==='source')prefs.source=key;
+   if(action==='watchTable'){prefs.table=key;panel.table=tables.find(t=>t.id===key)}
+   paintPanel(true,action);return;
+  }
+  const fields={...combatFields(root),...options};
+  if(action==='step'){
+   const amount=root.querySelector('[name=amount]');
+   amount.value=Math.max(0,Number(amount.value)+Number(key));
+   amount.dispatchEvent(new Event('input',{bubbles:true}));return;
+  }
   const s=structuredClone(session||base.savedState||fresh(base,calculate(base,book).final));
-  const fields=Object.fromEntries([...root.querySelectorAll('input[name],select[name]')].map(f=>[f.name,f.value]));
+  if(action==='adjust'){
+   const n=prompt('Quantidade de ações restantes',s.left[key]);
+   if(n===null)return;
+   fields.amount=n;
+  }
+  if(action==='clearConditions')fields.conditions='';
+  const previous=s.history[0];
   runCombat(action,key,s,base,book,tables.find(t=>t.id===base.table),catalog,fields);
   if(instance&&JSON.stringify(s)!==JSON.stringify(session)){
    const v=calculate(inPhase(base,s.phase),book).final;
    const updated=await request(instanceUrl(encounterTable,instance.entry.id),{revision:instance.revision,state:s,max:v.pv,ca:v.ca,estimate:v});
    instance.revision=updated.revision;
   }
-  const expanded=[...root.querySelectorAll('details')].map(d=>d.open);
-  session=s;battle();
-  root.querySelectorAll('details').forEach((d,i)=>{if(expanded[i])d.open=true});
-  if(action!=='conditions'&&$('#conditions')&&fields.conditions!=null)$('#conditions').value=fields.conditions;
-  if($('#amount')&&fields.amount)$('#amount').value=fields.amount;
+  const keep=!!session;
+  session=s;battle(keep,action);
+  const latest=s.history[0];
+  if(latest&&latest!==previous&&(latest.face||latest.poolRoll)){
+   showRoll({name:latest.actor},latest);
+   $('.battle-feed .roll-history-list').scrollTop=0;
+  }
   return;
  }
  if(['new','edit','copy','read'].includes(action))await refs();

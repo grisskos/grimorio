@@ -1,3 +1,12 @@
+const rollShapes={
+ 4:['M60 8 112 104H8Z','M60 8V72M8 104 60 72l52 32',[60,97,17]],
+ 6:['M24 14H96Q106 14 106 24V96Q106 106 96 106H24Q14 106 14 96V24Q14 14 24 14Z','M30 30H90V90H30ZM16 16 30 30M104 16 90 30M104 104 90 90M16 104 30 90',[60,68,24]],
+ 8:['M60 6 110 60 60 114 10 60Z','M60 6 88 72H32ZM32 72 10 60M88 72 110 60M32 72 60 114 88 72',[60,60,19]],
+ 10:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,19]],
+ 12:['M60 8 111.4 45.3 91.7 105.7H28.3L8.6 45.3Z','M60 32 88.5 52.7 77.6 86.3H42.4L31.5 52.7ZM60 8V32M111.4 45.3 88.5 52.7M91.7 105.7 77.6 86.3M28.3 105.7 42.4 86.3M8.6 45.3 31.5 52.7',[60,67,19]],
+ 20:['M60 5 107 31 113 83 62 113 9 85 13 34Z','M60 5 36 39 13 34m23 5 49-1L60 5m25 33 22-7M36 39 9 85l21-4 32 32 29-33 22 3-28-45M30 81l6-42 49-1 6 42-61 1ZM36 39l25 49 24-50M30 81l31 7 30-8m-30 8 1 25',[60,64,19]],
+ 100:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,15]]
+};
 /* O detalhamento interpreta o registro já calculado. O total exibido vem da rolagem salva. */
 const diceLog=/(?<![\p{L}\d])([+−-])?\s*(\d*)d(\d+)(?: com (vantagem|desvantagem))?\s*\[([^\]]*)\](?:\s*\+\s*explosão\s*\[([^\]]*)\])?/giu;
 const activationLog=/^Kokusen:\s*d(10|12)\s*\[(\d+)\]\s*<\s*(\d+)$/i;
@@ -13,6 +22,8 @@ function rollTone(h){
   if(h.critFrom&&face>=h.critFrom)return 'critrange';
   return '';
 }
+// A sequência oficial de Raio Negro já veio resolvida pelo motor de inimigos.
+const displayTone=h=>h.kokusen===true&&h.kokusenCue&&h.actor?'kokusen':rollTone(h);
 const rollToneText={crit:'Acerto crítico',fumble:'Falha crítica',critrange:'Margem de crítico',kokusen:'KOKUSEN'};
 const rollStyle=tone=>tone==='critrange'?'crit':tone;
 function identifyRoll(result){
@@ -127,10 +138,11 @@ const rollLightning='<svg class="roll-lightning" viewBox="0 0 148 122" aria-hidd
 function rollFace(h,details,tone){
   const activation=details.dice.find(group=>group.kokusen);
   if(tone==='kokusen'&&activation)return {sides:activation.sides,face:activation.faces[0].value};
+  if(h.poolRoll&&details.dice.length){const first=details.dice[0];return {sides:first.sides,face:first.faces[0]?.value}}
   return {sides:rollSides(h),face:faceValue(h)};
 }
 function rollDie(sides,face,style,large=false){
-  const [outer,inner,[x,y,fs]]=dieShapes[sides]||dieShapes[20];
+  const [outer,inner,[x,y,fs]]=rollShapes[sides]||rollShapes[20];
   const textY=sides===4?86:y,textSize=sides===4?(large?22:26):Math.max(fs,large?24:31);
   const gradient=style==='kokusen'?'storm':style==='crit'?'gold':'';
   // Prefixado e único por SVG, inclusive quando a mesma rolagem aparece em dois históricos.
@@ -194,7 +206,7 @@ function rollTotalSize(total){
   return length>=11?' roll-total-extended':length>=7?' roll-total-long':'';
 }
 function rollCardHtml(roll,key,actor){
-  const tone=rollTone(roll)||(roll.kokusen===true?'kokusen':''),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
+  const tone=displayTone(roll)||(roll.kokusen===true?'kokusen':''),details=rollBreakdown(roll),{sides,face}=rollFace(roll,details,tone);
   const style=rollStyle(tone);
   const meta=rollMeta(roll,actor),brief=compactRollText(details)||(String(roll.expr??'').trim()?'Ver registro':'');
   const name=String(roll.name||''),action=/^(Acerto|Dano|Cura|Iniciativa)\b/i.exec(name)?.[1];
@@ -279,7 +291,7 @@ function paintRollHistory(host,rolls,actor,emptyHtml){
 let rollDismissTimer;
 const animatedKokusen=new Set();
 function showRoll(a,h){
-  const card=$('#rollcard'),tone=rollTone(h),details=rollBreakdown(h),{sides,face}=rollFace(h,details,tone);
+  const card=$('#rollcard'),tone=displayTone(h),details=rollBreakdown(h),{sides,face}=rollFace(h,details,tone);
   const style=rollStyle(tone);
   const activation=h.kokusenCue?.id||h.rollId;
   const repeat=tone==='kokusen'&&activation&&animatedKokusen.has(activation);

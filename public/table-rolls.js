@@ -15,6 +15,7 @@ globalThis.tableRollFeed=(()=>{
   };
   const same=(a,b)=>a&&b&&a.account===b.account&&a.url===b.url;
   function paint(){
+    if(view?.render){view.render(view.rolls,view.error);return}
     const el=$('#table-rolls');
     if(!el)return;
     const rollsPanel=el.closest?.('.rolls-panel');
@@ -81,12 +82,15 @@ globalThis.tableRollFeed=(()=>{
   }
   function track(a){
     const next=$('#table-rolls')?context(a):null;
+    select(next);
+  }
+  function select(next){
     if(!view&&!next){paint();return}
     if(!same(view,next)){
       view=next?{...next,open:next.master}:null;
       schedule(next?.master?0:undefined);
       globalThis.combatLive?.sync();
-    }else view.name=next.name;
+    }else {view.name=next.name;view.render=next.render}
     paint();
   }
   async function send(target,result){
@@ -130,6 +134,16 @@ globalThis.tableRollFeed=(()=>{
     }
   });
   return {slot,track,
+    watchMaster(table,render){
+      const next=authenticated&&gmView&&permitted&&table&&render?
+        {account,master:true,table:table.id,name:table.name,url:'/api/master/rolls?'+new URLSearchParams({table:table.id}),render}:null;
+      select(next);
+      if(!next&&render)render([],false);
+    },
+    shareMaster(tableId,result){
+      return authenticated&&gmView&&permitted&&view?.render&&view.table===tableId?
+        send(view,result):Promise.resolve(false);
+    },
     latestDamage(table){return view?.table===table?view.rolls?.find(roll=>roll.damage&&roll.total>0&&roll.total<=99999):null},
     player(a,result){if(!gmView&&!gmEdit){const target=context(a);if(target)void send(target,result)}},
     master(result){const target=gmView&&context();return target?send(target,result):Promise.resolve(false)}

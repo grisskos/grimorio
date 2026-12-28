@@ -26,6 +26,8 @@ function metadata(entity){
 export function validState(s){
  const finite=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER;
  return object(s)&&str(s.conditions,4000)&&Number.isSafeInteger(s.round)&&s.round>0&&
+ (s.effects===undefined||Array.isArray(s.effects)&&s.effects.every(x=>object(x)&&id(x.id)&&str(x.name,100)&&
+ str(x.text,4000)&&Number.isSafeInteger(x.count)&&x.count>0&&Number.isSafeInteger(x.until)&&x.until>=0))&&
  ['pv','pe','temp','soul','streak','streakUntil','partial','total','loss'].every(k=>s[k]==null||finite(s[k]))&&
  ['left','spent','ready'].every(k=>object(s[k])&&Object.entries(s[k]).every(([k,v])=>id(k)&&!Object.hasOwn(Object.prototype,k)&&finite(v)))&&
  (s.phase===''||id(s.phase))&&Array.isArray(s.history)&&s.history.length<=15&&s.history.every(h=>

@@ -1,0 +1,158 @@
+/* Combate do mestre. A ficha editorial e o editor conservam sua largura. */
+#livro:has(.battle-grid){width:100%;max-width:1680px;padding:8px clamp(12px,2vw,32px) 52px;--edge:#a32634;--mana:#315a87;--spirit:#8260a2;--ochre:#86601d}
+html[data-theme=dark] #livro:has(.battle-grid){--edge:#ed828b;--mana:#91aee0;--spirit:#ba9ce2;--ochre:#dfbb74}
+#livro .battle-head{display:grid;grid-template-columns:108px minmax(0,1fr) minmax(240px,auto);align-items:center;gap:22px;padding-bottom:16px;border-bottom:2px solid var(--edge);margin-bottom:16px}
+#livro .battle-picture{aspect-ratio:1;object-position:center 20%;border-radius:6px;box-shadow:0 0 0 1px var(--line)}
+.battle-picture svg{width:36px;height:36px}
+#livro .battle-head h1{font:italic 400 clamp(30px,3vw,49px)/1.15 var(--rules);letter-spacing:-.05em;margin:5px 0 8px}
+.kicker{font:700 14px var(--display);text-transform:uppercase;letter-spacing:.12em;color:var(--edge)}
+.battle-head .context,.move-meta,.def-summary,.distances,.subtle{font-size:13px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere}
+.battle-head .context,.battle-grid h2,.battle-track-top,.formula-short,.battle-track strong{display:flex;align-items:center;gap:7px}
+.battle-nav{display:grid;justify-items:end;gap:7px;max-width:350px}
+.battle-nav strong{font:700 21px var(--display);margin-right:6px}
+#livro .battle-nav label{display:flex;align-items:center;width:100%}
+#livro .battle-nav select{max-width:215px;padding:6px}
+#livro .battle-nav .btn:not(.primary){min-height:30px;border:0;background:transparent;padding:4px;font-size:13px}
+.battle-grid{display:grid;grid-template-columns:minmax(245px,22fr) minmax(0,48fr) minmax(330px,30fr);gap:16px;align-items:start}
+.battle-grid :is(div,section,aside,details){min-width:0}
+.battle-grid .plate{background:var(--paper);border-radius:var(--r-panel);padding:16px;border:1px solid var(--line-2)}
+#livro .battle-grid h2{font:700 21px var(--display);margin:0 0 12px}
+.battle-grid h2 .ico{color:var(--edge);width:18px}
+#livro .battle-grid .btn{display:inline-flex;justify-content:center;align-items:center;gap:5px;font:600 13px var(--session-ui);padding:7px 10px;border-radius:5px}
+#livro .battle-grid .ico{flex:none}
+#livro .battle-grid .subtle{margin:10px 0}
+#livro .battle-grid .battle-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:18px}
+#livro .battle-values>:is(div,.btn){display:grid;text-align:left;justify-content:stretch;gap:3px;border:0;padding:8px 6px;border-radius:4px;background:var(--paper-2)}
+.battle-values span{font:600 13px var(--display);color:var(--ink-2);display:flex;align-items:center;gap:3px}
+.battle-values span .ico{width:14px;color:var(--edge)}
+.battle-values b{font:700 25px/1.08 var(--display);overflow-wrap:anywhere}
+.battle-values .btn b{color:var(--edge)}
+#livro .battle-values .btn:hover,#livro .battle-stats .test-btn:hover{background:var(--blood-l)}
+#livro .battle-stats .test-btn,.battle-stats .pair{width:100%;justify-content:space-between;border:0;border-bottom:1px solid var(--line-2);border-radius:0;padding:5px 2px;text-align:left;display:flex;align-items:center;font-size:13px}
+.test-btn b{font:700 18px var(--display);display:flex;gap:5px;align-items:center}
+.test-btn .ico{width:15px;color:var(--ochre)}
+#livro .battle-stats .test-btn:last-child{border-bottom:0}
+#livro .battle-grid details:not(.roll-entry){margin:7px 0 0;padding:9px 0 2px}
+#livro .battle-grid details:not(.roll-entry)>summary{font-size:16px;gap:8px;padding:0;border:0;min-height:28px}
+#livro .battle-grid summary:before{width:23px;height:23px}
+.protection{display:flex;align-items:baseline;gap:6px;font-size:13px;margin-top:9px}
+.def-summary{margin:4px 0 8px}
+#livro .battle-stats .prose{font-size:14px}
+#livro .battle-center{padding:0 18px 12px}
+#livro .phase{margin-top:12px;font:600 16px var(--display)}
+.economy,.segments{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.economy{padding:12px 0;border-bottom:1px solid var(--line-2)}
+#livro .economy button,#livro .tokens .btn{border:0;background:var(--paper-2);font:500 12px var(--session-ui);padding:6px 8px;min-height:30px}
+.economy b{font:700 16px var(--display);margin-left:4px}
+.tokens{margin-top:10px}
+#livro .tokens .btn{background:var(--soul-l);color:var(--soul)}
+.segments{border-bottom:1px solid var(--line);padding-top:6px;gap:0}
+#livro .segments button{background:none;border:0;border-radius:0;border-bottom:3px solid transparent;padding:10px 9px;color:var(--ink-2);font:600 16px var(--display);flex:auto}
+#livro .segments button[aria-pressed=true],#livro .segments button:hover{color:var(--edge);border-color:currentColor}
+.move{padding:16px 0;border-bottom:1px solid var(--line-2);overflow-wrap:anywhere}
+.move:last-child{border:0;padding-bottom:4px}
+#livro .battle-grid .move details,#livro .battle-grid .effect details{border:none;margin:0;padding:0}
+#livro .battle-grid .move details>summary,.move>b{font:700 21px/1.25 var(--display)}
+#livro .move .prose{font-size:15px;line-height:1.65}
+#livro .move .pin{float:right;border:0;background:none;width:34px;height:34px;display:grid;place-items:center;color:var(--muted);margin:-3px 0 0 6px}
+#livro .move .pin:is(:hover,[aria-pressed=true]){color:var(--ochre)}
+.pin[aria-pressed=true] svg{fill:currentColor}
+.move-meta{margin:4px 0}
+.formula-short{display:inline-flex;font:700 18px var(--display);margin-right:12px}
+.formula-short .ico{color:var(--edge)}
+.move .row{margin-top:10px}
+#livro .move .critical{color:var(--ochre);border-color:color-mix(in srgb,currentColor 45%,transparent)}
+#livro .special,.effect{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-2);align-items:end}
+.effect{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.battle-stack{display:flex;flex-direction:column;gap:10px;position:sticky;top:10px;max-height:calc(100dvh - 20px)}
+.battle-rail{display:grid;gap:12px;overflow:auto;scrollbar-width:thin;grid-template-columns:minmax(0,1fr)}
+#livro .battle-res h2{margin-bottom:6px}
+#livro .qty{display:flex;gap:6px;flex-wrap:wrap;align-items:end;padding:4px 0 10px}
+#livro .qty label{flex:1 1 75px;font-size:12px}
+#livro .qty input{padding:6px;font-weight:700}
+.qty>div{display:flex;gap:3px;flex:1 1 206px}
+#livro .qty .btn{padding:4px 3px;flex:auto;white-space:nowrap;min-width:25px;font-size:12px;min-height:32px;background:var(--paper-2)}
+.battle-track{--tone:var(--edge);border-top:1px solid var(--line-2);padding:8px 0}
+.battle-track:last-child{padding-bottom:0}
+.battle-track.pe{--tone:var(--mana)}
+.battle-track.temp{--tone:var(--ochre)}
+.battle-track.soul{--tone:var(--spirit)}
+.battle-track-top{font-size:13px;flex-wrap:wrap;gap:4px}
+.battle-track-top b{margin-right:auto}
+.battle-track-top .ico,.battle-track strong{color:var(--tone)}
+.battle-track strong{font-size:12px}
+.battle-track-top span{font:600 16px var(--display);color:var(--ink-2)}
+#livro .battle-track input[type=number][data-value]{background:none;appearance:textfield;max-width:7ch;border:1px solid transparent;text-align:right;font:700 24px/1 var(--display);padding:0 2px}
+.battle-track input[data-value]::-webkit-inner-spin-button{appearance:none}
+#livro .battle-track input[data-value]:hover{border-color:var(--line)}
+#livro .battle-track input[type=range]{display:block;height:22px;margin:0;padding:0;cursor:pointer;accent-color:var(--tone);border:0;background:none}
+#livro .battle-track .row{gap:6px;margin-top:3px}
+#livro .battle-track .row .btn{flex:1;min-height:30px;padding:4px 6px}
+#livro .battle-track .row .btn:hover,#livro .qty .btn:hover{color:var(--ink);border-color:var(--tone,var(--line));background:var(--paper-2)}
+.preview{display:block;margin-bottom:10px;font-size:14px}
+#livro .battle-feed h2{margin-bottom:5px}
+#livro .battle-feed .segments button{font-size:15px;padding:8px 5px}
+#livro .battle-feed .roll-history-list{margin-top:10px;max-height:385px;overflow:auto;scrollbar-width:thin}
+#livro .battle-feed details{margin:0;padding:0}
+#livro .battle-feed summary{display:grid;gap:7px}
+#livro .battle-feed summary:before{display:none}
+#livro .battle-feed small:not(.roll-entry-label){color:var(--ink-2);font:500 12px/1.3 var(--session-ui);letter-spacing:0}
+#livro .battle-feed .roll-entry-label{color:var(--roll-accent);font:700 11px var(--session-ui)}
+#livro .battle-feed .roll-kokusen small:not(.roll-entry-label){color:#eee}
+.share-roll .btn{margin-top:8px}
+body[data-page=maldicoes] #rollcard{pointer-events:none;max-height:40dvh;padding:12px 16px}
+body[data-page=maldicoes] #rollcard button{pointer-events:auto}
+body[data-page=maldicoes] #rollcard :is(.formula,h3){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:1110px){
+ .battle-grid{grid-template-columns:minmax(0,1fr) minmax(315px,38%);gap:12px}
+ .battle-center{grid-row:1;grid-column:1}
+ .battle-stats{grid-row:2;grid-column:1}
+ .battle-stack{grid-row:1/3;grid-column:2}
+ #livro .battle-grid .battle-values{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:800px){
+ #livro .battle-head{grid-template-columns:76px minmax(0,1fr);gap:12px}
+ .battle-nav{grid-column:1/-1;max-width:none;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}
+ #livro .battle-nav label{width:auto}
+ .battle-grid{display:flex;flex-direction:column;align-items:stretch}
+ .battle-stack,.battle-rail{display:contents}
+ .battle-res{order:1}.battle-center{order:2}.battle-feed{order:3}.battle-stats{order:4}
+ #livro .battle-grid .plate{padding:12px}
+ #livro .battle-grid .segments button{padding:8px 6px}
+ #livro .battle-grid .btn{min-height:36px}
+ #livro .battle-grid .battle-track input[type=range]{height:28px}
+ #livro .battle-grid .battle-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-page=maldicoes] #rollcard{max-height:none}
+}
+
+#livro .battle-grid details:not(.roll-entry)>summary:hover{color:var(--edge)}
+#livro .battle-grid .battle-track details{padding:0;margin-top:5px;border:0}
+#livro .battle-grid .battle-track summary{font:600 14px var(--display)}
+#livro .battle-grid .battle-feed summary{width:100%;padding:7px;border:none}
+#livro .battle-grid .skip{float:right;min-height:27px;border:0;background:none;padding:2px 4px;color:var(--ink-2)}
+#livro .battle-grid .skip:hover{color:var(--edge)}
+#livro .battle-grid .mobile-skip{display:none}
+@media(max-width:800px){
+ #livro .battle-grid .mobile-skip{display:flex;width:100%;margin-top:10px;border-style:dashed}
+}
+#livro .battle-grid .plate:focus-visible{outline-offset:-2px}
+#livro .battle-grid .tokens .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#livro .battle-feed .damage-label{font:600 12px var(--session-ui)}
+
+#livro #rollcard:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(82px,40%);align-items:center;column-gap:6px;padding:12px 34px 12px 14px}
+#livro #rollcard .rollface{grid-column:2;grid-row:1/5;gap:5px}
+#livro #rollcard .roll-emblem-large{width:48px;height:48px}
+#livro #rollcard .rollnum{font-size:36px}
+#livro #rollcard .rollnum.roll-total-long{font-size:20px}
+#livro #rollcard h3{font:700 18px/1.1 var(--display);margin:2px 0}
+#livro #rollcard :is(.rollwho,.rolltag,.formula){font-size:12px;text-align:left;grid-column:1;margin:1px 0}
+#livro #rollcard .rollwho{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#livro #rollcard .rolltag{padding:1px 5px;font-size:11px}
+#livro #rollcard .dismiss{right:2px;top:2px}
+@media(min-width:801px){
+ #livro #rollcard{position:relative;inset:auto;width:100%;box-shadow:none;flex:none}
+}
+@media(max-width:800px){
+ #livro #rollcard{position:fixed;inset:auto 8px 8px auto;width:min(365px,calc(100vw - 16px))}
+ #livro #rollcard .formula{-webkit-line-clamp:1}
+}

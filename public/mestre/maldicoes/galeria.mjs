@@ -33,7 +33,7 @@ export function rowFields(type,x,e,book,table){
  f('trigger','Explosão',['Nenhuma','Encadeada','Máxima'])+f('reroll','Rerrolar uma vez',{0:'Desativado',1:'Resultados 1',2:'Resultados 1 e 2'})+toggle('melee','Corpo a corpo')+f('conditions','Condições aplicadas')+f('requires','Pré-requisitos')+text)+
  '<p>Referência · '+esc(v.dados??'sem dados')+' · acerto '+esc(v.acerto??'—')+' · CD '+esc(v.cd??'—')+'. Ataque usa a linha cheia. TR individual usa um ND a menos, exceto Calamidade ND 5 (−4 fixo). Área usa metade. Escolha a expressão de dano conforme pp. 53–54.</p>';
  if(type==='defenses')return grid(common+phase+f('kind','Proteção',{rd:'RD',resist:'Resistência (%)',immune:'Imunidade',weak:'Vulnerabilidade (%)'})+n('value','Valor',0,'min="0"')+damage+toggle('general','Todos os tipos')+text);
- if(type==='features')return grid(common+phase+f('category','Categoria')+action+f('requires','Pré-requisitos')+text);
+ if(type==='features')return grid(common+phase+f('category','Categoria')+f('activation','Uso em combate',{auto:'Automático pelos custos e usos',active:'Ativa sem custo'})+action+f('requires','Pré-requisitos')+text);
  const choices={keep:'Manter',fill:'Restaurar',set:'Substituir'};
  return grid(common+f('trigger','Transição',{manual:'Manual',pct:'PV em % ou menos',pv:'PV ou menos',round:'A partir da rodada',action:'Após usar uma ação'})+
  n('threshold','Limiar')+f('after','Ação que ativa',{'':'Escolha',...Object.fromEntries(e.actions.map(a=>[a.id,a.name]))})+toggle('auto','Transição automática')+

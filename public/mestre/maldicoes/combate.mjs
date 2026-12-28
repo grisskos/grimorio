@@ -1,9 +1,9 @@
 import {stats,calculate} from './motor.mjs';
-import {btn,esc,section,grid,field,check} from './ui.mjs';
+import {esc,section} from './ui.mjs';
 import {record,resource,dice,startState} from './ficha.mjs';
-import {available,withOrigin,pools,damageTypes} from './galeria.mjs';
+import {available,withOrigin,pools} from './galeria.mjs';
 
-const names=['Falha crítica','Falha','Sucesso','Sucesso crítico'];
+export const names=['Falha crítica','Falha','Sucesso','Sucesso crítico'];
 export function inPhase(base,id){
  const p=base.phases?.find(x=>x.id===id&&!x.disabled);
  if(!p)return base;
@@ -120,20 +120,42 @@ function damage(x,s,v,e,critical){
  if(x.kind==='Cura'){
   spend(x,s,v,e);heal(s,v,e,Math.max(0,result.total));
  }
- record(s,x.name+(critical?' · crítico':'')+(x.damageType?' · '+x.damageType:''),result,{face:0,sides:0});
+ record(s,x.name+(critical?' · crítico':'')+(x.damageType?' · '+x.damageType:''),result,{face:0,sides:0,poolRoll:true});
  if(s.lastHit?.id===x.id)s.lastHit=null;
+}
+export function incomingDamage(e,s,v,table,form){
+  const amount=Number(form.amount||0);
+  if(!Number.isFinite(amount)||amount<0)throw Error('Informe uma quantidade positiva.');
+  const defs=(e.defenses||[]).filter(d=>available(d,s.phase)).map(d=>({...d,types:d.general?[]:[d.damageType]}));
+  if(Number(form.penetration)<0)throw Error('A penetração deve ser positiva.');
+  const general=Math.max(Math.min(v.rd||0,v.rdIrredutivel||0),(v.rd||0)-Number(form.penetration||0));
+  return damageResolution([{type:form.type,amount}],{general,defenses:defs,settings:table?.mechanics?.damage||{}});
 }
 export function runCombat(action,key,s,base,book,table,catalog,form){
  const e=inPhase(base,s.phase),v=calculate(e,book).final,cfg=e.settings||{};
+ const previous=s.history[0];
  const amount=Number(form.amount||0);
  if(!Number.isFinite(amount)||amount<0)throw Error('Informe uma quantidade positiva.');
  if(action==='turn'){
   s.round++;resetActions(s,v,e);
+  if(s.effects)s.effects=s.effects.filter(x=>!x.until||x.until>s.round);
   if(s.round>s.streakUntil)s.streak=0;
   if(cfg.guard)s.temp=Math.max(s.temp,v.guarda||0);
  }
  if(action==='phase')transition(base,s,key,book);
- if(action==='conditions')s.conditions=form.conditions;
+ if(action==='conditions'||action==='clearConditions')s.conditions=form.conditions;
+ if(action==='addEffect'){
+  const name=form.effectName.trim(),duration=Number(form.duration),count=Number(form.count);
+  if(!name||![count,duration].every(n=>Number.isSafeInteger(n)&&n>=0)||count<1)throw Error('Informe nome, contador positivo e duração em rodadas inteiras.');
+  (s.effects??=[]).push({id:crypto.randomUUID(),name,count,until:duration?s.round+duration:0,text:form.effectText.trim()});
+ }
+ if(action==='removeEffect')s.effects=(s.effects||[]).filter(x=>x.id!==key);
+ if(action==='setResource'){
+  const value=Number(form.target),max=key==='temp'?Number.MAX_SAFE_INTEGER:v[key];
+  if(!['pv','pe','temp','soul'].includes(key)||max==null||form.target===''||!Number.isFinite(value)||Math.abs(value)>Number.MAX_SAFE_INTEGER||value>max||key!=='pv'&&value<0)throw Error('Confira o valor e o máximo do recurso.');
+  if(s[key]===value)return;
+  s[key]=value;
+ }
  if(action==='soulDamage'){
   if(!v.soul)throw Error('Defina a Alma máxima antes de aplicar dano.');
   const raw=amount/3;
@@ -179,10 +201,7 @@ export function runCombat(action,key,s,base,book,table,catalog,form){
   record(s,key==='regen'?'Regeneração':'Energia Reversa',{total:value,parts:[cost+' PE · '+({life:'PV',internal:'Ferida interna',limb:'Membro'})[form.wound]]});
  }
  if(action==='incoming'){
-  const defs=(e.defenses||[]).filter(d=>available(d,s.phase)).map(d=>({...d,types:d.general?[]:[d.damageType]}));
-  if(Number(form.penetration)<0)throw Error('A penetração deve ser positiva.');
-  const general=Math.max(Math.min(v.rd||0,v.rdIrredutivel||0),(v.rd||0)-Number(form.penetration||0));
-  const result=damageResolution([{type:form.type,amount}],{general,defenses:defs,settings:table?.mechanics?.damage||{}});
+  const result=incomingDamage(e,s,v,table,form);
   resource(s,'pv',-result.total,v.pv);
   record(s,'Dano recebido',{total:result.total,parts:[form.type,amount+' bruto']});
  }
@@ -195,36 +214,21 @@ export function runCombat(action,key,s,base,book,table,catalog,form){
   else damage(x,s,v,e,action==='crit');
   if(action==='hit'||action==='use'||x.kind==='Cura')used=key;
  }
+ if(s.history[0]!==previous)s.history[0].actor=e.name;
  if(action!=='phase')advance(base,s,book,used);
 }
-export function battleTools(e,s,v,table){
- const cfg=e.settings||{},toggle=(enabled,html)=>enabled?html:'';
- const phase=e.phases?.find(p=>p.id===s.phase);
- return '<div class="row tests">'+(phase?'<b>'+esc(phase.name)+'</b>':'')+toggle(e.phases?.length,btn('phase','Base')+(e.phases||[]).filter(x=>!x.disabled).map(x=>btn('phase',esc(x.name),x.id,s.phase===x.id?'active':'')).join(''))+
- (s.pv!=null&&s.pv<=v.pv/2?'<b>Machucado</b>':'')+esc(soul(s,v,e)[0])+'</div>'+
- (phase?'<p class="prose">'+esc(phase.text)+'</p>':'')+
- toggle(cfg.economy,'<div class="row tests"><small>Definir com a quantidade</small>'+Object.entries(s.left).map(([k,v])=>btn('adjust',pools[k]+' · '+v,k)).join('')+'</div>')+
- '<div class="row tests">'+toggle(cfg.attackTemp,btn('guard','Proteção por ataque · '+(v.pvPorAtaque??'—')))+
- toggle(cfg.partial,field('degree','Resultado do TR','0',{'0':names[0],'1':names[1],'2':names[2]})+btn('partial','Melhorar TR · '+s.partial))+
- toggle(cfg.death,btn('dying',s.dying?'Encerrar estado':'Desafiar a morte'))+
- (s.dying?btn('fort','Fortitude · CD '+fortitudeCD(s))+'<b>−'+s.loss+' ações · cura pela metade'+(s.finish?' · pode ser finalizado com ação completa':'')+'</b>':'')+'</div>'+
- section('Aplicar dano com defesas',grid(field('type','Tipo de dano','',damageTypes(table))+field('penetration','Ignorar RD geral',0,'number','min="0"')+btn('incoming','Aplicar quantidade')))+
- toggle(v.soul,section('Aplicar dano à alma · p. 59',grid(field('roundSoul','Dividir quantidade por 3','',{'':'Sem arredondamento',down:'Para baixo',up:'Para cima'})+btn('soulDamage','Aplicar à alma'))))+
- toggle(cfg.regen||cfg.reverse,section('Recuperação',grid(field('wound','Objetivo','life',{life:'PV',limb:'Membro · 10 PE',internal:'Ferida interna · 8 PE'})+field('pool','Ação','comum',{comum:'Comum',rapida:'Rápida'})+toggle(cfg.regen,btn('restore','Regeneração · 4 PE','regen'))+toggle(cfg.reverse,btn('restore','Energia Reversa · 2 PE','reverse')))));
-}
-export function actionsHtml(e,s,v,catalog){
+export function actionsHtml(e,v,catalog){
  const groups=[['Ações',e.actions||[]],['Defesas especiais',e.defenses||[]],['Características e dotes',withOrigin(e,catalog)]];
  return groups.map(([label,list],i)=>{
-  const entries=list.filter(x=>s?available(x,s.phase):!x.disabled);
+  const entries=list.filter(x=>!x.disabled);
   if(!entries.length)return '';
   return '<h2>'+label+'</h2>'+entries.map(x=>{
-   const count=x.limit!==''&&x.limit!=null?x.limit-(s?.spent[x.id]||0):null;
+   const count=x.limit!==''&&x.limit!=null?x.limit:null;
    const phase=e.phases?.find(p=>p.id===x.phase);
-   const line=[x.category,x.page?'p. '+x.page:'',x.kind,phase?.name,pools[x.pool],x.cost?x.cost+' PE':'',x.cooldown?'recarga '+x.cooldown:'',s?.ready[x.id]>s?.round?'volta na rodada '+s.ready[x.id]:'',count!=null?count+' usos':'',x.general?'Geral':x.damageType,x.value,i===0?x.dice||v.dados:'',x.fixed?'fixo '+x.fixed:'',x.save,x.save?'CD '+(x.dc!==''?x.dc:v.cd):'',x.range?'alcance '+x.range:'',x.area?'área '+x.area:'',x.targets,x.conditions,x.optional?'opcional':''].filter(Boolean);
-   const ready=s&&i!==1;
+   const line=[x.category,x.page?'p. '+x.page:'',x.kind,phase?.name,pools[x.pool],x.cost?x.cost+' PE':'',x.cooldown?'recarga '+x.cooldown:'',count!=null?count+' usos':'',x.general?'Geral':x.damageType,x.value,i===0?x.dice||v.dados:'',x.fixed?'fixo '+x.fixed:'',x.save,x.save?'CD '+(x.dc!==''?x.dc:v.cd):'',x.range?'alcance '+x.range:'',x.area?'área '+x.area:'',x.targets,x.conditions,x.optional?'opcional':''].filter(Boolean);
+
    return '<div class="item"><div class="spread"><div><b>'+esc(x.name)+'</b><div>'+esc(line.join(' · '))+'</div></div>'+
-    (ready?'<div class="row">'+(i===0&&x.kind==='Ofensiva'?btn('hit','Acerto',x.id)+btn('damage','Dano',x.id)+btn('crit','Crítico',x.id):
-     i===0&&x.kind==='Cura'?btn('damage','Curar',x.id):btn('use','Usar',x.id)+(i===0&&x.dice?btn('damage','Rolar',x.id):''))+'</div>':'')+'</div>'+
+    '</div>'+
      (x.text||x.requires?section('Detalhes','<p class="prose">'+esc([x.requires,x.text].filter(Boolean).join('\n'))+'</p>'):'')+'</div>';
   }).join('');
  }).join('');

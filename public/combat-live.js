@@ -19,7 +19,7 @@ globalThis.combatLive=(()=>{
       if(combat)rolls?.changes(changes);
     },
     onReady(){
-      if(combat)requestEncounterRead(view());
+      if(combat&&view())requestEncounterRead(view());
       if(sheets)for(const recover of recoveries)recover();
       if(combat)rolls?.ready();
     }

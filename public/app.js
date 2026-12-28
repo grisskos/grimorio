@@ -90,15 +90,6 @@ function tabBody(a){
   if(tab==='Anotações')return notebookBody(a);
   return skillsPane(a);
 }
-const dieShapes={
- 4:['M60 8 112 104H8Z','M60 8V72M8 104 60 72l52 32',[60,97,17]],
- 6:['M24 14H96Q106 14 106 24V96Q106 106 96 106H24Q14 106 14 96V24Q14 14 24 14Z','M30 30H90V90H30ZM16 16 30 30M104 16 90 30M104 104 90 90M16 104 30 90',[60,68,24]],
- 8:['M60 6 110 60 60 114 10 60Z','M60 6 88 72H32ZM32 72 10 60M88 72 110 60M32 72 60 114 88 72',[60,60,19]],
- 10:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,19]],
- 12:['M60 8 111.4 45.3 91.7 105.7H28.3L8.6 45.3Z','M60 32 88.5 52.7 77.6 86.3H42.4L31.5 52.7ZM60 8V32M111.4 45.3 88.5 52.7M91.7 105.7 77.6 86.3M28.3 105.7 42.4 86.3M8.6 45.3 31.5 52.7',[60,67,19]],
- 20:['M60 5 107 31 113 83 62 113 9 85 13 34Z','M60 5 36 39 13 34m23 5 49-1L60 5m25 33 22-7M36 39 9 85l21-4 32 32 29-33 22 3-28-45M30 81l6-42 49-1 6 42-61 1ZM36 39l25 49 24-50M30 81l31 7 30-8m-30 8 1 25',[60,64,19]],
- 100:['M60 6 110 52 60 114 10 52Z','M60 6 40 64 60 76 80 64ZM40 64 10 52M80 64 110 52M60 76V114',[60,58,15]]
-};
 function dicePanel(a=c(),{beforeRoll='',rollButton='',embedded=false}={}){
   const s=a?soulState(a):{},note=s.penalty?esc(s.label)+': os testes aplicam −'+s.penalty+(s.disadvantage?' e desvantagem':'')+'.':'';
   const settings=(advMode==='normal'?'':advMode[0].toUpperCase()+advMode.slice(1)+' · ')+(modifier?'Modificador '+sign(modifier):'Opções de rolagem');
