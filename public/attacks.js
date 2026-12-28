@@ -81,7 +81,8 @@ function resolveOfferedExplosion(enabled){
   const {original,maxima,maximum}=pending;
   recordRoll(enabled?finishSpellExplosion(original,maxima,maximum):original);
 }
-dialog.addEventListener('close',()=>{if(!dialog.open)resolveOfferedExplosion(false)});
+const playerAttackUi=globalThis.document?.body?.dataset?.page!=='maldicoes';
+if(playerAttackUi)dialog.addEventListener('close',()=>{if(!dialog.open)resolveOfferedExplosion(false)});
 const baseTerm=term=>term.sides&&term.direction>0;
 function attackPools(cfg){
   if(cfg.baseDice!=null)return {base:readTerms(cfg.baseDice),mods:readTerms(cfg.damageMods),extra:readTerms(cfg.extraDice)};
@@ -379,7 +380,7 @@ function combatDamage(a,ref,critical,rollDamage){
   if(kokusen)pendingKokusen=null;
   return roll;
 }
-document.addEventListener('click',e=>{
+if(playerAttackUi)document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,v=b.dataset.v,a=c();
   if(act==='spell-explosion-apply'||act==='spell-explosion-skip'){resolveOfferedExplosion(act==='spell-explosion-apply');dialog.close();return}
   if(act==='appenddie'){const [key,sides]=v.split('|'),input=b.form.elements[key];try{input.value=addPoolDie(input.value,Number(sides));b.form.querySelector('.attackerror').textContent=''}catch(err){b.form.querySelector('.attackerror').textContent=err.message}input.focus();return}
@@ -419,13 +420,13 @@ document.addEventListener('click',e=>{
     })}catch(err){notify(err.message)}
   }
 });
-document.addEventListener('submit',e=>{
+if(playerAttackUi)document.addEventListener('submit',e=>{
   const f=e.target;if(f.id!=='attackform')return;e.preventDefault();const name=f.elements.name.value.trim();if(!name)return;
   try{const attack=formAttack(f,false),a=c();a.attacks??=[];const prev=a.attacks.find(x=>x.id===f.dataset.id);
     if(prev)Object.assign(prev,{name,attack});else a.attacks.push({id:uid(),name,attack});save();dialog.close();render()
   }catch(err){f.querySelector('.attackerror').textContent=err.message}
 });
-document.addEventListener('submit',e=>{
+if(playerAttackUi)document.addEventListener('submit',e=>{
   const f=e.target;if(f.id!=='healingform')return;e.preventDefault();
   const a=c(),data=Object.fromEntries(new FormData(f));
   const name=data.name?.trim();
@@ -441,7 +442,7 @@ document.addEventListener('submit',e=>{
     save();dialog.close();render();notify('Habilidade de cura salva');
   }catch(err){f.querySelector('.attackerror').textContent=err.message}
 });
-document.addEventListener('change',e=>{
+if(playerAttackUi)document.addEventListener('change',e=>{
   if(e.target.name==='temporary'&&e.target.form?.id==='healingform'){
     const f=e.target.form,overflow=f.querySelector('[data-heal-overflow]');
     f.querySelector('[data-temp-hint]').hidden=!e.target.checked;

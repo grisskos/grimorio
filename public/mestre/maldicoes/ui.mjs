@@ -17,7 +17,7 @@ export const grid=html=>'<div class="columns">'+html+'</div>';
 export const section=(title,html,open=false)=>'<details '+(open?'open':'')+'><summary>'+esc(title)+'</summary>'+html+'</details>';
 export const img=(hash,cls='')=>hash?'<img alt="" class="'+cls+'" data-photo="'+esc(hash)+'">':'<span class="blank '+cls+'">'+icon('scroll')+'</span>';
 let timer;
-export function notify(msg){clearTimeout(timer);$('#aviso').textContent=msg;$('#aviso').hidden=false;timer=setTimeout(()=>$('#aviso').hidden=true,5600)}
+export function notify(msg){clearTimeout(timer);$('#aviso').textContent=msg;$('#aviso').hidden=false;timer=setTimeout(()=>$('#aviso').hidden=true,msg.length>40?6000:1800)}
 export function modal(title,html){
  $('#titulo').textContent=title;$('#miolo').innerHTML=html;
  $('#fechar').onclick=()=>$('#folha').close();

@@ -2,6 +2,9 @@ import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,t
 
 import {indexTables} from './motor.mjs';
 import {controls,readParams,wireParams} from './parametros.mjs';
+import {calculate} from './motor.mjs';
+import {extraFields,skillList,sheet,resource,dice,startState,record as addRoll} from './ficha.mjs';
+let session=null;
 let book;
 const root=$('#livro'),id=()=>crypto.randomUUID();
 let tables=[],items=[],cursor='',page=0,view='cards',editing=null,dirty=false,busy=false;
@@ -19,6 +22,7 @@ export async function abrir(){
  library();
 }
 function library(){
+ session=null;
  editing=null;dirty=false;
  const select=(k,label,values)=>field(k,label,filters[k],{'':'Todos',...values});
  const by=(k,label)=>select(k,label,Object.fromEntries([...new Set(items.map(e=>e[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true})).map(v=>[v,v])));
@@ -76,6 +80,7 @@ function edit(record){
  section('Dossiê narrativo',grid(Object.entries(narrativa).map(([k,v],i)=>field(k,v,e[k],i<5?'text':'area')).join('')))+
  '<div id="parameters">'+controls(e)+'<div id="extras"></div></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
  wireParams(draft,book);
+ $('#extras').innerHTML=extraFields(e,book);
  $('#editor').oninput=()=>dirty=true;
  $('#editor').onsubmit=event=>{event.preventDefault();run(async()=>{
    const next=draft();
@@ -93,6 +98,7 @@ function draft(){
  for(const [k,v] of new FormData(form))if(typeof v==='string'&&!k.startsWith('remove')&&!k.includes('.'))e[k]=v.trim();
  for(const k of ['portrait','token'])if(form.elements['remove'+k]?.checked)delete e[k];
  e.template=form.elements.template.checked;
+ e.skills=skillList(book).filter(x=>form.elements['skill.'+x.key]?.checked).map(x=>x.key);
  return readParams(e,form.elements,book);
 }
 function read(record){
@@ -101,7 +107,13 @@ function read(record){
  root.innerHTML='<div class="spread">'+btn('back','← Biblioteca')+'<div class="row">'+btn('edit','Editar',e.id)+btn('copy','Criar cópia',e.id)+btn('export','Exportar JSON')+btn('archive',e.archive?'Restaurar':'Arquivar',e.id)+btn('delete','Excluir',e.id)+'</div></div>'+
  '<article class="sheet"><div class="hero">'+img(e.portrait)+'<div><small>'+esc(title(e))+'</small><h1>'+esc(e.name)+'</h1><p>'+esc([e.origin,e.subtype,posturas[e.stance],tableNames()[e.table],e.folder,e.tags].filter(Boolean).join(' · '))+'</p><p class="prose">'+esc(e.summary)+'</p>'+(e.token?img(e.token,'mini'):'')+'</div></div><div id="stats"></div>'+
  Object.entries(narrativa).filter(([k])=>e[k]).map(([k,v])=>'<h3>'+v+'</h3><p class="prose">'+esc(e[k])+'</p>').join('')+'</article>';
+ if(e.kind!=='npc')$('#stats').innerHTML='<div class="spread"><h2>Ficha de combate</h2>'+btn('battle','Combate de teste',e.id,'primary')+'</div>'+sheet(e,book,null);
  observe();
+}
+function battle(){
+ const e=editing.entity;
+ session??=startState(calculate(e,book).final);
+ root.innerHTML='<div class="spread"><div><small>SIMULAÇÃO LOCAL · O modelo permanece intacto</small><h1>'+esc(e.name)+'</h1></div>'+btn('leave','Voltar à ficha')+'</div><article class="sheet">'+sheet(e,book,session)+'</article>';
 }
 function run(fn){
  if(busy)return;
@@ -109,6 +121,25 @@ function run(fn){
  Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>busy=false);
 }
 async function click(action,key){
+ if(action==='battle')return battle();
+ if(action==='leave'){session=null;return read(editing)}
+ if(action==='roll'){
+  const [name,amount]=key.split('|');
+  const face=dice(20);
+  session??=startState(calculate(editing.entity,book).final);
+  addRoll(session,name,{total:face+Number(amount),parts:['1d20 ['+face+']',amount],face});
+  return battle();
+ }
+ if(session){
+  const v=calculate(editing.entity,book).final;
+  if(action==='turn')session.round++;
+  if(action==='conditions')session.conditions=$('#conditions').value;
+  if(['reduce','gain'].includes(action)){
+   if(!$('#amount').reportValidity()||!$('#amount').value)return;
+   resource(session,key,(action==='reduce'?-1:1)*Number($('#amount').value),key==='temp'?Number.MAX_SAFE_INTEGER:v[key]);
+  }
+  return battle();
+ }
  if(['new','edit','copy','read'].includes(action)&&!book)book=indexTables(await request(endpoint+'?ref=tables-v1'));
  if(action==='back'){if(!dirty||confirm('Descartar as alterações não salvas?'))library();return}
  if(action==='new'){edit({entity:{id:id(),version:1,name:'',kind:'threat',stance:'neutral'},revision:null});return}
