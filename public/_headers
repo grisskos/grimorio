@@ -9,6 +9,9 @@
 /mestre/
   Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-Y3QDZaZPxH3vmyyiegLCzVsZuVcFqsdrNiI44WeSKpQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
+/mestre/maldicoes/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
 /mestre/arena/
   Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-Y3QDZaZPxH3vmyyiegLCzVsZuVcFqsdrNiI44WeSKpQ=' 'sha256-nMzUvDLhVvvpJIZ3rtN1xLJQPJh2K2Uu5VAk0CK0hbc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff

@@ -1,0 +1,135 @@
+import {esc,btn,opts,field,check,grid,section,img,observe,photo,request,notify,tipos,posturas,origens,graus,patamares,narrativa,norm,endpoint} from './ui.mjs';
+
+const root=$('#livro'),id=()=>crypto.randomUUID();
+let tables=[],items=[],cursor='',page=0,view='cards',editing=null,dirty=false,busy=false;
+const filters={q:'',kind:'',tier:'',nd:'',origin:'',grade:'',table:'',stance:'',folder:'',show:'',order:'name'};
+const url=k=>endpoint+'?id='+encodeURIComponent(k);
+const tableNames=()=>Object.fromEntries(tables.map(t=>[t.id,t.name]));
+const title=e=>[tipos[e.kind],e.grade,e.nd!==''&&e.nd!=null?'ND '+e.nd:'',e.tier].filter(Boolean).join(' · ');
+function credits(){
+ return section('Créditos e referência','<p>Feiticeiros &amp; Maldições 2.5 · Grimório das Maldições, versão 1, p. 3. Projeto de fãs, gratuito. Desenvolvimento de Setsugiri, Parker, Jou, Justoneblock, Camelo, Kamisori, Bianco, A1rtur Butler e Afty. Diagramação e edição de Setsugiri. Jujutsu Kaisen e artes do mangá de Gege Akutami.</p>');
+}
+export async function abrir(){
+ root.innerHTML='<p>Consultando a biblioteca…</p>';
+ const [res,mesas]=await Promise.all([request(endpoint),request('/api/master/mesas')]);
+ tables=mesas.tables;items=res.entries;cursor=res.cursor;
+ library();
+}
+function library(){
+ editing=null;dirty=false;
+ const select=(k,label,values)=>field(k,label,filters[k],{'':'Todos',...values});
+ const by=(k,label)=>select(k,label,Object.fromEntries([...new Set(items.map(e=>e[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true})).map(v=>[v,v])));
+ root.innerHTML='<div class="spread"><div><small>ACERVO DO MESTRE</small><h1>Grimório das Maldições</h1></div><div class="row">'+
+ btn('import','Importar JSON')+'<input id="file" type="file" accept=".json" hidden>'+btn('new','+ Nova ficha','','primary')+'</div></div>'+
+ '<div class="row shelf">'+Object.entries({'':'Biblioteca',threat:'Ameaças',npc:'NPCs',template:'Modelos',favorite:'Favoritos',archive:'Arquivo'}).map(([k,v])=>btn('tab',v,k,filters.show===k?'active':'')).join('')+'</div>'+
+ '<form id="filters"><div class="row">'+field('q','Pesquisar',filters.q,'search','placeholder="Nome, apelido ou tag"')+field('order','Ordenar',filters.order,{name:'Nome',nd:'ND crescente',grade:'Grau',tier:'Patamar'})+
+ btn('layout',view==='cards'?'Lista':'Cards')+btn('clear','Limpar')+'</div>'+
+ section('Filtros · '+['kind','tier','nd','origin','grade','table','stance','folder'].filter(k=>filters[k]).length+' ativos',grid(select('kind','Classificação',tipos)+select('stance','Atitude',posturas)+by('origin','Origem')+by('grade','Grau')+by('nd','ND')+by('tier','Patamar')+select('table','Campanha',{'-':'Sem campanha',...tableNames()})+by('folder','Coleção')))+'</form>'+
+ '<div id="entries"></div>'+credits();
+ $('#filters').onsubmit=e=>e.preventDefault();
+ $('#filters').oninput=({target})=>{filters[target.name]=target.value;page=0;results()};
+ $('#file').onchange=async e=>{try{
+  const file=e.target.files[0];if(!file)return;
+  if(file.size>4000000)throw Error('Arquivo maior que 4 MB.');
+  const record=JSON.parse(await file.text());
+  if(record?.version!==1||!record.name)throw Error('Formato incompatível.');
+  if(!confirm('Importar uma nova ficha privada? As imagens permanecem vinculadas à conta de origem.'))return;
+  const copy={...record,id:id(),table:'',archive:false};delete copy.source;
+  await save(copy,null);library();notify('Ficha importada.');
+ }catch(err){notify(err.message)}finally{e.target.value=''}};
+ results();
+}
+function results(){
+ const f=filters;
+ const list=items.filter(e=>Boolean(e.archive)===(f.show==='archive')&&
+  (f.show==='npc'?e.kind!=='threat':f.show==='threat'?e.kind==='threat':['favorite','template'].includes(f.show)?e[f.show]:true)&&
+  ['kind','tier','nd','origin','grade','stance','folder'].every(k=>!f[k]||f[k]===e[k])&&
+  (!f.table||(f.table==='-'?!e.table:e.table===f.table))&&norm([e.name,e.alias,e.tags].join(' ')).includes(norm(f.q)));
+ const rank=e=>f.order==='tier'?patamares.indexOf(e.tier):f.order==='grade'?graus.indexOf(e.grade):f.order==='nd'?Number(e.nd):0;
+ list.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'pt-BR'));
+ page=Math.max(0,Math.min(page,Math.ceil(list.length/12)-1));
+ $('#entries').innerHTML='<div class="spread"><p>'+list.length+' resultados'+(cursor?' nos resumos carregados':'')+'</p>'+(cursor?btn('more','Mais resumos'):'')+'</div>'+
+ (list.length?'<div class="collection '+view+'">'+list.slice(page*12,page*12+12).map(e=>
+ '<article><button class="cover" data-do="read" data-id="'+esc(e.id)+'">'+img(e.portrait)+'<span><small>'+esc(title(e))+'</small><strong>'+esc(e.name)+'</strong><span>'+esc([e.origin,posturas[e.stance],tableNames()[e.table],e.folder].filter(Boolean).join(' · '))+'</span>'+
+ (e.kind!=='npc'?'<b>'+esc([e.pv!=null?'PV '+e.pv:'',e.ca!=null?'CA '+e.ca:''].filter(Boolean).join('  /  '))+'</b>':'')+
+ '<span class="synopsis">'+esc(e.summary)+'</span></span></button><div class="row">'+btn('favorite',e.favorite?'★ Favorita':'☆ Favoritar',e.id)+btn('copy',e.template?'Usar modelo':'Duplicar',e.id)+btn('edit','Editar',e.id)+'</div></article>').join('')+'</div>':'<p class="empty">Nenhuma ficha nesta seleção.</p>')+
+ '<div class="row">'+(page?btn('prev','Anterior'):'')+(list.length>12?'Página '+(page+1):'')+((page+1)*12<list.length?btn('next','Próxima'):'')+'</div>';
+ observe();
+}
+async function save(entity,revision){
+ const r=await request(url(entity.id),{entity,revision});
+ const {story,notes,secrets,...rest}=entity;
+ items=[{...rest,revision:r.revision},...items.filter(e=>e.id!==entity.id)];
+ return r.revision;
+}
+function edit(record){
+ editing=record;
+ const e=record.entity;
+ const pick=(k,label,list)=>field(k,label,e[k],'text','maxlength="80" list="'+k+'-list"')+'<datalist id="'+k+'-list">'+opts(list)+'</datalist>';
+ const asset=k=>'<div class="row">'+img(e[k],'mini')+field(k,k==='token'?'Token':'Retrato','','file','accept="image/webp,image/png,image/jpeg"')+(e[k]?check('remove'+k,'Remover',false):'')+'</div>';
+ root.innerHTML='<form id="editor"><div class="spread"><h1>'+esc(e.name||'Nova ficha')+'</h1><div class="row">'+btn('back','Cancelar')+btn('export','Exportar rascunho')+'<button class="btn primary" type="submit">Salvar ficha</button></div></div>'+
+ section('Identidade',grid(field('name','Nome',e.name,'text','maxlength="100" required')+field('kind','Classificação',e.kind,tipos)+field('stance','Atitude',e.stance,posturas)+
+ field('table','Campanha',e.table,{'':'Biblioteca pessoal',...tableNames()})+pick('origin','Origem',origens)+field('subtype','Subcategoria',e.subtype)+pick('grade','Grau',graus)+pick('tier','Patamar',patamares)+field('nd','Nível de desafio',e.nd,'number','step="any"')+field('folder','Coleção',e.folder,'text','maxlength="80"')+field('tags','Tags',e.tags,'text','maxlength="120"')+check('template','Usar como modelo',e.template)+field('summary','Resumo',e.summary,'area','maxlength="4000"'))+grid(asset('portrait')+asset('token')),true)+
+ section('Dossiê narrativo',grid(Object.entries(narrativa).map(([k,v],i)=>field(k,v,e[k],i<5?'text':'area')).join('')))+
+ '<div id="parameters"></div><div class="row">'+btn('back','Cancelar')+'<button class="btn primary">Salvar ficha</button></div></form>';
+ $('#editor').oninput=()=>dirty=true;
+ $('#editor').onsubmit=event=>{event.preventDefault();run(async()=>{
+   const next=draft();
+   for(const k of ['portrait','token']){
+     const file=$('#editor').elements[k].files[0];
+     if(file)next[k]=await photo(file);
+   }
+   if(JSON.stringify(next)!==JSON.stringify(e))record.revision=await save(next,record.revision);
+   record.entity=next;dirty=false;read(record);notify('Ficha salva.');
+ })};
+ observe();
+}
+function draft(){
+ const form=$('#editor'),e=structuredClone(editing.entity);
+ for(const [k,v] of new FormData(form))if(typeof v==='string'&&!k.startsWith('remove')&&!k.includes('.'))e[k]=v.trim();
+ for(const k of ['portrait','token'])if(form.elements['remove'+k]?.checked)delete e[k];
+ e.template=form.elements.template.checked;
+ return e;
+}
+function read(record){
+ editing=record;
+ const e=record.entity;
+ root.innerHTML='<div class="spread">'+btn('back','← Biblioteca')+'<div class="row">'+btn('edit','Editar',e.id)+btn('copy','Criar cópia',e.id)+btn('export','Exportar JSON')+btn('archive',e.archive?'Restaurar':'Arquivar',e.id)+btn('delete','Excluir',e.id)+'</div></div>'+
+ '<article class="sheet"><div class="hero">'+img(e.portrait)+'<div><small>'+esc(title(e))+'</small><h1>'+esc(e.name)+'</h1><p>'+esc([e.origin,e.subtype,posturas[e.stance],tableNames()[e.table],e.folder,e.tags].filter(Boolean).join(' · '))+'</p><p class="prose">'+esc(e.summary)+'</p>'+(e.token?img(e.token,'mini'):'')+'</div></div><div id="stats"></div>'+
+ Object.entries(narrativa).filter(([k])=>e[k]).map(([k,v])=>'<h3>'+v+'</h3><p class="prose">'+esc(e[k])+'</p>').join('')+'</article>';
+ observe();
+}
+function run(fn){
+ if(busy)return;
+ busy=true;
+ Promise.resolve().then(fn).catch(err=>notify(err.message)).finally(()=>busy=false);
+}
+async function click(action,key){
+ if(action==='back'){if(!dirty||confirm('Descartar as alterações não salvas?'))library();return}
+ if(action==='new'){edit({entity:{id:id(),version:1,name:'',kind:'threat',stance:'neutral'},revision:null});return}
+ if(action==='more'){const r=await request(endpoint+'?cursor='+encodeURIComponent(cursor));items.push(...r.entries);cursor=r.cursor;library();return}
+ if(action==='layout'){view=view==='cards'?'list':'cards';library();return}
+ if(action==='tab'||action==='clear'){if(action==='clear')for(const k in filters)filters[k]=k==='order'?'name':'';else filters.show=key;page=0;library();return}
+ if(action==='import')return $('#file').click();
+ if(action==='prev'||action==='next'){page+=action==='next'?1:-1;results();return}
+ if(action==='export'){
+  const a=document.createElement('a'),entity=$('#editor')?draft():editing.entity;
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(entity,null,2)],{type:'application/json'}));
+  a.download='grimorio-'+entity.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return;
+ }
+ if(!key)return;
+ const record=editing?.entity.id===key?editing:await request(url(key));
+ const e=record.entity;
+ if(action==='read')return read(record);
+ if(action==='edit')return edit(record);
+ if(action==='copy'){dirty=true;return edit({entity:{...structuredClone(e),id:id(),name:(e.name+' · cópia').slice(0,100),archive:false,template:false,favorite:false},revision:null})}
+ if(action==='favorite'||action==='archive'){await save({...e,[action]:!e[action]},record.revision);library()}
+ if(action==='delete'&&confirm('Excluir definitivamente “'+e.name+'”?')){
+  await request(url(key),{revision:record.revision},'DELETE');items=items.filter(e=>e.id!==key);library();
+ }
+}
+root.addEventListener('click',event=>{
+ const b=event.target.closest('[data-do]');
+ if(b)run(()=>click(b.dataset.do,b.dataset.id));
+});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}});

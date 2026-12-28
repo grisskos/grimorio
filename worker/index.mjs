@@ -6,6 +6,7 @@ import {allowedNPCLinks, relationshipDirectory} from './relationships.mjs';
 import {legacyPointCount, mutateRelationshipBond} from './relationship-bonds.mjs';
 import {masterCombat,playerCombat} from './combat.mjs';
 import {masterArena} from './arena.mjs';
+import {library} from './maldicoes.mjs';
 import {gearImage, validGearImage} from './gear-images.mjs';
 import {validBurst,validDamageMark,validIgnoredDefenses} from './mechanics.mjs';
 import {tracksArtifactIntegrity, validArtifactTransition} from './artifacts.mjs';
@@ -243,6 +244,13 @@ export default {async fetch(request,env,ctx){
   }
   if(path==='/api/master'||path.startsWith('/api/master/')){
     if(!gm)return reply({error:'Área exclusiva do mestre.'},403);
+    if(path==='/api/master/maldicoes'){
+      if(!['GET','PUT','DELETE'].includes(request.method))return reply({},405);
+      if(request.method!=='GET'&&!sameOrigin())return reply({},403);
+      const [body,fail]=request.method==='GET'?[]:await readJson(request);
+      if(fail)return fail;
+      return reply(...await library(env.BUCKET,user,url.searchParams,request.method,body));
+    }
     if(path==='/api/master/registry'){
       if(!['GET','PUT'].includes(request.method))return reply({},405);
       if(request.method==='PUT'&&!sameOrigin())return reply({},403);

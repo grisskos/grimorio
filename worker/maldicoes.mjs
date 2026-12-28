@@ -1,0 +1,66 @@
+import {readMesas} from './mesas.mjs';
+import {validGearImage} from './gear-images.mjs';
+
+const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const str=(v,max)=>typeof v==='string'&&v.length<=max;
+const problem=(error,status=422)=>[{error},status];
+const conflict=()=>problem('A versão mudou. Exporte seu rascunho antes de reabrir a ficha.',409);
+export const libraryRoot=owner=>'mestre/maldicoes/v1/'+encodeURIComponent(owner)+'/';
+const safe=(x,depth=0)=>{
+  if(depth>10)return false;
+  if(typeof x==='number')return Number.isFinite(x)&&Math.abs(x)<=Number.MAX_SAFE_INTEGER;
+  if(typeof x==='string')return x.length<=64000;
+  if(typeof x==='boolean'||x===null)return true;
+  if(Array.isArray(x))return x.every(v=>safe(v,depth+1));
+  return object(x)&&Object.keys(x).every(k=>/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!Object.hasOwn(Object.prototype,k)&&k!=='prototype'&&safe(x[k],depth+1));
+};
+const header=['name','kind','stance','origin','grade','tier','nd','table','folder','portrait','favorite','archive','template','summary','pv','ca','source','alias','tags'];
+function metadata(entity){
+  const values=Object.fromEntries(header.filter(k=>entity[k]!==undefined).map(k=>[k,entity[k]]));
+  // A listagem usa somente metadados. O texto integral permanece no objeto.
+  values.summary=Array.from(values.summary||'').slice(0,100).join('');
+  return {entry:JSON.stringify(values)};
+}
+export function validEntity(v){
+  if(!object(v)||!safe(v)||v.version!==1||!id(v.id)||!str(v.name,100)||!v.name.trim()||
+    !['threat','npc','fighter'].includes(v.kind)||!['ally','neutral','hostile'].includes(v.stance))return false;
+  if(!['grade','origin','tier','folder','nd'].every(k=>str(v[k]??'',80))||!str(v.summary??'',4000))return false;
+  if(!['archive','template','favorite'].every(k=>v[k]===undefined||typeof v[k]==='boolean'))return false;
+  if(!['portrait','token'].every(k=>!v[k]||validGearImage(v[k]))||v.table&&!id(v.table)||v.source&&!id(v.source))return false;
+  if(!['pv','ca'].every(k=>v[k]==null||Number.isFinite(v[k])))return false;
+  return new TextEncoder().encode(metadata(v).entry).length<=1850;
+}
+export async function library(bucket,owner,query,method,body){
+  const prefix=libraryRoot(owner)+'library/',key=query.get('id');
+  const cursor=query.get('cursor');
+  if(key===null&&method==='GET'){
+    if(cursor&&cursor.length>4096)return problem('Cursor inválido.',400);
+    const page=await bucket.list({prefix,limit:48,cursor:cursor||undefined,include:['customMetadata']});
+    const entries=page.objects.filter(r=>r.customMetadata?.entry&&r.key.startsWith(prefix)).map(r=>({
+      ...JSON.parse(r.customMetadata.entry),id:r.key.slice(prefix.length),revision:r.etag
+    }));
+    return [{entries,cursor:page.truncated?page.cursor:null}];
+  }
+  if(!id(key))return problem('Identificador inválido.',400);
+  const path=prefix+key;
+  if(method==='GET'){
+    const row=await bucket.get(path);
+    if(!row||row.customMetadata?.removed)return problem('Ficha indisponível.',404);
+    return [{entity:await row.json(),revision:row.etag}];
+  }
+  if(!object(body)||!(body.revision===null||str(body.revision,128)&&body.revision))return conflict();
+  const deleting=method==='DELETE',entity=body.entity;
+  if(deleting&&!body.revision)return conflict();
+  if(!deleting){
+    if(!validEntity(entity)||entity.id!==key)return problem('Confira a versão, os campos e os tamanhos da ficha.');
+    if(entity.table&&!(await readMesas(bucket)).tables.some(t=>t.id===entity.table))return problem('Campanha indisponível.');
+  }
+  const current=await bucket.head(path);
+  if(current?.customMetadata?.removed||(current?.etag??null)!==body.revision)return conflict();
+  const row=await bucket.put(path,JSON.stringify(deleting?{removed:true}:entity),{
+    onlyIf:current?{etagMatches:current.etag}:{etagDoesNotMatch:'*'},
+    customMetadata:deleting?{removed:'1'}:metadata(entity)
+  });
+  return row?[{revision:row.etag}]:conflict();
+}

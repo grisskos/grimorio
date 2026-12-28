@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grimório das Maldições · Mestre</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="livro.css">
+<script defer src="/icons.js"></script>
+<script defer src="/theme.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="/auth.js"></script>
+<script defer src="portal.js"></script>
+</head>
+<body class="loading-account" data-page="maldicoes">
+<header><div class="nav"><a href="/mestre/" class="brand">GRIMÓRIO</a>
+<nav aria-label="Páginas do mestre"><a class="nav-page-link" href="/mestre/">Escudo do mestre</a><a class="nav-page-link active" aria-current="page" href="./">Grimório das Maldições</a></nav>
+<button class="themetoggle" type="button" data-act="theme" aria-label="Modo escuro"></button></div></header>
+<div id="accountbar" class="accountbar" role="status">Conferindo acesso…</div>
+<main id="livro" hidden></main>
+<dialog id="folha"><div class="dialoghead"><h2 id="titulo"></h2><button aria-label="Fechar" id="fechar">×</button></div><div id="miolo"></div></dialog>
+<div role="status" id="aviso" hidden></div>
+<footer>Feiticeiros &amp; Maldições 2.5 · Grimório das Maldições v1 · Obra original de Gege Akutami</footer>
+</body></html>

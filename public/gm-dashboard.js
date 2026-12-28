@@ -9,6 +9,7 @@ function gmDashboardHtml(){
   return '<div class="master-dash"><div class="gm-command"><div class="gm-command-first"><div class="gm-title">'+
     '<span class="gm-title-icon" aria-hidden="true">'+icon('shield')+'</span><h1>Escudo do Mestre</h1></div>'+
     '<div class="gm-command-actions"><span class="gm-sync" id="gmstatus" role="status"></span>'+
+    '<a class="btn gm-arena" href="/mestre/maldicoes/" target="_blank" rel="noopener">'+icon('scroll')+'Grimório das Maldições</a>'+
     '<a class="btn gm-arena" href="/mestre/arena/" target="_blank" rel="noopener">'+icon('swords')+'Arena</a></div></div>'+
     '<div class="gm-command-second"><label class="gm-table-select" for="gmmesas"><span>Mesa</span><select id="gmmesas"></select></label>'+
     '<details class="gm-menu"><summary>Gerenciar mesas</summary><div id="gm-table-menu" class="gm-menu-content"></div></details></div></div>'+
